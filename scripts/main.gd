@@ -443,10 +443,6 @@ func _count_showcases() -> void:
 	Game.tank_upkeep = upkeep
 
 
-## Kinds people stand in front of to use (customers browse, staff clean and stock, the till).
-const USED_FROM_FRONT := ["tank", "breeding", "holding", "shelf", "counter", "bowls", "trophies"]
-
-
 ## Can item `id` go at `r` (floor rectangle), turned `rot` quarter turns? {"ok": bool, "why": String}
 ## With rot -1 the front isn't checked.
 func can_place(id: String, r: Rect2, ignore: Node, rot: int = -1) -> Dictionary:
@@ -473,7 +469,7 @@ func can_place(id: String, r: Rect2, ignore: Node, rot: int = -1) -> Dictionary:
 		if o.rect().grow(-0.01).intersects(r):
 			return {"ok": false, "why": "something is in the way"}
 	# Room to stand in front of it (where its visit point is).
-	if rot >= 0 and def["kind"] in USED_FROM_FRONT:
+	if rot >= 0 and def["kind"] in Placeable.FRONT_KINDS:
 		var f: Vector2 = [Vector2(0, 1), Vector2(-1, 0), Vector2(0, -1), Vector2(1, 0)][posmod(rot, 4)]
 		var depth: float = (def["size"] as Vector2).y
 		var spot := r.get_center() + f * (depth * 0.5 + 0.4)
@@ -1100,12 +1096,37 @@ func _fit_nav_area() -> void:
 		Vector3(b.size.x + 2.0, 4.0, b.size.y + 6.0))
 
 
+## The build grid: a dark line every metre and a lighter one at every half metre, so it
+## shows up on light floors (tiles from the room's corner, matching the walls).
+static func _build_grid_material(size: Vector2) -> StandardMaterial3D:
+	const PX := 128  # one texture tile = 1 m
+	var img := Image.create(PX, PX, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var major := Color(0.08, 0.14, 0.22, 0.6)
+	var minor := Color(0.08, 0.14, 0.22, 0.32)
+	for i in PX:
+		for w in [PX / 2 - 1, PX / 2]:
+			img.set_pixel(i, w, minor)
+			img.set_pixel(w, i, minor)
+		for w in [0, 1, PX - 2, PX - 1]:
+			img.set_pixel(i, w, major)
+			img.set_pixel(w, i, major)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.uv1_scale = Vector3(size.x, size.y, 1.0)
+	mat.texture_repeat = true
+	return mat
+
+
 func _fit_build_grid() -> void:
 	var b := L.indoors()
 	var pm := PlaneMesh.new()
 	pm.size = b.size
 	_build_grid.mesh = pm
-	_build_grid.material_override = Building.grid_material(b.size, 0.5, Color(1, 1, 1, 0.22))
+	_build_grid.material_override = _build_grid_material(b.size)
 	_build_grid.position = Vector3(b.get_center().x, 0.025, b.get_center().y)
 
 

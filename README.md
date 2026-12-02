@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.12.2** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.12.3** (Godot 4.7.2, Forward+). This is the base system.
 
 ## Controls
 
@@ -29,7 +29,9 @@ Version **0.12.2** (Godot 4.7.2, Forward+). This is the base system.
   and back-room props. Click anything you've built to move, turn or sell it (half price back),
   or use **Edit mode** (M, or the Edit button) to pick things up and rearrange the shop.
   Tanks, shelves, the till and cabinets need a clear spot in front (where people stand to
-  use them), so they can't face straight into a wall or other furniture. Anyone standing
+  use them), so they can't face straight into a wall or other furniture; a yellow arrow on
+  the floor shows which way the front faces while placing or moving, and on whatever is
+  selected. The build grid has a dark line every metre and a light one at each half metre. Anyone standing
   where you put something steps out of the way. `--clip-test` checks every model fits its
   footprint and stays out of the walls.
 - **Fish close-up**: click any fish's picture (storage, a tank's list, the breeding forecast)

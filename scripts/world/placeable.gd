@@ -8,6 +8,10 @@ const Data := preload("res://scripts/data.gd")
 const Synty := preload("res://scripts/lib/synty.gd")
 const L := preload("res://scripts/world/layout.gd")
 
+## Kinds people stand in front of to use (customers browse, staff clean and stock, the till):
+## they need room in front and show a front arrow while being placed or when selected.
+const FRONT_KINDS := ["tank", "breeding", "holding", "shelf", "counter", "bowls", "trophies"]
+
 ## Layer 1: blocks people (navigation is baked from it). Layer 2: clickable.
 const LAYER_SOLID := 1
 const LAYER_PICK := 2
@@ -21,6 +25,7 @@ var world: Node
 var model: Node3D
 
 var _select_mark: MeshInstance3D
+var _arrow: MeshInstance3D
 var _ghost_ok: StandardMaterial3D
 var _ghost_bad: StandardMaterial3D
 
@@ -40,6 +45,7 @@ func setup(id: String, p_ghost: bool = false) -> void:
 		_ghost_ok = _ghost_material(Color(0.3, 1.0, 0.5, 0.45))
 		_ghost_bad = _ghost_material(Color(1.0, 0.3, 0.25, 0.45))
 		set_valid(true)
+		_show_arrow(true)
 	else:
 		collision_mask = 0
 		collision_layer = LAYER_PICK if def.get("walkable", false) else (LAYER_SOLID | LAYER_PICK)
@@ -121,6 +127,50 @@ func set_selected(on: bool) -> void:
 		add_child(_select_mark)
 	if _select_mark != null:
 		_select_mark.visible = on
+	_show_arrow(on)
+
+
+func has_front() -> bool:
+	return def["kind"] in FRONT_KINDS
+
+
+## A flat yellow arrow on the floor pointing out of the front (where people stand).
+func _show_arrow(on: bool) -> void:
+	if not has_front():
+		return
+	if on and _arrow == null:
+		var depth: float = (def["size"] as Vector2).y
+		var z0 := depth * 0.5 + 0.1
+		# Stem then head, as triangles on the floor (x across, z forward).
+		var pts := PackedVector2Array([
+			Vector2(-0.1, z0), Vector2(0.1, z0), Vector2(0.1, z0 + 0.3),
+			Vector2(-0.1, z0), Vector2(0.1, z0 + 0.3), Vector2(-0.1, z0 + 0.3),
+			Vector2(-0.28, z0 + 0.3), Vector2(0.28, z0 + 0.3), Vector2(0.0, z0 + 0.65),
+		])
+		var verts := PackedVector3Array()
+		for v in pts:
+			verts.append(Vector3(v.x, 0.0, v.y))
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = verts
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(1.0, 0.82, 0.15, 0.95)
+		m.no_depth_test = true  # seen through the ghost and the furniture itself
+		m.render_priority = 10
+		_arrow = MeshInstance3D.new()
+		_arrow.name = "FrontArrow"
+		_arrow.mesh = mesh
+		_arrow.material_override = m
+		_arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_arrow.position.y = 0.04
+		add_child(_arrow)
+	if _arrow != null:
+		_arrow.visible = on
 
 
 ## What a removed object gives back.
