@@ -158,7 +158,7 @@ func _build_model() -> void:
 		"plant":
 			var pot := Synty.put(model, "Props/SM_Prop_Planter_Vase_01", Vector3.ZERO, 0.0, Vector3(0.55, 0.55, 0.55))
 			pot.name = "Pot"
-			Synty.put(model, "Environments/SM_Env_Plant_01", Vector3(0, 0.5, 0), 0.0, Vector3(0.45, 0.9, 0.45))
+			Synty.put(model, "Environments/SM_Env_Plant_01", Vector3(0, 0.5, 0), 0.0, Vector3(0.36, 0.9, 0.36))
 		"rug":
 			var rug := Synty.make("Buildings/SM_Bld_Base_Floor_01")
 			model.add_child(rug)

@@ -877,14 +877,7 @@ func _refresh_selection() -> void:
 	var row := HBoxContainer.new()
 	_sel_box.add_child(row)
 	_button(row, "Move", func(): world.tool.start_move(obj))
-	_button(row, "Turn", func():
-		var old: int = obj.rot
-		obj.set_rot(old + 1)
-		if not world.can_place(obj.item_id, obj.rect(), obj)["ok"]:
-			obj.set_rot(old)
-			toast("No room to turn it there")
-		else:
-			world.objects_changed())
+	_button(row, "Turn", func(): world.tool._turn(obj))
 	_button(row, "Sell ($%d)" % obj.refund(), func(): world.sell(obj))
 	if obj is Tank:
 		_tank_section(obj)

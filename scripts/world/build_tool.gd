@@ -192,7 +192,7 @@ func _update_ghost(screen: Vector2) -> void:
 	if fmod(s.y * 0.5, 0.25) > 0.01:
 		pos.z += 0.125
 	_ghost.position = pos
-	var check: Dictionary = world.can_place(placing_id, _ghost.rect_at(pos), moving)
+	var check: Dictionary = world.can_place(placing_id, _ghost.rect_at(pos), moving, _rot)
 	_valid = check["ok"]
 	_reason = check.get("why", "")
 	if moving == null and _valid and not Game.can_afford(int(Data.ITEMS[placing_id]["cost"])):
@@ -262,8 +262,9 @@ func _pick(screen: Vector2) -> Node3D:
 func _turn(obj: Node3D) -> void:
 	var old: int = obj.rot
 	obj.set_rot(old + 1)
-	if not world.can_place(obj.item_id, obj.rect(), obj)["ok"]:
+	var check: Dictionary = world.can_place(obj.item_id, obj.rect(), obj, obj.rot)
+	if not check["ok"]:
 		obj.set_rot(old)
-		Game.notify.emit("No room to turn it there")
+		Game.notify.emit("Can't turn it there: " + check.get("why", "no room"))
 	else:
 		world.objects_changed()

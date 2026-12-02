@@ -407,6 +407,28 @@ func rebake() -> void:
 	if not is_inside_tree():
 		return  # the scene is being replaced (loading a save)
 	nav.bake_navigation_mesh(false)
+	_push_people_out()
+
+
+## Anyone left standing inside furniture that was just built or moved steps out to the
+## nearest free side of it (people move by position, so nothing else would shift them).
+func _push_people_out() -> void:
+	var solid := objects().filter(func(o): return not o.def.get("walkable", false) and o.visible)
+	var people: Array = customers_root.get_children() + staff_root.get_children()
+	for p in people:
+		var at := Vector2(p.global_position.x, p.global_position.z)
+		for o in solid:
+			var r: Rect2 = o.rect()
+			if not r.grow(0.05).has_point(at):
+				continue
+			var out := r.grow(0.35)
+			var tries := [Vector2(out.position.x, at.y), Vector2(out.end.x, at.y), Vector2(at.x, out.position.y), Vector2(at.x, out.end.y)]
+			tries.sort_custom(func(a, b): return a.distance_to(at) < b.distance_to(at))
+			for t in tries:
+				if L.indoors().has_point(t) and not solid.any(func(q): return q.rect().grow(0.05).has_point(t)):
+					p.global_position = Vector3(t.x, 0.0, t.y)
+					break
+			break
 
 
 func _count_showcases() -> void:
@@ -421,8 +443,13 @@ func _count_showcases() -> void:
 	Game.tank_upkeep = upkeep
 
 
-## Can item `id` go at `r` (floor rectangle)? {"ok": bool, "why": String}
-func can_place(id: String, r: Rect2, ignore: Node) -> Dictionary:
+## Kinds people stand in front of to use (customers browse, staff clean and stock, the till).
+const USED_FROM_FRONT := ["tank", "breeding", "holding", "shelf", "counter", "bowls", "trophies"]
+
+
+## Can item `id` go at `r` (floor rectangle), turned `rot` quarter turns? {"ok": bool, "why": String}
+## With rot -1 the front isn't checked.
+func can_place(id: String, r: Rect2, ignore: Node, rot: int = -1) -> Dictionary:
 	var def: Dictionary = Data.ITEMS[id]
 	var room := ""
 	for candidate in def["rooms"]:
@@ -445,6 +472,17 @@ func can_place(id: String, r: Rect2, ignore: Node) -> Dictionary:
 			continue
 		if o.rect().grow(-0.01).intersects(r):
 			return {"ok": false, "why": "something is in the way"}
+	# Room to stand in front of it (where its visit point is).
+	if rot >= 0 and def["kind"] in USED_FROM_FRONT:
+		var f: Vector2 = [Vector2(0, 1), Vector2(-1, 0), Vector2(0, -1), Vector2(1, 0)][posmod(rot, 4)]
+		var depth: float = (def["size"] as Vector2).y
+		var spot := r.get_center() + f * (depth * 0.5 + 0.4)
+		var blocked := not L.room_rect(room).grow(0.05).has_point(spot)
+		for o in objects():
+			if o != ignore and not o.def.get("walkable", false) and o.rect().has_point(spot):
+				blocked = true
+		if blocked:
+			return {"ok": false, "why": "its front is blocked (people need to stand there)"}
 	return {"ok": true}
 
 
@@ -743,6 +781,11 @@ func _shoot(path: String) -> void:
 				if not Game.discovered.has(dsp + ":" + v):
 					Game.discovered.append(dsp + ":" + v)
 			hud._fish_tab = "Breeding book"
+		elif arg == "--clip-test":
+			await get_tree().process_frame
+			_clip_test()
+		elif arg == "--people-test":
+			_people_test.call_deferred()
 		elif arg == "--steps-min":
 			Game.steps_minimized = true
 		elif arg == "--edit":
@@ -781,6 +824,97 @@ func _shoot(path: String) -> void:
 	img.save_png(path)
 	print("saved ", path)
 	get_tree().quit()
+
+
+## Test only (--clip-test): prints CLIP lines for every item whose model sticks out of its
+## footprint, or that pokes into a wall when pushed against it in any room and turn.
+func _clip_test() -> void:
+	var walls: Array[AABB] = []
+	for mi in building.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
+		if b.size.y >= 2.0 and minf(b.size.x, b.size.z) < 0.6:
+			walls.append(b)
+	print("CLIP walls=", walls.size())
+	for id in Data.ITEMS:
+		var o := make_object(id)
+		objects_root.add_child(o)
+		# 1. The model against its own footprint (unturned, at the origin).
+		var lb := _model_aabb(o, true)
+		var s: Vector2 = Data.ITEMS[id]["size"]
+		var over := maxf(maxf(-s.x * 0.5 - lb.position.x, lb.end.x - s.x * 0.5), maxf(-s.y * 0.5 - lb.position.z, lb.end.z - s.y * 0.5))
+		if over > 0.02:
+			print("CLIP footprint %s sticks out %.2f m (model x %.2f..%.2f z %.2f..%.2f, size %s)" % [id, over, lb.position.x, lb.end.x, lb.position.z, lb.end.z, s])
+		# 2. Pushed against each wall of each room it may go in, every turn.
+		for room in Data.ITEMS[id]["rooms"]:
+			var rr: Rect2 = L.room_rect(room)
+			if rr.size == Vector2.ZERO:
+				continue
+			for r in 4:
+				o.set_rot(r)
+				var sz: Vector2 = o.size2()
+				var c := rr.get_center()
+				var spots := [Vector2(rr.position.x + sz.x * 0.5, c.y), Vector2(rr.end.x - sz.x * 0.5, c.y),
+					Vector2(c.x, rr.position.y + sz.y * 0.5), Vector2(c.x, rr.end.y - sz.y * 0.5),
+					rr.position + sz * 0.5, rr.end - sz * 0.5]
+				for sp in spots:
+					o.position = Vector3(sp.x, 0, sp.y)
+					var wb := _model_aabb(o, false).grow(-0.01)
+					for w in walls:
+						if wb.intersects(w):
+							var i := wb.intersection(w)
+							print("CLIP wall %s in %s rot %d at (%.2f, %.2f): %.2f x %.2f m into wall at (%.1f, %.1f)" % [id, room, r, sp.x, sp.y, i.size.x, i.size.z, w.get_center().x, w.get_center().z])
+							break
+		o.free()
+	# 3. Front check: a small tank against the showroom's west wall.
+	var rr := L.room_rect("show")
+	for r in 4:
+		var sz: Vector2 = Vector2(0.5, 1.0) if r % 2 == 1 else Vector2(1.0, 0.5)
+		var rect := Rect2(Vector2(rr.position.x, 0.0), sz)
+		print("CLIP front tank_small rot %d against west wall: %s" % [r, can_place("tank_small", rect, null, r)])
+	print("CLIP done")
+
+
+## Test only (--people-test): drops small tanks on people standing in the shop, then
+## reports anyone still inside furniture.
+func _people_test() -> void:
+	await get_tree().create_timer(12.0).timeout
+	Game.money += 20000
+	var n := 0
+	for p in customers_root.get_children() + staff_root.get_children():
+		var at := Vector3(snappedf(p.global_position.x, 0.25), 0, snappedf(p.global_position.z, 0.25))
+		var id := "tank_small" if L.room_at(Vector2(at.x, at.z)) != "" else ""
+		if id != "" and can_place(id, Rect2(Vector2(at.x - 0.5, at.z - 0.25), Vector2(1.0, 0.5)), null)["ok"]:
+			place(id, at, 0)
+			n += 1
+	print("PEOPLE placed %d tanks on people" % n)
+	await get_tree().create_timer(0.5).timeout
+	var inside := 0
+	for p in customers_root.get_children() + staff_root.get_children():
+		for o in objects():
+			if not o.def.get("walkable", false) and o.rect().has_point(Vector2(p.global_position.x, p.global_position.z)):
+				inside += 1
+				print("PEOPLE still inside ", o.item_id, " at ", p.global_position)
+	print("PEOPLE inside=", inside)
+
+
+func _model_aabb(o: Node3D, local: bool) -> AABB:
+	var out := AABB()
+	var first := true
+	var inv := o.global_transform.affine_inverse()
+	for mi in o.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if not m.visible or m.mesh == null:
+			continue
+		var t := m.global_transform
+		if local:
+			t = inv * t
+		var b := t * m.get_aabb()
+		if first:
+			out = b
+			first = false
+		else:
+			out = out.merge(b)
+	return out
 
 
 ## Screenshot helper: open the Build panel and hold `id` over the middle of the screen.
