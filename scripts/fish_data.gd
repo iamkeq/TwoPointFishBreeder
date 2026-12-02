@@ -1,7 +1,7 @@
 extends RefCounted
 ## Fish varieties and how they breed. Guppies follow the guppy breeding game (common
 ## colours, three generations of recipes, rare mutations); goldfish have their own set.
-## Other species have one variety for now (bettas get deeper breeding later).
+## Bettas have fin types and colours (painted sprites); neons and angelfish have one variety for now.
 ##
 ## Variety fields: name, color (body), accent (fins / pattern), pattern
 ## ("solid", "spots", "half", "stripes", "fade"), mult (price multiplier),
@@ -71,7 +71,20 @@ const VARIETIES := {
 		"celestial": {"name": "Celestial", "color": "#e8c060", "accent": "#7a5cff", "pattern": "fade", "mult": 4.2, "kind": "mutation"},
 	},
 	"neon": {"normal": {"name": "", "color": "#3cc7f0", "accent": "#e0453a", "pattern": "stripes", "mult": 1.0, "kind": "common"}},
-	"betta": {"normal": {"name": "", "color": "#c2352e", "accent": "#3b6fd1", "pattern": "fade", "mult": 1.0, "kind": "common"}},
+	"betta": {
+		"normal": {"name": "Veiltail", "color": "#b02a3a", "accent": "#3b4fd1", "pattern": "fade", "mult": 1.0, "kind": "common"},
+		"crowntail": {"name": "Crowntail", "color": "#3a2a8a", "accent": "#8a4ad8", "pattern": "fade", "mult": 1.0, "kind": "common"},
+		"halfmoon": {"name": "Halfmoon", "color": "#2a5ad8", "accent": "#3ad8e0", "pattern": "fade", "mult": 1.0, "kind": "common"},
+		"plakat": {"name": "Plakat", "color": "#2a9a8a", "accent": "#8ad84a", "pattern": "fade", "mult": 1.0, "kind": "common"},
+		"rosetail": {"name": "Rosetail", "color": "#a04a6a", "accent": "#e89ab0", "pattern": "fade", "mult": 1.5, "kind": "recipe", "gen": 1},
+		"dragon_scale": {"name": "Dragon Scale", "color": "#e0e0e4", "accent": "#a01a2a", "pattern": "half", "mult": 1.6, "kind": "recipe", "gen": 1},
+		"dumbo": {"name": "Dumbo Ear", "color": "#c09ae8", "accent": "#f0b0e0", "pattern": "solid", "mult": 1.7, "kind": "recipe", "gen": 1},
+		"mustard_gas": {"name": "Mustard Gas", "color": "#1a2a5a", "accent": "#f0b020", "pattern": "half", "mult": 2.2, "kind": "recipe", "gen": 2},
+		"koi": {"name": "Koi", "color": "#f07a2a", "accent": "#202020", "pattern": "spots", "mult": 2.4, "kind": "recipe", "gen": 2},
+		"candy_nemo": {"name": "Candy Nemo", "color": "#f0a020", "accent": "#e0302a", "pattern": "spots", "mult": 3.2, "kind": "recipe", "gen": 3},
+		"albino": {"name": "Albino", "color": "#f8e4ec", "accent": "#ffffff", "pattern": "fade", "mult": 3.0, "kind": "mutation"},
+		"galaxy": {"name": "Galaxy", "color": "#10202a", "accent": "#3ae0e0", "pattern": "spots", "mult": 4.0, "kind": "mutation"},
+	},
 	"angelfish": {"normal": {"name": "", "color": "#e8e4d8", "accent": "#202024", "pattern": "stripes", "mult": 1.0, "kind": "common"}},
 }
 
@@ -91,23 +104,30 @@ const RECIPES := {
 		["ryukin", "common", "oranda"], ["black_moor", "fantail", "panda"],
 		["oranda", "fantail", "ranchu"], ["oranda", "ryukin", "lionhead"],
 	],
+	"betta": [
+		["normal", "halfmoon", "rosetail"], ["crowntail", "plakat", "dragon_scale"], ["halfmoon", "plakat", "dumbo"],
+		["dragon_scale", "dumbo", "mustard_gas"], ["rosetail", "plakat", "koi"],
+		["koi", "mustard_gas", "candy_nemo"],
+	],
 }
 
 ## Mutation pools with weights.
 const MUTATIONS := {
 	"guppy": {"albino": 3, "glass": 3, "lavender": 2, "platinum": 2, "galaxy": 1, "dragon": 1},
 	"goldfish": {"bubble_eye": 3, "telescope": 2, "pearlscale": 1, "celestial": 1},
+	"betta": {"albino": 3, "galaxy": 1},
 }
 
 ## Locked until won at fish shows, in the order they unlock: [species, variety].
-const LOCKED := [["guppy", "galaxy"], ["goldfish", "lionhead"], ["goldfish", "pearlscale"], ["guppy", "dragon"], ["goldfish", "celestial"]]
+const LOCKED := [["guppy", "galaxy"], ["goldfish", "lionhead"], ["goldfish", "pearlscale"], ["guppy", "dragon"], ["goldfish", "celestial"], ["betta", "galaxy"]]
 
 ## What the fish market sells: common varieties of every species (plus a few first
 ## generation guppies and goldfish), either sex, 1 to 3 stars.
 const MARKET := {
 	"guppy": ["normal", "red", "blue", "yellow", "black", "white", "grass", "orange", "purple"],
 	"goldfish": ["common", "comet", "shubunkin", "fantail", "ryukin"],
-	"neon": ["normal"], "betta": ["normal"], "angelfish": ["normal"],
+	"betta": ["normal", "crowntail", "halfmoon", "plakat"],
+	"neon": ["normal"], "angelfish": ["normal"],
 }
 
 
