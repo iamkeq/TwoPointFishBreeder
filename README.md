@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.12.0** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.12.1** (Godot 4.7.2, Forward+). This is the base system.
 
 ## Controls
 
@@ -93,10 +93,14 @@ Version **0.12.0** (Godot 4.7.2, Forward+). This is the base system.
   next day. Nothing breeds in a holding tank; move the fish on to a breeding or display tank.
   The Order panel shows the space left; fish that don't fit wait in storage.
 - **Fish shows** (Show): every 14 days, every 4th is a Grand Show, with rotating classes
-  (Open, Guppy, Quality 3★+, Goldfish, Rare varieties). Enter one fish from storage; rival
-  breeders get better over time. Prizes: $500 / $250 / $100 for the top 3 (x3 at Grand Shows); a win
-  can bring a prize fish; winning a Grand Show unlocks the next **locked variety** (Galaxy
-  guppy, Lionhead, Pearlscale, Dragon guppy, Celestial) and gives you a pair.
+  (Open, Guppy, Quality 3★+, Betta, Goldfish, Open, Tetra, Rare varieties, Angelfish; nine long, so
+  the Grand Show lands on each class in turn). Enter one fish from storage; rival breeders get
+  better over time. Prizes: $500 / $250 / $100 for the top 3 (x3 at Grand Shows); a win can bring a
+  prize fish (a good bred fish, half the time of the species you entered, otherwise any species);
+  winning a Grand Show unlocks the next **locked variety of the species you entered** and gives
+  you a pair (guppy: Galaxy, Dragon; goldfish: Lionhead, Pearlscale, Celestial; betta: Galaxy;
+  tetra: Bleeding Heart; angelfish: Ghost). Once a species has none left, the win unlocks the
+  next locked variety of any species.
 - **Keeping fish back**: show winners (🎀) are not for sale (🔒) so customers can't buy your
   champions; use **Put up for sale** in a fish's close-up to sell one, or **Keep** to hold
   back any display fish.

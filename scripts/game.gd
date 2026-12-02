@@ -733,7 +733,8 @@ func _reset_stats() -> void:
 ## A show every SHOW_EVERY days; every 4th is a Grand Show. Enter one adult fish that fits
 ## the show's class. You compete against five rival breeders who get better as the shows
 ## go on. Prizes: money for the top three; a win also brings a prize fish, and winning a
-## Grand Show unlocks the next locked variety (and gives you a pair of it).
+## Grand Show unlocks the next locked variety of the species you entered (or the next one
+## of any species if that one has none left), and gives you a pair of it.
 
 const SHOW_EVERY := 14
 const SHOW_CLASSES := {
@@ -742,8 +743,12 @@ const SHOW_CLASSES := {
 	"rare": {"name": "Rare Varieties", "desc": "Bred varieties and mutations only"},
 	"guppy": {"name": "Guppy Class", "desc": "Guppies only"},
 	"goldfish": {"name": "Goldfish Class", "desc": "Goldfish only"},
+	"betta": {"name": "Betta Class", "desc": "Bettas only"},
+	"neon": {"name": "Tetra Class", "desc": "Tetras only"},
+	"angelfish": {"name": "Angelfish Class", "desc": "Angelfish only"},
 }
-const SHOW_ORDER := ["open", "guppy", "quality", "goldfish", "rare"]
+## 9 long (Open twice) so the Grand Show (every 4th) lands on every class in turn.
+const SHOW_ORDER := ["open", "guppy", "quality", "betta", "goldfish", "open", "neon", "rare", "angelfish"]
 const SHOW_PRIZES := [500, 250, 100]
 
 
@@ -779,7 +784,7 @@ func can_enter(f: Dictionary, cls: String = "") -> bool:
 			return int(f["stars"]) >= 3
 		"rare":
 			return FishData.variety(f["species"], f["variety"])["kind"] != "common"
-		"guppy", "goldfish":
+		"guppy", "goldfish", "betta", "neon", "angelfish":
 			return f["species"] == cls
 	return true
 
@@ -844,14 +849,14 @@ func _run_show() -> void:
 		totals["shows_won"] = int(totals["shows_won"]) + 1
 		if grand:
 			totals["grand_won"] = int(totals["grand_won"]) + 1
-			var next := _next_locked()
+			var next := _next_locked(mine["species"])
 			if not next.is_empty():
 				unlocked.append(next[0] + ":" + next[1])
 				for sex in ["m", "f"]:
 					fish_storage.append(new_fish(next[0], 3, next[1], sex))
 				prizes.append("unlocked %s (a pair is in storage)" % FishData.full_name({"species": next[0], "variety": next[1]}, Data.SPECIES[next[0]]["name"]))
 		if rng.randf() < 0.6 or grand:
-			var gift := _prize_fish(rng)
+			var gift := _prize_fish(rng, mine["species"])
 			fish_storage.append(gift)
 			prizes.append("a prize fish: " + fish_label(gift))
 	result["prize"] = ", ".join(prizes) if not prizes.is_empty() else "nothing this time"
@@ -865,17 +870,25 @@ func _run_show() -> void:
 	show_result.emit(result)
 
 
-func _next_locked() -> Array:
+## The next locked variety of this species, else the next locked one of any species.
+func _next_locked(species: String = "") -> Array:
+	for l in FishData.LOCKED:
+		if l[0] == species and not unlocked.has(l[0] + ":" + l[1]):
+			return l
 	for l in FishData.LOCKED:
 		if not unlocked.has(l[0] + ":" + l[1]):
 			return l
 	return []
 
 
-## A good fish of a bred (non-common, unlocked) guppy or goldfish variety.
-func _prize_fish(rng: RandomNumberGenerator) -> Dictionary:
+## A good fish of a bred (second generation or later, unlocked) variety: half the time of the
+## species you entered, otherwise of any species.
+func _prize_fish(rng: RandomNumberGenerator, entered: String = "") -> Dictionary:
+	var species: Array = FishData.VARIETIES.keys()
+	if FishData.VARIETIES.has(entered) and rng.randf() < 0.5:
+		species = [entered]
 	var pool: Array = []
-	for sp in ["guppy", "goldfish"]:
+	for sp in species:
 		for v in FishData.VARIETIES[sp]:
 			var d: Dictionary = FishData.VARIETIES[sp][v]
 			if d["kind"] == "recipe" and int(d.get("gen", 1)) >= 2 and Genetics.is_unlocked(sp, v, unlocked):
