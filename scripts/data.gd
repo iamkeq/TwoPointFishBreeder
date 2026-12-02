@@ -6,7 +6,7 @@ const FishData := preload("res://scripts/fish_data.gd")
 ## Fish species. `price` is what a customer pays for a 2-star fish in a plain tank.
 const SPECIES := {
 	"guppy": {"name": "Guppy", "price": 14, "color": Color("#f08a2e"), "size": 0.8},
-	"neon": {"name": "Neon Tetra", "price": 10, "color": Color("#3cc7f0"), "size": 0.7},
+	"neon": {"name": "Tetra", "price": 10, "color": Color("#3cc7f0"), "size": 0.7},
 	"goldfish": {"name": "Goldfish", "price": 12, "color": Color("#f2b23d"), "size": 1.1},
 	"betta": {"name": "Betta", "price": 28, "color": Color("#c2352e"), "size": 1.0},
 	"angelfish": {"name": "Angelfish", "price": 40, "color": Color("#e8e4d8"), "size": 1.3},

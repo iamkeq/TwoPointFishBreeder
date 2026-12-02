@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.10.0** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.11.0** (Godot 4.7.2, Forward+). This is the base system.
 
 ## Controls
 
@@ -81,7 +81,9 @@ Version **0.10.0** (Godot 4.7.2, Forward+). This is the base system.
   Guppies have 33 varieties over 3 generations plus mutations; goldfish have 15; bettas have 12
   (Veiltail, Crowntail, Halfmoon and Plakat to buy; Rosetail, Dragon Scale, Dumbo Ear, Koi,
   Mustard Gas and Candy Nemo to breed; Albino and Galaxy mutations, Galaxy unlocked by a
-  Grand Show). Each new
+  Grand Show); tetras have 12 (Neon, Cardinal, Black Neon and Lemon to buy; Glowlight, Emperor,
+  Rummy-Nose, Flame, Buenos Aires and Congo to breed; Diamond and Bleeding Heart mutations,
+  Bleeding Heart unlocked by a Grand Show). Each new
   variety earns a bonus. The **Breeding book** (Fish panel) shows them all, with recipe hints.
 - **Fish market** (Order > Fish): adults of the common varieties (and a few first-generation
   ones), your choice of sex and 1-3 stars. Market fish cost more than customers pay.
@@ -156,9 +158,11 @@ packed into `assets/fish/goldfish_pixel_sheet.png` by `tools/build_goldfish_pixe
 `G:/Game Ideas/_shared-assets/fish/goldfish-pixel/` (30 fish, numbered); to swap a variety's picture,
 change its number in `PICKS` and run `python tools/build_goldfish_pixel.py --from-shared`.
 
-Bettas are painted sprites, one per variety in `assets/fish/betta/` (turned to face right),
-packed into `assets/fish/betta_sheet.png` by `tools/build_betta_sprites.py` (which writes
-`scripts/betta_cells.gd`), from the shared set in `G:/Game Ideas/_shared-assets/fish/betta-painted/`.
+Bettas and tetras are painted sprites, one per variety in `assets/fish/betta/` and
+`assets/fish/neon/` (turned to face right), packed into `assets/fish/<species>_sheet.png` by
+`tools/build_painted_sprites.py` (which writes `scripts/<species>_cells.gd`), from the shared sets in
+`G:/Game Ideas/_shared-assets/fish/betta-painted/` and `tetra-painted/`. Test a set with
+`--species-demo=betta` (or `neon`): a large tank with one of every variety.
 
 The earlier goldfish photos (Wikimedia Commons, credits in `assets/fish/CREDITS.md`) are still in
 `assets/fish/goldfish_photos/` and `goldfish_sheet.png` (built by `tools/build_goldfish_photos.py`),

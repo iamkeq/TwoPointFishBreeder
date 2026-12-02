@@ -5,16 +5,20 @@ extends RefCounted
 ## Goldfish: assets/fish/goldfish_pixel_sheet.png, pixel art packed by tools/build_goldfish_pixel.py
 ## (the older photo set, goldfish_sheet.png, is still built by
 ## tools/build_goldfish_photos.py; credits in assets/fish/CREDITS.md).
-## Bettas: assets/fish/betta_sheet.png, painted sprites packed by tools/build_betta_sprites.py.
+## Bettas and tetras ("neon"): assets/fish/<species>_sheet.png, painted sprites packed by
+## tools/build_painted_sprites.py.
 ## Other species have no sprites yet and are drawn by fish_icon.gd / shown as the 3D model.
 
 const SHEET_PATH := "res://assets/fish/guppy_sheet.png"
 const GOLDFISH_SHEET_PATH := "res://assets/fish/goldfish_pixel_sheet.png"
 const GoldfishCells := preload("res://scripts/goldfish_pixel_cells.gd")
-const BETTA_SHEET_PATH := "res://assets/fish/betta_sheet.png"
-const BettaCells := preload("res://scripts/betta_cells.gd")
+## Painted species: sheet and where each variety is on it.
+const PAINTED := {
+	"betta": ["res://assets/fish/betta_sheet.png", preload("res://scripts/betta_cells.gd")],
+	"neon": ["res://assets/fish/neon_sheet.png", preload("res://scripts/neon_cells.gd")],
+}
 ## Metres per sprite pixel in the tanks (a guppy picture is ~80 px, a pixel-art goldfish ~225 px).
-const PIXEL_SIZE := {"guppy": 0.002, "goldfish": 0.00105, "betta": 0.00068}
+const PIXEL_SIZE := {"guppy": 0.002, "goldfish": 0.00105, "betta": 0.00068, "neon": 0.00045}
 
 ## variety -> [x, y, w, h] on the sheet.
 const GUPPY := {
@@ -38,12 +42,13 @@ static var _sheets := {}
 
 
 static func has_art(species: String) -> bool:
-	return species == "guppy" or species == "goldfish" or species == "betta"
+	return species == "guppy" or species == "goldfish" or PAINTED.has(species)
 
 
 static func sheet(species: String = "guppy") -> Texture2D:
 	if not _sheets.has(species):
-		_sheets[species] = load({"goldfish": GOLDFISH_SHEET_PATH, "betta": BETTA_SHEET_PATH}.get(species, SHEET_PATH))
+		var path: String = PAINTED[species][0] if PAINTED.has(species) else (GOLDFISH_SHEET_PATH if species == "goldfish" else SHEET_PATH)
+		_sheets[species] = load(path)
 	return _sheets[species]
 
 
@@ -52,8 +57,9 @@ static func frame(variety: String, species: String = "guppy") -> Dictionary:
 	if species == "goldfish":
 		var g: Array = GoldfishCells.CELLS.get(variety, GoldfishCells.CELLS["common"])
 		return {"rect": Rect2(g[0], g[1], g[2], g[3]), "tint": Color.WHITE}
-	if species == "betta":
-		var b: Array = BettaCells.CELLS.get(variety, BettaCells.CELLS["normal"])
+	if PAINTED.has(species):
+		var cells: Dictionary = PAINTED[species][1].CELLS
+		var b: Array = cells.get(variety, cells["normal"])
 		return {"rect": Rect2(b[0], b[1], b[2], b[3]), "tint": Color.WHITE}
 	var tint := Color.WHITE
 	var look := variety

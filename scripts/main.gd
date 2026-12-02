@@ -731,16 +731,17 @@ func _shoot(path: String) -> void:
 					var f: Dictionary = Game.take_stored_fish(int(Game.fish_storage.back()["id"]))
 					t.add_fish(f)
 					hud._fish_details(int(f["id"]))
-		elif arg == "--betta-demo":
-			# Test only: a large showroom tank with one of every betta variety, all discovered.
+		elif arg.begins_with("--species-demo="):
+			# Test only: a large showroom tank with one of every variety of a species, all discovered.
 			await get_tree().process_frame
 			Game.money += 5000
+			var dsp := arg.substr(15)
 			var bt := place("tank_large", Vector3(-4, 0, 3), 0) as Tank
-			for v in Data.FishData.VARIETIES["betta"]:
-				var bf := Game.new_fish("betta", 4, v)
-				bt.add_fish(bf)
-				if not Game.discovered.has("betta:" + v):
-					Game.discovered.append("betta:" + v)
+			for v in Data.FishData.VARIETIES[dsp]:
+				if bt.fish.size() < bt.capacity():
+					bt.add_fish(Game.new_fish(dsp, 4, v))
+				if not Game.discovered.has(dsp + ":" + v):
+					Game.discovered.append(dsp + ":" + v)
 			hud._fish_tab = "Breeding book"
 		elif arg == "--steps-min":
 			Game.steps_minimized = true
