@@ -1,7 +1,7 @@
 extends RefCounted
 ## Fish varieties and how they breed. Guppies follow the guppy breeding game (common
 ## colours, three generations of recipes, rare mutations); goldfish have their own set.
-## Bettas and tetras ("neon") have painted sprites and their own sets; angelfish have one variety for now.
+## Bettas, tetras ("neon") and angelfish have painted sprites and their own sets.
 ##
 ## Variety fields: name, color (body), accent (fins / pattern), pattern
 ## ("solid", "spots", "half", "stripes", "fade"), mult (price multiplier),
@@ -98,7 +98,20 @@ const VARIETIES := {
 		"albino": {"name": "Albino", "color": "#f8e4ec", "accent": "#ffffff", "pattern": "fade", "mult": 3.0, "kind": "mutation"},
 		"galaxy": {"name": "Galaxy", "color": "#10202a", "accent": "#3ae0e0", "pattern": "spots", "mult": 4.0, "kind": "mutation"},
 	},
-	"angelfish": {"normal": {"name": "", "color": "#e8e4d8", "accent": "#202024", "pattern": "stripes", "mult": 1.0, "kind": "common"}},
+	"angelfish": {
+		"normal": {"name": "Silver", "color": "#c8ccc4", "accent": "#3a3028", "pattern": "stripes", "mult": 1.0, "kind": "common"},
+		"zebra": {"name": "Zebra", "color": "#c0c4c8", "accent": "#202020", "pattern": "stripes", "mult": 1.0, "kind": "common"},
+		"marble": {"name": "Marble", "color": "#e8e8e8", "accent": "#181818", "pattern": "spots", "mult": 1.0, "kind": "common"},
+		"gold": {"name": "Gold", "color": "#f8d890", "accent": "#fff0d0", "pattern": "solid", "mult": 1.0, "kind": "common"},
+		"blushing": {"name": "Blushing", "color": "#f4eef0", "accent": "#f04050", "pattern": "half", "mult": 1.5, "kind": "recipe", "gen": 1},
+		"black": {"name": "Black", "color": "#18181c", "accent": "#303038", "pattern": "solid", "mult": 1.6, "kind": "recipe", "gen": 1},
+		"half_black": {"name": "Half-Black", "color": "#d8d0b0", "accent": "#18181c", "pattern": "half", "mult": 1.7, "kind": "recipe", "gen": 1},
+		"leopard": {"name": "Leopard", "color": "#b8a888", "accent": "#201810", "pattern": "spots", "mult": 2.2, "kind": "recipe", "gen": 2},
+		"koi": {"name": "Koi", "color": "#f07020", "accent": "#181818", "pattern": "spots", "mult": 2.4, "kind": "recipe", "gen": 2},
+		"blue_diamond": {"name": "Blue Diamond", "color": "#3a7ab8", "accent": "#90d0f0", "pattern": "solid", "mult": 3.2, "kind": "recipe", "gen": 3},
+		"platinum": {"name": "Platinum", "color": "#f0f0f4", "accent": "#d0d4e0", "pattern": "solid", "mult": 3.0, "kind": "mutation"},
+		"ghost": {"name": "Ghost", "color": "#dce4ec", "accent": "#a8b0b8", "pattern": "stripes", "mult": 4.0, "kind": "mutation"},
+	},
 }
 
 ## [parent a, parent b, child] per species (either order).
@@ -127,6 +140,11 @@ const RECIPES := {
 		["glowlight", "emperor", "flame"], ["rummy_nose", "lemon", "buenos_aires"],
 		["flame", "buenos_aires", "congo"],
 	],
+	"angelfish": [
+		["normal", "gold", "blushing"], ["zebra", "marble", "black"], ["normal", "black", "half_black"],
+		["marble", "half_black", "leopard"], ["blushing", "marble", "koi"],
+		["leopard", "koi", "blue_diamond"],
+	],
 }
 
 ## Mutation pools with weights.
@@ -135,10 +153,11 @@ const MUTATIONS := {
 	"goldfish": {"bubble_eye": 3, "telescope": 2, "pearlscale": 1, "celestial": 1},
 	"betta": {"albino": 3, "galaxy": 1},
 	"neon": {"diamond": 3, "bleeding_heart": 1},
+	"angelfish": {"platinum": 3, "ghost": 1},
 }
 
 ## Locked until won at fish shows, in the order they unlock: [species, variety].
-const LOCKED := [["guppy", "galaxy"], ["goldfish", "lionhead"], ["goldfish", "pearlscale"], ["guppy", "dragon"], ["goldfish", "celestial"], ["betta", "galaxy"], ["neon", "bleeding_heart"]]
+const LOCKED := [["guppy", "galaxy"], ["goldfish", "lionhead"], ["goldfish", "pearlscale"], ["guppy", "dragon"], ["goldfish", "celestial"], ["betta", "galaxy"], ["neon", "bleeding_heart"], ["angelfish", "ghost"]]
 
 ## What the fish market sells: common varieties of every species (plus a few first
 ## generation guppies and goldfish), either sex, 1 to 3 stars.
@@ -147,7 +166,7 @@ const MARKET := {
 	"goldfish": ["common", "comet", "shubunkin", "fantail", "ryukin"],
 	"betta": ["normal", "crowntail", "halfmoon", "plakat"],
 	"neon": ["normal", "cardinal", "black_neon", "lemon"],
-	"angelfish": ["normal"],
+	"angelfish": ["normal", "zebra", "marble", "gold"],
 }
 
 

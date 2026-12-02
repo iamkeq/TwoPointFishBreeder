@@ -31,6 +31,13 @@ SETS = {
 			"congo": 7, "bleeding_heart": 8, "flame": 9, "diamond": 10, "buenos_aires": 11, "lemon": 12,
 		},
 	},
+	"angelfish": {
+		"set": "angelfish-painted", "prefix": "angel", "faces_right": set(range(1, 13)),
+		"picks": {
+			"normal": 1, "zebra": 2, "marble": 3, "gold": 4, "koi": 5, "blushing": 6,
+			"black": 7, "leopard": 8, "half_black": 9, "platinum": 10, "blue_diamond": 11, "ghost": 12,
+		},
+	},
 }
 COLS, PAD = 4, 4
 

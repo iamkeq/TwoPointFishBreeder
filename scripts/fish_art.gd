@@ -16,9 +16,10 @@ const GoldfishCells := preload("res://scripts/goldfish_pixel_cells.gd")
 const PAINTED := {
 	"betta": ["res://assets/fish/betta_sheet.png", preload("res://scripts/betta_cells.gd")],
 	"neon": ["res://assets/fish/neon_sheet.png", preload("res://scripts/neon_cells.gd")],
+	"angelfish": ["res://assets/fish/angelfish_sheet.png", preload("res://scripts/angelfish_cells.gd")],
 }
 ## Metres per sprite pixel in the tanks (a guppy picture is ~80 px, a pixel-art goldfish ~225 px).
-const PIXEL_SIZE := {"guppy": 0.002, "goldfish": 0.00105, "betta": 0.00068, "neon": 0.00045}
+const PIXEL_SIZE := {"guppy": 0.002, "goldfish": 0.00105, "betta": 0.00068, "neon": 0.00045, "angelfish": 0.0009}
 
 ## variety -> [x, y, w, h] on the sheet.
 const GUPPY := {
