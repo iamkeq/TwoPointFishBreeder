@@ -744,7 +744,7 @@ const SHOW_CLASSES := {
 	"goldfish": {"name": "Goldfish Class", "desc": "Goldfish only"},
 }
 const SHOW_ORDER := ["open", "guppy", "quality", "goldfish", "rare"]
-const SHOW_PRIZES := [200, 100, 50]
+const SHOW_PRIZES := [500, 250, 100]
 
 
 func next_show_day() -> int:
@@ -816,7 +816,7 @@ func _run_show() -> void:
 		return
 	# Rivals improve every show but top out where your best fish (5 stars, a rare variety)
 	# can still win a Grand Show.
-	var strength := minf(98.0, 64.0 + 2.5 * (n - 1)) + (12.0 if grand else 0.0)
+	var strength := minf(98.0, 64.0 + 2.5 * (n - 1)) + (6.0 if grand else 0.0)
 	var entries: Array = []
 	var rivals := ["Mabel's Guppies", "Aqua Bros", "Finley Farms", "The Koi Club", "Reef & Co"]
 	for r in rivals:

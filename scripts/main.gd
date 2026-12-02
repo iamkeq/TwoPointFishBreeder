@@ -21,7 +21,10 @@ const SaveGame := preload("res://scripts/save_game.gd")
 
 ## Seconds (game time at 1x) between customers with no reputation or marketing.
 const BASE_SPAWN := 4.5
+## Most customers in the shop at once; more once the building has grown (any wing, the
+## rear extension or the Hall of Fame).
 const MAX_CUSTOMERS := 36
+const MAX_CUSTOMERS_BIG := 50
 ## Appeal a show award on the showroom wall adds to each tank near it.
 const AWARD_APPEAL := 3.0
 
@@ -164,7 +167,7 @@ func _process(delta: float) -> void:
 	_spawn_t -= delta * ts
 	if _spawn_t <= 0.0:
 		_spawn_t = BASE_SPAWN / customer_rate() * randf_range(0.6, 1.4)
-		if counter() != null and customers_root.get_child_count() < MAX_CUSTOMERS:
+		if counter() != null and customers_root.get_child_count() < customer_cap():
 			_spawn_customer()
 
 
@@ -279,6 +282,10 @@ func _fish_name(f: Dictionary) -> String:
 
 
 ## Extra customers the Hall of Fame draws: up to +50% (at 150 prestige).
+func customer_cap() -> int:
+	return MAX_CUSTOMERS_BIG if not Game.owned_plots.is_empty() else MAX_CUSTOMERS
+
+
 func hall_bonus() -> float:
 	return minf(hall_prestige(), 150.0) / 300.0
 
@@ -719,6 +726,11 @@ func _shoot(path: String) -> void:
 				4:
 					hud._fish_tab = "Retired"
 					hud._open("fish")
+				5:  # a winner in a display tank (kept back from sale)
+					var t: Tank = objects().filter(func(o): return o is Tank and o.room() == "show" and not o.is_breeding())[0]
+					var f: Dictionary = Game.take_stored_fish(int(Game.fish_storage.back()["id"]))
+					t.add_fish(f)
+					hud._fish_details(int(f["id"]))
 		elif arg == "--steps-min":
 			Game.steps_minimized = true
 		elif arg == "--edit":

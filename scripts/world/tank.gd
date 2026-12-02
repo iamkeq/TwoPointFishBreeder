@@ -205,7 +205,7 @@ func price_of(f: Dictionary) -> int:
 func try_sell(rng: RandomNumberGenerator) -> Dictionary:
 	if is_breeding() or is_holding() or in_hall():
 		return {}
-	var adults := fish.filter(func(f): return FishData.is_adult(f))
+	var adults := fish.filter(func(f): return FishData.is_adult(f) and Data.for_sale(f))
 	if adults.is_empty():
 		return {}
 	var chance := 0.18 + minf(appeal(), 120.0) / 200.0

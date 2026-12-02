@@ -180,7 +180,14 @@ static func fish_label(f: Dictionary) -> String:
 			"" if FishData.ADULT_AGE - int(f.get("age", 0)) == 1 else "s"]
 	var ribbon := "  🎀" if int(f.get("ribbon", 0)) > 0 else ""
 	var old := "  ⏳" if FishData.days_left(f) <= FishData.OLD_WARN_DAYS else ""
-	return "%s %s%s%s" % [stars_text(int(f["stars"])), name, ribbon, old]
+	var keep := "  🔒" if not for_sale(f) else ""
+	return "%s %s%s%s%s" % [stars_text(int(f["stars"])), name, ribbon, keep, old]
+
+
+## Whether customers may buy this fish from a display tank. Show winners (a ribbon) are
+## kept back unless you say otherwise; any fish can be marked "keep" from its close-up.
+static func for_sale(f: Dictionary) -> bool:
+	return not bool(f.get("keep", int(f.get("ribbon", 0)) > 0))
 
 
 static func stars_text(stars: int) -> String:

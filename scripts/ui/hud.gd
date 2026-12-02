@@ -1130,6 +1130,8 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 		sells = "Not for sale (Hall of Fame)"
 	elif adult:
 		sells = "$%d" % (home.price_of(f) if home != null and not home.is_breeding() and not home.is_holding() else Data.fish_price(f))
+		if not Data.for_sale(f):
+			sells += "  ·  kept back 🔒 (customers can't buy it)"
 	var life := ""
 	if retired:
 		life = ", retired on %s: never grows old" % Game.date_of(int(f.get("retired_day", 0)))
@@ -1213,6 +1215,13 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 			Game.enter_show(Game.take_stored_fish(id))
 			_modal.visible = false
 			_refresh_side())
+	if adult and home is Tank and not home.is_breeding() and not home.is_holding() and not home.in_hall():
+		var kb := _button(row2, "Put up for sale" if not Data.for_sale(f) else "Keep (not for sale) 🔒", func():
+			f["keep"] = Data.for_sale(f)
+			toast("%s is %s" % [fname, "kept back: customers can't buy it" if f["keep"] else "for sale again"])
+			Game.fish_changed.emit()
+			_fish_details(id, for_tank))
+		kb.tooltip_text = "Show winners are kept back from customers unless you put them up for sale"
 	if Game.can_retire(f):
 		var rb := _button(row2, "Retire 🏆", func(): _confirm_retire(id))
 		if not Game.owned_plots.has("hall"):
