@@ -180,6 +180,15 @@ The earlier goldfish photos (Wikimedia Commons, credits in `assets/fish/CREDITS.
 `assets/fish/goldfish_photos/` and `goldfish_sheet.png` (built by `tools/build_goldfish_photos.py`),
 but the game no longer shows them.
 
+## Builds
+
+Export presets for **Windows Desktop** (`build/windows/`) and **macOS** (`build/macos/`, a
+universal Intel + Apple Silicon `.app` in a zip, ad-hoc signed, not notarized). The Mac export
+needs Godot's `macos.zip` export template and the project setting
+`rendering/textures/vram_compression/import_etc2_astc` (Godot's check for Apple Silicon builds).
+Mac players will see an "unidentified developer" warning the first time: right-click the app and
+choose Open, or allow it under System Settings > Privacy & Security.
+
 ## Screenshots
 
 ```
