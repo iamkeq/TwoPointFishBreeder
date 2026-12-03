@@ -52,12 +52,16 @@ const VARIETIES := {
 		"platinum": {"name": "Platinum", "color": "#d8dbe2", "accent": "#ffffff", "pattern": "fade", "mult": 3.5, "kind": "mutation"},
 		"galaxy": {"name": "Galaxy", "color": "#2a2470", "accent": "#e8e0ff", "pattern": "spots", "mult": 4.0, "kind": "mutation"},
 		"dragon": {"name": "Dragon", "color": "#c2352e", "accent": "#ffd04a", "pattern": "stripes", "mult": 4.0, "kind": "mutation"},
+		# Challenge prize (Mono-Species): sold in the market once unlocked.
+		"royal": {"name": "Royal", "color": "#4b2a9e", "accent": "#ffd45c", "pattern": "half", "mult": 2.5, "kind": "prize"},
 	},
 	"goldfish": {
 		"common": {"name": "Common", "color": "#f2862e", "accent": "#ffb36b", "pattern": "solid", "mult": 1.0, "kind": "common"},
 		"comet": {"name": "Comet", "color": "#e0402a", "accent": "#ff8a5c", "pattern": "solid", "mult": 1.0, "kind": "common"},
 		"shubunkin": {"name": "Shubunkin", "color": "#7aa6d8", "accent": "#e0402a", "pattern": "spots", "mult": 1.0, "kind": "common"},
 		"fantail": {"name": "Fantail", "color": "#f2b23d", "accent": "#fff2d0", "pattern": "fade", "mult": 1.0, "kind": "common"},
+		# Challenge prize (Ironman): sold in the market once unlocked.
+		"gilded": {"name": "Gilded", "color": "#f5c518", "accent": "#fff6c0", "pattern": "fade", "mult": 3.0, "kind": "prize"},
 		"ryukin": {"name": "Ryukin", "color": "#f05a2e", "accent": "#ffffff", "pattern": "half", "mult": 1.5, "kind": "recipe", "gen": 1},
 		"calico_fantail": {"name": "Calico Fantail", "color": "#e6b98d", "accent": "#202020", "pattern": "spots", "mult": 1.6, "kind": "recipe", "gen": 1},
 		"black_moor": {"name": "Black Moor", "color": "#1c1c22", "accent": "#4a4a58", "pattern": "solid", "mult": 1.8, "kind": "recipe", "gen": 1},

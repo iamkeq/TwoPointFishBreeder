@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.15.0** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.16.0** (Godot 4.7.2, Forward+). This is the base system.
 
 ## Controls
 
@@ -23,6 +23,55 @@ Version **0.15.0** (Godot 4.7.2, Forward+). This is the base system.
 | Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed (a day is 10 seconds at 1x) |
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
+
+## New in 0.16.0
+
+- **Challenge mode** (start screen > Challenge): you're dealt three of 30 challenges (ones
+  you haven't beaten first). Each has a goal, a time limit and often a twist in the rules
+  (no loan and $1,500, doubled tax, rent rising every month, fish selling for 30% less, only
+  guppies, three times the customers, start at 20% reputation, no staff, power cuts, normal
+  speed only...). Some lose early (money below $0, a losing month, a dirty tank, reputation
+  under 60%). Beating one unlocks its reward for every game: a prize to build (Build >
+  Prizes: golden furniture, pedestals, Bargain Bin, Express Till, Wishlist Board, Eco and
+  Rainbow tanks), a prize fish in the market (Royal Guppy, Gilded Goldfish), and/or a **perk**.
+  Badges for 1, 5, 10, 20 and all challenges beaten; all of them unlocks the Golden Fig Tree.
+  Progress is kept in `user://profile.json`, across every save.
+- **Perks**: small boosts won in challenges (+5% starting savings, 1% less loan interest,
+  +3% customers, 25% or 10% off your first expansion, +2% recipe odds, a spare breeding tank,
+  5% off market fish, reputation tweaks, slower dirt, +10% show prizes). Pick up to 3 on the
+  free-play start screen. Ledger (tax in the month estimate) and Name Tags (name your fish in
+  its close-up) are always on once won.
+- **Staff levels**: staff earn experience for each customer served, shelf filled, tank cleaned
+  or problem fixed, and level up from Trainee to Master (level 5), working up to 40% faster
+  and walking a little quicker. Levels show over their heads and in the Staff panel.
+- **Problems**: after the first 20 days tanks can get **sick fish** (more likely in dirty
+  water; no sales or breeding, some die), **bad water** (a broken filter: dirt piles up and
+  fish can get sick) or **cracks** (fish may die; move them out). A **Vet** treats sick fish,
+  a **Handyman** fixes filters and cracks, or call one out from the tank for a fee (fixed next
+  morning). The alerts box lists problem tanks with Show me.
+- **Branch shops** (Branches button): buy the Corner Shop, High Street Shop or Mall Unit, hire
+  Cashiers, Stockers, Fish Keepers, Vets and Handymen there, and send them spare grown fish
+  (Send 5/15 fish picks from storage and the holding tanks, the kinds they're asked for first,
+  always keeping your best breeding pair of each variety). Each day is worked out in numbers:
+  takings come in daily, wages and rent go out at the month end. Branches get the same
+  problems, and the staff send requests ("we need a Cashier", "send some bettas").
+- **Traits**: every fish has Size, Fins and Colour (0-100). Their average is its quality,
+  which sets its stars (40/55/70/85 for 2-5★). Fry inherit their parents' average plus a
+  little luck (clean water helps), so breeding your best together slowly raises a line. Every
+  trait 90+ is a **perfect** fish. Show scores use quality. The close-up shows the traits and
+  the parents.
+- **Customer types**: hobbyists, families (1-3★ fish, up to three), collectors (only 4★+ or
+  bred varieties, pay 25% more), bargain hunters (1-2★, 10% off) and show fans (come for the
+  trophies and pedestals). Icons over their heads; Reports shows who came in.
+- **Decor with effects**: Claw Machine and Gumball Machine draw families, the Sale Balloon
+  Sign bargain hunters, the Fish Show Poster show fans, statues collectors. Benches make
+  shoppers look at one more thing. **Tank decorations** (select a tank): Planted (+6 appeal,
+  an extra fry per brood), Castle (+8, families) and Reef rocks (+10, collectors).
+- **Tank QoL**: display tanks auto-stock any fish by default (several varieties per tank
+  allowed), auto-buy is on for everyday supplies, an alerts box (Fill all / Show me) for empty
+  showroom tanks, wanted species and new finds, EMPTY signs, the breeding odds over breeding
+  tanks, little fish pictures on each lid, and new varieties are held back from auto-stock
+  and bulk selling until you put them out yourself.
 
 ## How it works
 

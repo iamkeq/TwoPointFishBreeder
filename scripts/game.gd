@@ -6,6 +6,9 @@ const Data := preload("res://scripts/data.gd")
 const FishData := preload("res://scripts/fish_data.gd")
 const Genetics := preload("res://scripts/genetics.gd")
 const Goals := preload("res://scripts/goals.gd")
+const Challenges := preload("res://scripts/challenges.gd")
+const Profile := preload("res://scripts/profile.gd")
+const Branches := preload("res://scripts/branches.gd")
 
 signal money_changed
 signal day_passed
@@ -24,6 +27,11 @@ signal autosave_wanted
 signal awards_changed
 ## Fish from the market arrived; the world puts them in holding tanks (see main.gd).
 signal fish_delivered(fish: Array)
+## A challenge was won or ran out of time.
+signal challenge_over(won: bool)
+## A tank got a problem or had one fixed.
+signal issues_changed
+signal branches_changed
 
 ## Real seconds per game day at 1x speed.
 const DAY_SECONDS := 10.0
@@ -75,7 +83,27 @@ var _next_loan_id := 1
 var stats := {}
 ## Lifetime counts for goals and achievements.
 var totals := {"customers": 0, "fish_sold": 0, "items_sold": 0, "fish_bred": 0, "profit": 0,
-	"mutations": 0, "best_stars": 0, "shows_won": 0, "grand_won": 0, "loans_paid": 0}
+	"mutations": 0, "best_stars": 0, "shows_won": 0, "grand_won": 0, "loans_paid": 0, "retired": 0,
+	"fish_income": 0, "perfect_months": 0, "underdog_wins": 0, "perfect_fish": 0, "issues_fixed": 0}
+## Challenge games (see challenges.gd): the challenge id ("" for free play), the day it
+## started, and "active", "won" or "failed".
+var challenge := ""
+var challenge_start := 1
+var challenge_state := ""
+## Set before a new game to start straight into this challenge (Try again).
+var retry_challenge := ""
+## Why the challenge was lost ("" = not lost, or ran out of time): a key of Challenges.FAIL_TEXT.
+var challenge_fail := ""
+## Perks picked for this game (free play, see Challenges.PERKS) and one-time ones used up.
+var perks: Array = []
+var perks_used: Array = []
+## Branch shops across town (see branches.gd).
+var branches: Array = []
+## A power cut today (Power Outage challenge): no customers come in.
+var blackout := false
+## The world fills this in: Callable returning how many kinds of fish are for sale now.
+var kinds_probe: Callable
+
 ## "species:variety" of every non-common variety bred so far (the breeding book).
 var discovered: Array = []
 ## "species:variety" of show-locked varieties won so far.
@@ -142,6 +170,7 @@ func from_dict(d: Dictionary) -> void:
 		awards = []
 		for i in int(totals.get("shows_won", 0)):
 			awards.append({"title": "Fish Show", "place": 1, "grand": false, "fish": "", "day": 0})
+	Genetics.recipe_bonus = 0.02 if has_perk("lucky") else 0.0
 	money_changed.emit()
 	staff_changed.emit()
 	loans_changed.emit()
@@ -154,7 +183,8 @@ const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marke
 	"pending_orders", "fish_storage", "staff", "_next_staff_id", "loans", "extra_loans_taken", "owned_plots",
 	"start_choice", "_next_loan_id", "stats", "last_report", "history", "totals", "discovered", "unlocked",
 	"achievements_done", "stars_earned", "show_entry", "show_number", "last_show", "_day_t", "_next_fish_id",
-	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock"]
+	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock",
+	"challenge", "challenge_start", "challenge_state", "challenge_fail", "perks", "perks_used", "blackout", "branches"]
 
 
 func time_scale() -> float:
@@ -162,6 +192,10 @@ func time_scale() -> float:
 
 
 func set_speed(s: int) -> void:
+	if rule("speed_lock", false) and s != 1 and speed == 1:
+		notify.emit("Challenge rule: normal speed only")
+		speed_changed.emit()
+		return
 	speed = clampi(s, 0, SPEEDS.size() - 1)
 	speed_changed.emit()
 
@@ -192,6 +226,9 @@ func _process(delta: float) -> void:
 func _next_day() -> void:
 	day += 1
 	abs_day += 1
+	blackout = rule("blackouts", false) and randf() < 0.12
+	if blackout:
+		notify.emit("⚡ Power cut! No customers today, and the tanks are running on batteries.")
 	_unhappy_summary()
 	_deliver_orders()
 	_auto_restock()
@@ -200,9 +237,11 @@ func _next_day() -> void:
 		_run_show()
 	else:
 		_show_reminder()
+	_branch_day()
 	check_goals()
 	if day > DAYS_PER_MONTH:
 		_end_month()
+	_check_challenge()
 	day_passed.emit()
 
 
@@ -289,8 +328,8 @@ func _unhappy_summary() -> void:
 
 func add_stat(key: String, amount: int = 1) -> void:
 	stats[key] = int(stats.get(key, 0)) + amount
-	if totals.has(key):
-		totals[key] = int(totals[key]) + amount
+	if totals.has(key) or key.begins_with("sold_"):
+		totals[key] = int(totals.get(key, 0)) + amount
 
 
 func change_reputation(amount: float) -> void:
@@ -314,7 +353,12 @@ const REP_PULL := 0.02
 
 
 func rate_visit(happy: bool) -> void:
-	reputation = clampf(reputation + ((100.0 if happy else 0.0) - reputation) * REP_PULL, 0.0, 100.0)
+	var pull := REP_PULL
+	if happy and has_perk("rep_gain"):
+		pull *= 1.02
+	elif not happy and has_perk("thick_skin"):
+		pull *= 0.9
+	reputation = clampf(reputation + ((100.0 if happy else 0.0) - reputation) * pull, 0.0, 100.0)
 
 
 # --- Fish ----------------------------------------------------------------------------
@@ -329,6 +373,7 @@ func new_fish(species: String, stars: int, variety: String = "", sex: String = "
 	var f := {"id": _next_fish_id, "species": species, "variety": variety, "sex": sex,
 		"stars": clampi(stars, 1, 5), "age": age, "gen": 0}
 	_next_fish_id += 1
+	Genetics.ensure_traits(f)
 	return f
 
 
@@ -348,7 +393,16 @@ func add_bred(fry: Array) -> void:
 			notify.emit("New variety bred: %s! (+$%d)" % [FishData.full_name(f, Data.SPECIES[f["species"]]["name"]), bonus])
 			if v["kind"] == "mutation":
 				totals["mutations"] = int(totals["mutations"]) + 1
+			# The first of a new variety is held back from auto-stock and bulk selling until you
+			# put it in a display tank yourself (or decide what to do with it).
+			for g in fry:
+				if g["species"] + ":" + g["variety"] == key:
+					g["new_find"] = true
 	add_stat("fish_bred", fry.size())
+	for f in fry:
+		if Genetics.is_perfect(f):
+			totals["perfect_fish"] = int(totals.get("perfect_fish", 0)) + 1
+			notify.emit("✦ A perfect fish! %s with every trait %d or more." % [FishData.full_name(f, Data.SPECIES[f["species"]]["name"]), Genetics.PERFECT])
 	fish_changed.emit()
 
 
@@ -461,7 +515,7 @@ func market_surplus(max_stars: int, exact: bool = false) -> Array:
 			keep[key] = true
 			continue
 		var s := int(f["stars"])
-		if (s == max_stars if exact else s <= max_stars) and int(f.get("ribbon", 0)) == 0 and not f.get("keep", false):
+		if (s == max_stars if exact else s <= max_stars) and int(f.get("ribbon", 0)) == 0 and not f.get("keep", false) and not f.get("new_find", false):
 			out.append(f)
 	return out
 
@@ -469,12 +523,20 @@ func market_surplus(max_stars: int, exact: bool = false) -> Array:
 # --- Staff ----------------------------------------------------------------------------
 
 func hire(role: String) -> Dictionary:
+	var cap := max_staff()
+	if cap >= 0 and staff.size() >= cap:
+		notify.emit("Challenge rule: no staff." if cap == 0 else "Challenge rule: at most %d staff. Fire someone first." % cap)
+		return {}
 	var r: Dictionary = Data.STAFF[role]
 	var used := staff.map(func(s): return s["name"])
 	var names := Data.STAFF_NAMES.filter(func(n): return not used.has(n))
 	if names.is_empty():
 		names = Data.STAFF_NAMES
 	var person := {"id": _next_staff_id, "role": role, "name": names[randi() % names.size()], "wage": int(r["wage"])}
+	if has_perk("first_hire") and not perks_used.has("first_hire"):
+		perks_used.append("first_hire")
+		person["pay"] = 0.95
+		person["wage"] = int(round(person["wage"] * 0.95))
 	_next_staff_id += 1
 	staff.append(person)
 	notify.emit("Hired %s the %s ($%d/month)" % [person["name"], r["name"], person["wage"]])
@@ -489,6 +551,33 @@ func fire(id: int) -> void:
 			staff.remove_at(i)
 			staff_changed.emit()
 			return
+
+
+## A person's level, 1 to 5, from their experience.
+static func staff_level(person: Dictionary) -> int:
+	var xp := float(person.get("xp", 0.0))
+	var lvl := 1
+	for i in Data.STAFF_LEVEL_XP.size():
+		if xp >= float(Data.STAFF_LEVEL_XP[i]):
+			lvl = i + 1
+	return lvl
+
+
+## How long their work takes compared with a trainee (x1.0 at level 1, x0.6 at level 5).
+static func staff_work_time(person: Dictionary) -> float:
+	return 1.0 - Data.STAFF_LEVEL_SPEED * (staff_level(person) - 1)
+
+
+## They did a job: some experience, and maybe a new level.
+func staff_xp(person: Dictionary, amount: float = 1.0) -> void:
+	var before := staff_level(person)
+	person["xp"] = float(person.get("xp", 0.0)) + amount
+	var now := staff_level(person)
+	if now > before:
+		notify.emit("⬆ %s the %s is now %s (level %d): %d%% faster at the job." % [person["name"],
+			Data.STAFF[person["role"]]["name"], Data.STAFF_LEVEL_NAMES[now - 1], now,
+			int(round((1.0 - staff_work_time(person)) * 100.0))])
+		staff_changed.emit()
 
 
 func staff_count(role: String) -> int:
@@ -511,8 +600,11 @@ func buy_plot(id: String) -> bool:
 	if not can_buy_plot(id):
 		notify.emit("Buy the %s first" % Data.PLOTS[p["needs"]]["name"])
 		return false
-	if not spend(int(p["cost"]), "expansion"):
+	var cost := plot_cost(id)
+	if not spend(cost, "expansion"):
 		return false
+	if cost < int(p["cost"]):
+		perks_used.append("expansion")
 	owned_plots.append(id)
 	notify.emit("Bought the %s! Rent goes up $%d a month." % [p["name"], p["rent"]])
 	plots_changed.emit()
@@ -525,11 +617,94 @@ func can_buy_plot(id: String) -> bool:
 	return not owned_plots.has(id) and (needs == "" or owned_plots.has(needs))
 
 
+## A plot's price, less a one-time perk discount on your first expansion.
+func plot_cost(id: String) -> int:
+	var cost := int(Data.PLOTS[id]["cost"])
+	if perks_used.has("expansion"):
+		return cost
+	var off := 0.0
+	if has_perk("expansion_25"):
+		off = 0.25
+	elif has_perk("expansion_10"):
+		off = 0.10
+	return int(round(cost * (1.0 - off)))
+
+
 func rent() -> int:
 	var r: int = Data.RENT
 	for id in owned_plots:
 		r += int(Data.PLOTS[id]["rent"])
+	if challenge_state == "active":
+		r += int(rule("rent_rise", 0)) * ((abs_day - challenge_start) / DAYS_PER_MONTH)
 	return r
+
+
+# --- Branch shops ------------------------------------------------------------------------
+
+## Wages and rent of every branch, paid at the month end.
+func branch_bills() -> int:
+	var t := 0
+	for b in branches:
+		t += Branches.wages(b) + int(Branches.site(b)["rent"])
+	return t
+
+
+func owns_branch(site_id: String) -> bool:
+	return branches.any(func(b): return b["site"] == site_id)
+
+
+func buy_branch(site_id: String) -> bool:
+	if owns_branch(site_id):
+		return false
+	var s: Dictionary = Branches.SITES[site_id]
+	if not spend(int(s["cost"]), "expansion"):
+		return false
+	var b := Branches.new_branch(site_id)
+	b["opened"] = abs_day
+	branches.append(b)
+	notify.emit("Bought the %s! Hire a Cashier there and send it some fish (Branches)." % s["name"])
+	branches_changed.emit()
+	return true
+
+
+func branch_hire(i: int, role: String, delta: int) -> void:
+	var b: Dictionary = branches[i]
+	b["staff"][role] = maxi(0, int(b["staff"][role]) + delta)
+	branches_changed.emit()
+
+
+## Send grown fish to a branch (taken out of wherever they were by the caller).
+func branch_receive(i: int, list: Array) -> void:
+	var b: Dictionary = branches[i]
+	for f in list:
+		f.erase("new_find")
+		b["fish"].append(f)
+	branches_changed.emit()
+
+
+func branch_call_out(i: int) -> bool:
+	var b: Dictionary = branches[i]
+	if b["issue"] == "" or b["callout"]:
+		return false
+	var d: Dictionary = Data.ISSUES[b["issue"]]
+	if not spend(int(d["callout"]), "callouts"):
+		return false
+	b["callout"] = true
+	notify.emit("A %s will sort out the %s tomorrow morning." % [String(Data.STAFF[d["fixer"]]["name"]).to_lower(), Branches.site(b)["name"]])
+	branches_changed.emit()
+	return true
+
+
+func _branch_day() -> void:
+	if branches.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for b in branches:
+		var got := Branches.simulate_day(self, b, rng)
+		if got > 0:
+			earn(got, "branch_sales")
+	branches_changed.emit()
 
 
 # --- Start and loans ---------------------------------------------------------------------
@@ -537,6 +712,8 @@ func rent() -> int:
 ## Pick how the shop starts (see Data.STARTS). Unpauses the game.
 func choose_start(id: String) -> void:
 	start_choice = id
+	if has_perk("start_cash"):
+		money = int(round(money * 1.05))
 	var loan: String = Data.STARTS[id]["loan"]
 	if loan != "":
 		_add_loan(loan)
@@ -546,7 +723,8 @@ func choose_start(id: String) -> void:
 
 func loan_total_owed(id: String) -> int:
 	var l: Dictionary = Data.LOANS[id]
-	return int(round(float(l["amount"]) * (1.0 + float(l["interest"]))))
+	var interest := float(l["interest"]) - (0.01 if has_perk("low_interest") else 0.0)
+	return int(round(float(l["amount"]) * (1.0 + maxf(interest, 0.0))))
 
 
 func loan_monthly(id: String) -> int:
@@ -630,8 +808,27 @@ func order_supplies(product: String, boxes: int = 1) -> bool:
 	return true
 
 
+## What the fish market sells of a species: the usual, plus prize varieties you've unlocked.
+func market_varieties(species: String) -> Array:
+	var out: Array = FishData.MARKET[species].duplicate()
+	for unlock in Challenges.PRIZE_VARIETIES:
+		var sv: Array = Challenges.PRIZE_VARIETIES[unlock]
+		if sv[0] == species and Profile.is_unlocked(unlock):
+			out.append(sv[1])
+	return out
+
+
+## What the market charges you for a fish (perks can take a little off).
+func fish_order_price(species: String, variety: String, stars: int) -> int:
+	var p := Data.wholesale_price(species, variety, stars)
+	return int(round(p * 0.95)) if has_perk("import_discount") else p
+
+
 func order_fish(species: String, variety: String, sex: String, stars: int) -> bool:
-	if not spend(Data.wholesale_price(species, variety, stars), "fish_orders"):
+	if market_closed():
+		notify.emit("Challenge rule: the fish market won't sell to you")
+		return false
+	if not spend(fish_order_price(species, variety, stars), "fish_orders"):
 		return false
 	pending_orders.append({"species": species, "variety": variety, "sex": sex, "stars": stars, "units": 1, "arrives": abs_day + 1})
 	var f := {"species": species, "variety": variety}
@@ -725,6 +922,9 @@ func marketing_cost(id: String) -> int:
 func set_marketing(id: String) -> void:
 	if id == marketing:
 		return
+	if id != "" and rule("no_marketing", false):
+		notify.emit("Challenge rule: no marketing")
+		return
 	var cost: int = marketing_cost(id)
 	if cost > 0 and not spend(cost, "marketing"):
 		return
@@ -737,6 +937,20 @@ func set_marketing(id: String) -> void:
 var showcase_count := 0
 ## Monthly running costs of every tank (heating, filters, lights); the world keeps it current.
 var tank_upkeep := 0
+
+
+## Tank running costs this month (a challenge can double them).
+func upkeep_bill() -> int:
+	return int(round(tank_upkeep * float(rule("upkeep_mult", 1.0))))
+
+
+func tax_rate() -> float:
+	return Data.TAX_RATE * float(rule("tax_mult", 1.0))
+
+
+## Tax you'd owe on this month's operating profit so far.
+func tax_so_far() -> int:
+	return int(round(maxi(0, _operating_profit(stats)) * tax_rate()))
 
 
 ## Profit so far this month (borrowed money isn't income).
@@ -756,7 +970,7 @@ func bills_due() -> Dictionary:
 	for l in loans:
 		loan += mini(int(l["monthly"]), int(l["owed"]))
 	return {"rent": rent(), "wages": wage_bill(), "loans": loan,
-		"running costs": tank_upkeep + Data.SHOWCASE_UPKEEP * showcase_count}
+		"running costs": upkeep_bill() + Data.SHOWCASE_UPKEEP * showcase_count, "branches": branch_bills()}
 
 
 func _end_month() -> void:
@@ -769,11 +983,16 @@ func _end_month() -> void:
 	if showcase_count > 0:
 		_force_spend(Data.SHOWCASE_UPKEEP * showcase_count, "showcase")
 	if tank_upkeep > 0:
-		_force_spend(tank_upkeep, "tank_upkeep")
+		_force_spend(upkeep_bill(), "tank_upkeep")
+	if not branches.is_empty():
+		_force_spend(branch_bills(), "branch_costs")
+		for b in branches:
+			b["last_month"] = b["month"]
+			b["month"] = {"income": 0, "customers": 0}
 	# Tax on the month's operating profit, once everything else is paid.
 	var taxable := _operating_profit(stats)
 	if taxable > 0:
-		_force_spend(int(round(taxable * Data.TAX_RATE)), "tax")
+		_force_spend(int(round(taxable * tax_rate())), "tax")
 	_pay_rises()
 	var report := stats.duplicate(true)
 	report["title"] = "%s, Year %d" % [MONTHS[month], year]
@@ -793,6 +1012,14 @@ func _end_month() -> void:
 	var op := _operating_profit(report)
 	report["operating_profit"] = op
 	totals["profit"] = int(totals["profit"]) + op
+	if int(report.get("unhappy", 0)) == 0 and int(report.get("customers", 0)) >= 40:
+		totals["perfect_months"] = int(totals.get("perfect_months", 0)) + 1
+	if challenge_state == "active":
+		var fails: Array = challenge_def().get("fail", [])
+		if fails.has("month_loss") and op < 0:
+			challenge_fail = "month_loss"
+		elif fails.has("broke_month") and money < 0:
+			challenge_fail = "broke_month"
 	last_report = report
 	history.append(report)
 	day = 1
@@ -829,7 +1056,7 @@ static func _operating_profit(s: Dictionary) -> int:
 ## Staff get a little more every month they stay (experience), up to a cap.
 func _pay_rises() -> void:
 	for s in staff:
-		var base: int = int(Data.STAFF[s["role"]]["wage"])
+		var base: float = float(Data.STAFF[s["role"]]["wage"]) * float(s.get("pay", 1.0))
 		s["months"] = int(s.get("months", 0)) + 1
 		s["wage"] = mini(int(round(base * (1.0 + Data.STAFF_RAISE * int(s["months"])))), int(round(base * Data.STAFF_RAISE_CAP)))
 	staff_changed.emit()
@@ -922,7 +1149,7 @@ func can_enter(f: Dictionary, cls: String = "") -> bool:
 
 func show_score(f: Dictionary) -> float:
 	var v := FishData.variety(f["species"], f["variety"])
-	return float(f["stars"]) * 18.0 + float(v["mult"]) * 9.0
+	return Genetics.quality(f) + float(v["mult"]) * 9.0
 
 
 ## Enter a fish (taken from storage) in the next show; the previous entry goes back.
@@ -968,7 +1195,7 @@ func _run_show() -> void:
 	result["place"] = place
 	var prizes: Array[String] = []
 	if place <= 3:
-		var cash: int = SHOW_PRIZES[place - 1] * (3 if grand else 1)
+		var cash: int = int(round(SHOW_PRIZES[place - 1] * (3 if grand else 1) * (1.1 if has_perk("show_prizes") else 1.0)))
 		earn(cash, "show_prizes")
 		prizes.append("$%d" % cash)
 		change_reputation([6.0, 3.0, 1.5][place - 1] * (2.0 if grand else 1.0))
@@ -978,6 +1205,8 @@ func _run_show() -> void:
 		prizes.append("a %s trophy" % ["gold", "silver", "bronze"][place - 1])
 	if place == 1:
 		totals["shows_won"] = int(totals["shows_won"]) + 1
+		if FishData.commons(mine["species"]).has(mine["variety"]):
+			totals["underdog_wins"] = int(totals.get("underdog_wins", 0)) + 1
 		if grand:
 			totals["grand_won"] = int(totals["grand_won"]) + 1
 			var next := _next_locked(mine["species"])
@@ -1054,7 +1283,27 @@ func stat_value(key: String) -> float:
 			return reputation
 		"money":
 			return money
+		"debt_free":
+			return 1.0 if loans.is_empty() and int(totals.get("loans_paid", 0)) > 0 else 0.0
+		"showcases_now":
+			return showcase_count
+		"goal_stars":
+			return stars_earned
+		"best_month":
+			var best := -999999
+			for r in history.slice(_challenge_month0()):
+				best = maxi(best, int(r.get("operating_profit", 0)))
+			return best
+		"kinds_for_sale":
+			return float(kinds_probe.call()) if kinds_probe.is_valid() else 0.0
 	return float(totals.get(key, 0))
+
+
+## Index into history of the first month report of this challenge (all of it in free play).
+func _challenge_month0() -> int:
+	if challenge == "":
+		return 0
+	return maxi(0, history.size() - (abs_day - challenge_start) / DAYS_PER_MONTH)
 
 
 func check_goals() -> void:
@@ -1073,3 +1322,124 @@ func check_goals() -> void:
 		earn(int(star["reward"]), "goal_rewards")
 		notify.emit("★ %s! Reward: $%d" % [star["name"], star["reward"]])
 		goals_changed.emit()
+
+
+# --- Challenges --------------------------------------------------------------------------
+
+## The challenge being played, or {} in free play.
+func challenge_def() -> Dictionary:
+	return Challenges.LIST.get(challenge, {})
+
+
+## A rule of the challenge being played (see Challenges.LIST "rules"), or `default`.
+func rule(key: String, default: Variant = null) -> Variant:
+	if challenge_state != "active":
+		return default
+	return challenge_def().get("rules", {}).get(key, default)
+
+
+## Staff limit from the challenge (-1 = no limit).
+func max_staff() -> int:
+	return int(rule("max_staff", -1))
+
+
+func market_closed() -> bool:
+	return rule("no_market", false)
+
+
+## A perk in play: picked for this game, or an always-on one you've unlocked.
+func has_perk(id: String) -> bool:
+	if perks.has(id):
+		return true
+	var p: Dictionary = Challenges.PERKS.get(id, {})
+	return not p.is_empty() and not p["pick"] and Profile.has_perk(id)
+
+
+## Pick this game's perks (free play only, before the start). Keeps at most MAX_PERKS.
+func set_perks(list: Array) -> void:
+	perks = list.slice(0, Challenges.MAX_PERKS)
+	Genetics.recipe_bonus = 0.02 if has_perk("lucky") else 0.0
+
+
+func choose_challenge(id: String) -> void:
+	var c: Dictionary = Challenges.LIST[id]
+	set_perks([])
+	challenge = id
+	challenge_start = abs_day
+	challenge_state = "active"
+	challenge_fail = ""
+	start_choice = "challenge"
+	var r: Dictionary = c.get("rules", {})
+	money = int(r.get("start_money", Data.START_MONEY))
+	if r.has("loan"):
+		_add_loan(r["loan"])
+	if r.has("start_rep"):
+		reputation = float(r["start_rep"])
+		_rep_at_dawn = reputation
+	# The starting shop comes with staff; let go of any the rules don't allow.
+	var cap := max_staff()
+	while cap >= 0 and staff.size() > cap:
+		staff.pop_back()
+	staff_changed.emit()
+	money_changed.emit()
+	notify.emit("Challenge: %s. %s Time limit: %s." % [c["name"], c["desc"], Challenges.days_text(int(c["days"]))])
+	started.emit()
+	set_speed(1)
+
+
+func challenge_deadline() -> int:
+	return challenge_start + int(challenge_def().get("days", 0))
+
+
+func challenge_days_left() -> int:
+	return maxi(0, challenge_deadline() - abs_day)
+
+
+## Every challenge goal met right now?
+func challenge_met() -> bool:
+	for g in challenge_def().get("goals", []):
+		if stat_value(g[0]) < float(g[1]):
+			return false
+	return true
+
+
+## The world tells us a tank with fish in it got dirty (for Clean Machine).
+func note_dirty_tank() -> void:
+	if challenge_state == "active" and challenge_def().get("fail", []).has("dirty"):
+		challenge_fail = "dirty"
+
+
+## Picked customers buy only this species ("" = any): Mono-Species.
+func only_species() -> String:
+	return String(rule("only_species", ""))
+
+
+func _check_challenge() -> void:
+	if challenge_state != "active":
+		return
+	var c := challenge_def()
+	var fails: Array = c.get("fail", [])
+	if challenge_fail == "":
+		if fails.has("broke") and money < 0:
+			challenge_fail = "broke"
+		elif fails.has("rep_60") and reputation < 60.0 and abs_day - challenge_start >= 10:
+			challenge_fail = "rep_60"
+	if challenge_fail != "":
+		challenge_state = "failed"
+		notify.emit("Challenge lost: %s. (%s)" % [c["name"], Challenges.FAIL_TEXT[challenge_fail]])
+		challenge_over.emit(false)
+		return
+	var survive: bool = c.get("survive", false)
+	var at_end := abs_day >= challenge_deadline()
+	if challenge_met() and (not survive or at_end):
+		challenge_state = "won"
+		var first := Profile.record_win(challenge, abs_day - challenge_start)
+		notify.emit("♛ Challenge complete: %s! %s" % [c["name"],
+			("Unlocked: %s." % Challenges.reward_text(c)) if first else "Your best time is saved."])
+		challenge_over.emit(true)
+	elif at_end:
+		challenge_state = "failed"
+		notify.emit("Out of time: the %s challenge is over." % c["name"])
+		challenge_over.emit(false)
+
+

@@ -14,6 +14,9 @@ const Genetics := preload("res://scripts/genetics.gd")
 const Goals := preload("res://scripts/goals.gd")
 const FishIcon := preload("res://scripts/ui/fish_icon.gd")
 const SaveGame := preload("res://scripts/save_game.gd")
+const Challenges := preload("res://scripts/challenges.gd")
+const Profile := preload("res://scripts/profile.gd")
+const Branches := preload("res://scripts/branches.gd")
 
 const C_PANEL := Color("#16323f")
 const C_PANEL2 := Color("#1f4656")
@@ -52,12 +55,23 @@ var _status: Label
 var _toasts: VBoxContainer
 var _report: PanelContainer
 var _start: Control
+## Start screen: "free" or "challenge", and the three challenges dealt.
+var _start_mode := "free"
+var _start_body: VBoxContainer
+var _dealt: Array = []
+## Perks picked on the free-play start screen (see Challenges.PERKS).
+var _perk_pick: Array = []
+var _challenge_btn: Button
 var _refresh_t := 0.0
 var _edit_btn: Button
 ## Pop-ups that open by themselves (month report, show results) wait here while another
 ## pop-up is open, so they come one at a time.
 var _popup_queue: Array = []
 var _steps: PanelContainer
+## Bottom left: things that need doing now (empty tanks, wanted fish, new varieties).
+var _alerts: PanelContainer
+var _alerts_box: VBoxContainer
+var _alert_i := 0
 var _steps_box: VBoxContainer
 
 ## The "First steps" checklist for a new shop: [id, text, reward]. Each pays out once.
@@ -120,6 +134,7 @@ func _ready() -> void:
 		_auto_pop(_show_show_result.bind(r))
 		_auto_pop(_next_show_popup))
 	Game.goals_changed.connect(_on_goals_changed)
+	Game.challenge_over.connect(func(won): _auto_pop(_challenge_popup.bind(won)))
 	Game.money_changed.connect(_update_top)
 	Game.speed_changed.connect(_update_top)
 	Game.day_passed.connect(_update_top)
@@ -132,10 +147,17 @@ func _ready() -> void:
 	Game.loans_changed.connect(_refresh_side)
 	Game.plots_changed.connect(_refresh_side)
 	Game.money_changed.connect(_on_money_for_bank)
-	Game.started.connect(func(): _start.visible = false)
+	Game.started.connect(func():
+		_start.visible = false
+		_update_alerts.call_deferred())
 	_steps_panel(root)
+	_alerts_panel(root)
 	_start_screen(root)
 	_start.visible = Game.start_choice == ""
+	if Game.retry_challenge != "" and Game.start_choice == "":
+		var id := Game.retry_challenge
+		Game.retry_challenge = ""
+		Game.choose_challenge.call_deferred(id)
 	world.tool.selection_changed.connect(func(_o): _refresh_selection())
 	world.tool.mode_changed.connect(_on_tool_mode)
 	_update_top()
@@ -235,6 +257,91 @@ func _auto_pop(show: Callable) -> void:
 		_popup_queue.append(show)
 	else:
 		show.call()
+
+
+# --- Alerts -------------------------------------------------------------------------------
+
+func _alerts_panel(root: Control) -> void:
+	_alerts = _panel(root, Control.PRESET_BOTTOM_LEFT)
+	_alerts.offset_left = 12
+	_alerts.offset_bottom = -84
+	_alerts.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_alerts.custom_minimum_size.x = 320
+	_alerts_box = VBoxContainer.new()
+	_alerts_box.add_theme_constant_override("separation", 4)
+	_alerts.add_child(_alerts_box)
+	_alerts.visible = false
+	Game.day_passed.connect(_update_alerts)
+	Game.fish_changed.connect(_update_alerts)
+	Game.issues_changed.connect(_update_alerts)
+	Game.branches_changed.connect(_on_branches_changed)
+	_update_alerts.call_deferred()
+
+
+func _update_alerts() -> void:
+	if _alerts == null:
+		return
+	_clear(_alerts_box)
+	var any := false
+	var empty: Array = world.empty_show_tanks()
+	if not empty.is_empty():
+		any = true
+		var l := _alert_line("⚠ %d showroom tank%s with nothing for sale" % [empty.size(), "" if empty.size() == 1 else "s"], C_BAD)
+		var h := HBoxContainer.new()
+		_alerts_box.add_child(h)
+		_button(h, "Fill all", func():
+			var n: int = world.fill_all_showroom()
+			toast("Put %d fish in the showroom tanks" % n if n > 0 else "No grown fish waiting in the back to put out")
+			_update_alerts())
+		_button(h, "Show me", func():
+			var list: Array = world.empty_show_tanks()
+			if list.is_empty():
+				return
+			_alert_i = (_alert_i + 1) % list.size()
+			world.rig.look_at_point(list[_alert_i].global_position)
+			world.tool.select(list[_alert_i]))
+		l.tooltip_text = "Fill all puts grown fish from storage and the holding tanks into every showroom tank."
+	var sick: Array = world.issue_tanks()
+	if not sick.is_empty():
+		any = true
+		var kinds := {}
+		for t in sick:
+			kinds[Data.ISSUES[t.issue]["name"]] = int(kinds.get(Data.ISSUES[t.issue]["name"], 0)) + 1
+		var l2 := _alert_line("✚ Problems: " + ", ".join(PackedStringArray(kinds.keys().map(func(k): return "%s x%d" % [k, kinds[k]]))), Color("#ff9fc4"))
+		l2.tooltip_text = "A Vet treats sick fish; a Handyman fixes bad water and cracked tanks. Or call one out from the tank."
+		_button(_alerts_box, "Show me", func():
+			var list: Array = world.issue_tanks()
+			if list.is_empty():
+				return
+			_alert_i = (_alert_i + 1) % list.size()
+			world.rig.look_at_point(list[_alert_i].global_position)
+			world.tool.select(list[_alert_i]))
+	var missed: Dictionary = Game.stats.get("missed_species", {})
+	if not missed.is_empty():
+		any = true
+		var keys := missed.keys()
+		keys.sort_custom(func(a, b): return missed[a] > missed[b])
+		_alert_line("Wanted this month: " + ", ".join(PackedStringArray(keys.slice(0, 3).map(func(k): return "%s x%d" % [Data.SPECIES[k]["name"], missed[k]]))), C_ACCENT)
+	var finds: Array = Game.fish_storage.filter(func(f): return f.get("new_find", false))
+	for h in world.holding_tanks():
+		finds.append_array(h.fish.filter(func(f): return f.get("new_find", false)))
+	if not finds.is_empty():
+		any = true
+		_alert_line("✦ %d new-variety fish waiting in the back: put them out yourself (Fish)" % finds.size(), C_GOOD)
+	_alerts.visible = any and not _side.visible and not _start.visible
+	_alerts.reset_size()
+
+
+func _alert_line(text: String, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 300
+	l.mouse_filter = Control.MOUSE_FILTER_PASS
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", color)
+	_alerts_box.add_child(l)
+	return l
 
 
 # --- First steps checklist ----------------------------------------------------------------
@@ -357,6 +464,8 @@ func _top_bar(root: Control) -> void:
 it settles at the share of customers who leave happy. New varieties and show wins lift it
 for a while. More reputation brings more customers. A message explains big daily changes."
 	h.add_child(_rep)
+	_challenge_btn = _button(h, "", func(): _open("goals"))
+	_challenge_btn.tooltip_text = "Your challenge. Click for progress."
 	_show_btn = _button(h, "", func(): _open("show"))
 	_show_btn.tooltip_text = "The next fish show. Click to enter a fish."
 	_update_show_btn()
@@ -384,7 +493,7 @@ func _toolbar(root: Control) -> void:
 	_edit_btn.toggle_mode = true
 	_edit_btn.custom_minimum_size = Vector2(104, 44)
 	_edit_btn.tooltip_text = "Edit mode: click things to pick them up and move them"
-	for spec in [["Build (B)", "build"], ["Order (O)", "order"], ["Fish (F)", "fish"], ["Show", "show"], ["Staff (H)", "staff"], ["Expand", "expand"], ["Bank", "bank"], ["Marketing", "marketing"], ["Goals (G)", "goals"], ["Reports", "reports"]]:
+	for spec in [["Build (B)", "build"], ["Order (O)", "order"], ["Fish (F)", "fish"], ["Show", "show"], ["Staff (H)", "staff"], ["Expand", "expand"], ["Branches", "branches"], ["Bank", "bank"], ["Marketing", "marketing"], ["Goals (G)", "goals"], ["Reports", "reports"]]:
 		var b := _button(h, spec[0], _open.bind(spec[1]))
 		b.custom_minimum_size = Vector2(104, 44)
 
@@ -394,6 +503,7 @@ func _update_top() -> void:
 	_money.add_theme_color_override("font_color", C_GOOD if Game.money >= 0 else C_BAD)
 	_update_month_est()
 	_date.text = Game.date_text()
+	_update_challenge_btn()
 	for i in _speed_buttons.size():
 		_speed_buttons[i].set_pressed_no_signal(i == Game.speed)
 	if _side_mode == "build":
@@ -413,6 +523,23 @@ func _update_show_btn() -> void:
 	_show_btn.add_theme_color_override("font_color", C_BAD if warn else Color.WHITE)
 
 
+func _update_challenge_btn() -> void:
+	if _challenge_btn == null:
+		return
+	var ch: Dictionary = Game.challenge_def()
+	_challenge_btn.visible = not ch.is_empty()
+	if ch.is_empty():
+		return
+	match Game.challenge_state:
+		"won":
+			_challenge_btn.text = "♛ %s: won!" % ch["name"]
+		"failed":
+			_challenge_btn.text = "%s: %s" % [ch["name"], "lost" if Game.challenge_fail != "" else "out of time"]
+		_:
+			_challenge_btn.text = "♛ %s · %d days left" % [ch["name"], Game.challenge_days_left()]
+	_challenge_btn.add_theme_color_override("font_color", C_ACCENT if Game.challenge_state != "failed" else C_BAD)
+
+
 func _update_month_est() -> void:
 	if _month_est == null:
 		return
@@ -424,6 +551,11 @@ func _update_month_est() -> void:
 		if int(due[k]) > 0:
 			bills += int(due[k])
 			lines.append("  %s $%s" % [k, _commas(int(due[k]))])
+	if Game.has_perk("tax_forecast"):
+		var tax: int = Game.tax_so_far()
+		if tax > 0:
+			bills += tax
+			lines.append("  tax (so far) $%s" % _commas(tax))
 	var est := so_far - bills
 	_month_est.text = "This month: %s$%s" % ["+" if est >= 0 else "-", _commas(absi(est))]
 	_month_est.add_theme_color_override("font_color", Color(C_GOOD if est >= 0 else C_BAD, 0.85))
@@ -442,9 +574,11 @@ func _open(mode: String) -> void:
 	if _side.visible and _side_mode == mode:
 		_side.visible = false
 		_side_mode = ""
+		_update_alerts()
 		return
 	_side_mode = mode
 	_side.visible = true
+	_alerts.visible = false
 	_steps.visible = false  # don't wait for the next refresh: it would cover the panel
 	# A window you open goes on top: the monthly report steps aside (the game stays paused).
 	_report.visible = false
@@ -476,10 +610,15 @@ func _refresh_side() -> void:
 			_marketing_panel()
 		"reports":
 			_reports_panel()
+		"branches":
+			_branches_panel()
 
 
 func _build_panel() -> void:
 	_heading(_side_box, "Build")
+	if _build_cat == "Prizes":
+		_small(_side_box, "Prizes for beating challenges: %d of %d unlocked. They stay unlocked in every game." % [
+			Profile.unlocked_items().size(), Data.ITEMS.values().filter(func(d): return d.get("prize", false)).size()])
 	var tabs := HFlowContainer.new()
 	_side_box.add_child(tabs)
 	for cat in Data.CATEGORIES:
@@ -494,12 +633,13 @@ func _build_panel() -> void:
 			continue
 		var row := HBoxContainer.new()
 		_side_box.add_child(row)
-		var b := _button(row, "%s   $%d" % [def["name"], def["cost"]], func(): world.tool.start_place(id))
+		var locked: bool = def.get("prize", false) and not Profile.is_unlocked(id)
+		var b := _button(row, "%s%s   $%d" % ["Locked: " if locked else "", def["name"], def["cost"]], func(): world.tool.start_place(id))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.disabled = not Game.can_afford(int(def["cost"]))
+		b.disabled = locked or not Game.can_afford(int(def["cost"]))
 		b.tooltip_text = _item_blurb(def)
-		_small(_side_box, _item_blurb(def))
+		_small(_side_box, ("Win %s (Challenge) to unlock. " % Profile.unlocked_by(id) if locked else "") + _item_blurb(def))
 	_small(_side_box, "\nClick to place, R to turn, right click to stop.\nClick anything you've built to move, turn or sell it.")
 
 
@@ -509,7 +649,7 @@ func _item_blurb(def: Dictionary) -> String:
 		"tank":
 			return "Holds %d fish. Base appeal %d. Costs $%d/month to run. %s" % [def["capacity"], int(def["appeal"]), int(def.get("upkeep", 0)), rooms]
 		"breeding":
-			return "Breeds a pair of fish into fry. %s only" % rooms
+			return "Breeds a pair of fish into fry every %d days. %s only" % [int(def.get("breed_days", Data.BREED_DAYS)), rooms]
 		"holding":
 			return "Holds %d fish. Fish you buy from the market arrive here; nothing breeds in it. %s only" % [def["capacity"], rooms]
 		"shelf":
@@ -520,6 +660,8 @@ func _item_blurb(def: Dictionary) -> String:
 			return "Shows up to 9 of your fish show trophies; each adds prestige. %s only" % rooms
 		"bowls":
 			return "6 bowls for retired show winners: they never age or need care. %s only" % rooms
+		"pedestal":
+			return "A prize pedestal: +%d appeal nearby and +%d Hall of Fame prestige. %s" % [int(def["appeal"]), Data.PEDESTAL_PRESTIGE, rooms]
 		_:
 			if float(def.get("appeal", 0.0)) > 0.0:
 				return "+%d appeal to tanks nearby. %s" % [int(def["appeal"]), rooms]
@@ -604,13 +746,14 @@ func _order_panel() -> void:
 			v.add_child(row)
 			var vsel := OptionButton.new()
 			vsel.focus_mode = Control.FOCUS_NONE
-			for vid in FishData.MARKET[sp]:
+			var vlist: Array = Game.market_varieties(sp)
+			for vid in vlist:
 				var vn: String = FishData.variety(sp, vid)["name"]
 				vsel.add_item(vn if vn != "" else Data.SPECIES[sp]["name"])
 				if vid == pick["variety"]:
 					vsel.select(vsel.item_count - 1)
 			vsel.item_selected.connect(func(i):
-				pick["variety"] = FishData.MARKET[sp][i]
+				pick["variety"] = vlist[i]
 				_refresh_side())
 			row.add_child(vsel)
 			for sx in ["m", "f"]:
@@ -625,7 +768,7 @@ func _order_panel() -> void:
 					_refresh_side())
 				tb.toggle_mode = true
 				tb.set_pressed_no_signal(pick["stars"] == st)
-			var cost := Data.wholesale_price(sp, pick["variety"], int(pick["stars"]))
+			var cost := Game.fish_order_price(sp, pick["variety"], int(pick["stars"]))
 			var buy := _button(v, "Buy for $%d   (customers pay ~$%d)" % [cost, Data.fish_price({"species": sp, "variety": pick["variety"], "stars": pick["stars"]})],
 				func(): Game.order_fish(sp, pick["variety"], pick["sex"], int(pick["stars"])))
 			buy.disabled = not Game.can_afford(cost)
@@ -792,25 +935,39 @@ func _auto_stock_ui(tank: Node) -> void:
 	for s in Data.SPECIES:
 		sp_opts.append([Data.SPECIES[s]["name"], s])
 	_auto_pick(row, sp_opts, String(want.get("species", "")), func(v):
-		tank.auto_stock = {} if v == "" else {"species": v, "variety": "", "stars": 0}
+		tank.auto_stock = {} if v == "" else {"species": v, "varieties": [], "stars": 0}
 		_auto_stock_now(tank))
-	if want.is_empty() or want["species"] == "*":
-		if not want.is_empty():
-			_small(_sel_box, "Keeps this tank full of grown fish of any kind from storage and the holding tanks (never breeding tanks), best stars first: right after each sale and every morning. Show winners and fish marked Keep stay put.")
+	if want.is_empty():
 		return
-	var sp: String = want["species"]
-	var v_opts: Array = [["Any variety", ""]]
-	for v in FishData.VARIETIES.get(sp, {}):
-		var info: Dictionary = FishData.VARIETIES[sp][v]
-		if info["kind"] == "common" or Game.discovered.has(sp + ":" + v) or v == want.get("variety", ""):
-			v_opts.append([info["name"], v])
-	_auto_pick(row, v_opts, String(want.get("variety", "")), func(v):
-		tank.auto_stock["variety"] = v
-		_auto_stock_now(tank))
 	_auto_pick(row, [["Any stars", 0], ["1★", 1], ["2★", 2], ["3★", 3], ["4★", 4], ["5★", 5]], int(want.get("stars", 0)), func(v):
 		tank.auto_stock["stars"] = v
 		_auto_stock_now(tank))
-	_small(_sel_box, "Keeps this tank full of grown fish of this kind from storage and the holding tanks (never breeding tanks), best stars first: right after each sale and every morning. Pick a star level to keep your best fish back. Show winners and fish marked Keep stay put.")
+	if want["species"] == "*":
+		_small(_sel_box, "Keeps this tank full of grown fish of any kind from storage and the holding tanks (never breeding tanks), best stars first: right after each sale and every morning. New varieties, show winners and fish marked Keep stay in the back.")
+		return
+	var sp: String = want["species"]
+	var picked: Array = world.auto_varieties(want).duplicate()
+	_small(_sel_box, "Varieties (pick any number; none picked = any):")
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 4)
+	flow.add_theme_constant_override("v_separation", 4)
+	_sel_box.add_child(flow)
+	for v in FishData.VARIETIES.get(sp, {}):
+		var info: Dictionary = FishData.VARIETIES[sp][v]
+		if not (info["kind"] == "common" or Game.discovered.has(sp + ":" + v) or picked.has(v)):
+			continue
+		var b := _button(flow, info["name"], func():
+			var now: Array = world.auto_varieties(tank.auto_stock).duplicate()
+			if now.has(v):
+				now.erase(v)
+			else:
+				now.append(v)
+			tank.auto_stock["varieties"] = now
+			tank.auto_stock.erase("variety")
+			_auto_stock_now(tank))
+		b.toggle_mode = true
+		b.set_pressed_no_signal(picked.has(v))
+	_small(_sel_box, "Keeps this tank full of these fish from storage and the holding tanks (never breeding tanks), best stars first: right after each sale and every morning. Pick a star level to keep your best fish back. New varieties, show winners and fish marked Keep stay in the back.")
 
 
 func _auto_pick(parent: Control, opts: Array, current: Variant, on_pick: Callable) -> void:
@@ -898,6 +1055,15 @@ func _staff_panel() -> void:
 			"  (%d months)" % int(person.get("months", 0)) if int(person.get("months", 0)) > 0 else ""]
 		name_l.add_theme_color_override("font_color", r["color"])
 		v.add_child(name_l)
+		var lvl: int = Game.staff_level(person)
+		var lv_l := Label.new()
+		var next: String = "max level" if lvl >= Data.STAFF_LEVEL_XP.size() else "%d / %d xp to level %d" % [
+			int(person.get("xp", 0.0)), int(Data.STAFF_LEVEL_XP[lvl]), lvl + 1]
+		lv_l.text = "%s  Level %d %s  ·  %s%s" % ["★".repeat(lvl) + "☆".repeat(Data.STAFF_LEVEL_XP.size() - lvl), lvl,
+			Data.STAFF_LEVEL_NAMES[lvl - 1], next, "  ·  %d%% faster" % int(round((1.0 - Game.staff_work_time(person)) * 100.0)) if lvl > 1 else ""]
+		lv_l.add_theme_font_size_override("font_size", 13)
+		lv_l.add_theme_color_override("font_color", C_ACCENT)
+		v.add_child(lv_l)
 		var task := Label.new()
 		task.name = "Task%d" % int(person["id"])
 		task.add_theme_font_size_override("font_size", 13)
@@ -917,6 +1083,11 @@ func _staff_panel() -> void:
 		var b := _button(_side_box, "Hire %s   $%d/month" % [r["name"], r["wage"]], func(): Game.hire(role))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_small(_side_box, r["desc"])
+
+
+func _on_branches_changed() -> void:
+	if _side_mode == "branches" and _side.visible:
+		_refresh_side()
 
 
 func _on_goals_changed() -> void:
@@ -954,8 +1125,9 @@ func _expand_panel() -> void:
 			done.add_theme_color_override("font_color", C_GOOD)
 			box.add_child(done)
 		else:
-			var b := _button(box, "Buy\n$%s" % _commas(int(p["cost"])), func(): Game.buy_plot(id))
-			b.disabled = not Game.can_afford(int(p["cost"]))
+			var price: int = Game.plot_cost(id)
+			var b := _button(box, "Buy\n$%s%s" % [_commas(price), "\n(perk discount)" if price < int(p["cost"]) else ""], func(): Game.buy_plot(id))
+			b.disabled = not Game.can_afford(price)
 	_button(_side_box, "Look at the plots", func(): world.rig.look_at_point(Vector3(0, 0, 4), 42.0, 20.0))
 
 
@@ -1013,19 +1185,46 @@ func _start_screen(root: Control) -> void:
 	v.add_theme_constant_override("separation", 12)
 	panel.add_child(v)
 	_heading(v, "Fig Tree Fish Store", 30)
-	_small(v, "You've taken on an empty-ish fish shop with $%s of savings, a cashier and a stocker. How do you want to start?" % _commas(Data.START_MONEY))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	v.add_child(tabs)
+	for spec in [["free", "Free play"], ["challenge", "Challenge"]]:
+		var b := _button(tabs, spec[1], func():
+			_start_mode = spec[0]
+			_fill_start())
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(150, 36)
+		b.name = "Tab_" + spec[0]
+	_start_body = VBoxContainer.new()
+	_start_body.add_theme_constant_override("separation", 12)
+	v.add_child(_start_body)
+	for spec in [[SaveGame.MANUAL, "Continue saved game"], [SaveGame.AUTO, "Continue from autosave"]]:
+		var desc := SaveGame.describe(spec[0])
+		if desc != "":
+			var cb := _button(v, "%s   (%s)" % [spec[1], desc], func(): world.load_game(spec[0]))
+			cb.custom_minimum_size.y = 36
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	_dealt = Challenges.deal(rng, Profile.beaten())
+	if OS.get_cmdline_user_args().has("--challenge-menu"):  # testing
+		_start_mode = "challenge"
+	_fill_start()
+
+
+func _fill_start() -> void:
+	for b in _start_body.get_parent().get_child(1).get_children():
+		b.set_pressed_no_signal(b.name == "Tab_" + _start_mode)
+	_clear(_start_body)
+	if _start_mode == "challenge":
+		_challenge_cards(_start_body)
+		return
+	_small(_start_body, "You've taken on an empty-ish fish shop with $%s of savings, a cashier and a stocker. How do you want to start?" % _commas(Data.START_MONEY))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	v.add_child(row)
+	_start_body.add_child(row)
 	for id in Data.STARTS:
 		var st: Dictionary = Data.STARTS[id]
-		var card := PanelContainer.new()
-		card.theme_type_variation = "CardPanel"
-		card.custom_minimum_size = Vector2(250, 0)
-		row.add_child(card)
-		var c := VBoxContainer.new()
-		c.add_theme_constant_override("separation", 6)
-		card.add_child(c)
+		var c := _start_card(row)
 		_heading(c, st["name"], 20)
 		var loan: String = st["loan"]
 		var cash := Data.START_MONEY + (int(Data.LOANS[loan]["amount"]) if loan != "" else 0)
@@ -1036,25 +1235,113 @@ func _start_screen(root: Control) -> void:
 		c.add_child(money)
 		if loan != "":
 			var l: Dictionary = Data.LOANS[loan]
-			_small(c, "Loan of $%s at %d%% interest.
-Pay back $%s a month for %d months ($%s in all)." % [
+			_small(c, "Loan of $%s at %d%% interest.\nPay back $%s a month for %d months ($%s in all)." % [
 				_commas(int(l["amount"])), int(float(l["interest"]) * 100.0), _commas(Game.loan_monthly(loan)),
 				l["months"], _commas(Game.loan_total_owed(loan))])
 		else:
-			_small(c, "No loan, nothing to pay back.
-")
+			_small(c, "No loan, nothing to pay back.\n")
 		_small(c, st["desc"])
 		var gap := Control.new()
 		gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		c.add_child(gap)
-		var b := _button(c, "Start", func(): Game.choose_start(id))
+		var b := _button(c, "Start", func():
+			Game.set_perks(_perk_pick)
+			Game.choose_start(id))
 		b.custom_minimum_size.y = 40
-	for spec in [[SaveGame.MANUAL, "Continue saved game"], [SaveGame.AUTO, "Continue from autosave"]]:
-		var desc := SaveGame.describe(spec[0])
-		if desc != "":
-			var cb := _button(v, "%s   (%s)" % [spec[1], desc], func(): world.load_game(spec[0]))
-			cb.custom_minimum_size.y = 36
-	_small(v, "Whichever you pick, the bank will consider lending you more (up to %d more loans) once you've traded for %d months." % [Data.EXTRA_LOANS, Data.LOAN_WAIT_MONTHS])
+	_perk_picker(_start_body)
+	_small(_start_body, "Whichever you pick, the bank will consider lending you more (up to %d more loans) once you've traded for %d months." % [Data.EXTRA_LOANS, Data.LOAN_WAIT_MONTHS])
+
+
+## Perks won in challenges: pick up to Challenges.MAX_PERKS for this game.
+func _perk_picker(box: Control) -> void:
+	var have: Array = Profile.unlocked_perks()
+	var pickable := have.filter(func(p): return Challenges.PERKS[p]["pick"])
+	var always := have.filter(func(p): return not Challenges.PERKS[p]["pick"])
+	_perk_pick = _perk_pick.filter(func(p): return pickable.has(p))
+	if have.is_empty():
+		_small(box, "Perks: beat challenges to win perks, small boosts you can pick for a game like this one.")
+		return
+	_heading(box, "Perks  %d / %d picked" % [_perk_pick.size(), Challenges.MAX_PERKS], 16)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	box.add_child(flow)
+	for p in pickable:
+		var info: Dictionary = Challenges.PERKS[p]
+		var b := _button(flow, "%s\n%s" % [info["name"], info["desc"]], func():
+			if _perk_pick.has(p):
+				_perk_pick.erase(p)
+			elif _perk_pick.size() < Challenges.MAX_PERKS:
+				_perk_pick.append(p)
+			_fill_start())
+		b.toggle_mode = true
+		b.set_pressed_no_signal(_perk_pick.has(p))
+		b.custom_minimum_size = Vector2(200, 0)
+		b.disabled = not _perk_pick.has(p) and _perk_pick.size() >= Challenges.MAX_PERKS
+	if not always.is_empty():
+		_small(box, "Always on: " + ", ".join(PackedStringArray(always.map(func(p):
+			return "%s (%s)" % [Challenges.PERKS[p]["name"], Challenges.PERKS[p]["desc"]]))))
+
+
+func _start_card(row: Control) -> VBoxContainer:
+	var card := PanelContainer.new()
+	card.theme_type_variation = "CardPanel"
+	card.custom_minimum_size = Vector2(250, 0)
+	row.add_child(card)
+	var c := VBoxContainer.new()
+	c.add_theme_constant_override("separation", 6)
+	card.add_child(c)
+	return c
+
+
+## Three challenges to pick from, a re-deal button and the list of everything you've beaten.
+func _challenge_cards(box: Control) -> void:
+	_small(box, "A fresh shop with a goal, a time limit and sometimes a twist in the rules. Beat it to unlock its reward for every game: a prize to build (Build > Prizes) or a perk to pick when you start a free-play game. Pick one:")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	for id in _dealt:
+		var ch: Dictionary = Challenges.LIST[id]
+		var c := _start_card(row)
+		_heading(c, ("✔ " if Profile.has_beaten(id) else "") + ch["name"], 20)
+		_small(c, ch["desc"])
+		var aims: Array = ch["goals"].map(func(g): return g[2])
+		if ch.get("survive", false):
+			aims.append("Keep going until the time limit")
+		for g in aims:
+			var l := Label.new()
+			l.text = "• " + g
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.custom_minimum_size.x = 220
+			l.add_theme_color_override("font_color", C_GOOD)
+			c.add_child(l)
+		var lim := Label.new()
+		lim.text = "Time limit: " + Challenges.days_text(int(ch["days"]))
+		lim.add_theme_color_override("font_color", C_ACCENT)
+		c.add_child(lim)
+		for r in Challenges.rules_text(ch):
+			_small(c, "Rule: " + r)
+		_small(c, "Reward: %s%s" % [Challenges.reward_text(ch), " (unlocked, best %d days)" % Profile.best_days(id) if Profile.has_beaten(id) else ""])
+		var gap := Control.new()
+		gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		c.add_child(gap)
+		var b := _button(c, "Start", func(): Game.choose_challenge(id))
+		b.custom_minimum_size.y = 40
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	box.add_child(h)
+	_button(h, "Deal 3 others", func():
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		_dealt = Challenges.deal(rng, Profile.beaten(), _dealt)
+		_fill_start())
+	var beaten := Profile.beaten().size()
+	var l := Label.new()
+	l.text = "Challenges beaten: %d / %d" % [beaten, Challenges.LIST.size()]
+	l.add_theme_color_override("font_color", C_ACCENT)
+	h.add_child(l)
+	_small(box, "Badges: " + "  ".join(PackedStringArray(Challenges.MILESTONES.map(func(m):
+		return "%s %s (%d)" % ["♛" if beaten >= Challenges.milestone_target(m) else "▫", m[0], Challenges.milestone_target(m)]))))
 
 
 func _marketing_panel() -> void:
@@ -1077,6 +1364,14 @@ func _reports_panel() -> void:
 		_small(_side_box, "Your first monthly report comes at the end of %s." % Game.MONTHS[Game.month])
 	_small(_side_box, "This month so far: %d customers, %d fish and %d supplies sold." % [
 		Game.stats["customers"], Game.stats["fish_sold"], Game.stats["items_sold"]])
+	var mix: Array = []
+	for t in Data.CUSTOMER_TYPES:
+		var n := int(Game.stats.get("ct_" + t, 0))
+		if n > 0:
+			mix.append("%d %s" % [n, String(Data.CUSTOMER_TYPES[t]["name"]).to_lower()])
+	if not mix.is_empty():
+		var ml := _small(_side_box, "Who came in: " + ", ".join(PackedStringArray(mix)) + ".")
+		ml.tooltip_text = "\n".join(PackedStringArray(Data.CUSTOMER_TYPES.values().map(func(t): return "%s: %s" % [t["name"], t["desc"]])))
 	if int(Game.stats.get("unhappy", 0)) > 0:
 		_heading(_side_box, "Why %d customers left unhappy this month" % int(Game.stats["unhappy"]), 15)
 		var rows: Array = []
@@ -1136,6 +1431,13 @@ func _bowl_section(shelf: Node) -> void:
 
 
 func _tank_section(tank: Node) -> void:
+	if tank.issue != "" and not tank.callout:
+		var d: Dictionary = Data.ISSUES[tank.issue]
+		var who: String = Data.STAFF[d["fixer"]]["name"]
+		var cb := _button(_sel_box, "Call out a %s: $%d (fixed tomorrow)" % [who, d["callout"]], func():
+			tank.call_out()
+			_refresh_selection())
+		cb.disabled = not Game.can_afford(int(d["callout"]))
 	if not tank.is_breeding() and not tank.is_holding() and not tank.in_hall():
 		var sc := CheckButton.new()
 		sc.text = "Showcase ($%d/month)" % Data.SHOWCASE_UPKEEP
@@ -1146,6 +1448,20 @@ func _tank_section(tank: Node) -> void:
 			_refresh_selection())
 		_sel_box.add_child(sc)
 		_auto_stock_ui(tank)
+	if not tank.is_holding() and not tank.in_hall():
+		var th := OptionButton.new()
+		th.focus_mode = Control.FOCUS_NONE
+		var ids: Array = Data.TANK_THEMES.keys()
+		for id in ids:
+			var t: Dictionary = Data.TANK_THEMES[id]
+			th.add_item("Decoration: %s%s" % [t["name"], "  ($%d)" % t["cost"] if int(t["cost"]) > 0 and id != tank.theme else ""])
+			if id == tank.theme:
+				th.select(th.item_count - 1)
+		th.item_selected.connect(func(i):
+			tank.set_theme(ids[i])
+			_refresh_selection())
+		_sel_box.add_child(th)
+		_small(_sel_box, Data.TANK_THEMES[tank.theme]["desc"])
 	if tank.is_breeding():
 		_button(_sel_box, "Breeding forecast", func(): _breeding_forecast(tank))
 	if tank.is_holding() and not tank.fish.is_empty():
@@ -1305,6 +1621,8 @@ func _move_to_tank(list: Array, tank: Node) -> int:
 			continue
 		if tank.add_fish(got):
 			moved += 1
+			if not tank.is_breeding() and not tank.is_holding():
+				got.erase("new_find")
 		elif holder != null:
 			holder.add_fish(got)
 		else:
@@ -1411,7 +1729,7 @@ func _breeding_forecast(tank: Node) -> void:
 	if p["ok"]:
 		var info := Label.new()
 		info.text = "%d ♂ : %d ♀  →  %d brood%s of %d-%d fry every %d days" % [p["males"].size(), p["females"].size(), p["broods"],
-			"" if p["broods"] == 1 else "s", Genetics.BROOD_SIZE.x, Genetics.BROOD_SIZE.y, Data.BREED_DAYS]
+			"" if p["broods"] == 1 else "s", Genetics.BROOD_SIZE.x, Genetics.BROOD_SIZE.y, tank.breed_every()]
 		info.add_theme_color_override("font_color", C_GOOD)
 		v.add_child(info)
 	_small(v, p["note"])
@@ -1530,7 +1848,14 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	_modal.add_child(box)
-	_heading(box, fname, 24)
+	_heading(box, ("“%s”  " % f["nick"] if String(f.get("nick", "")) != "" else "") + fname, 24)
+	if Game.has_perk("name_tags"):
+		var nick := LineEdit.new()
+		nick.placeholder_text = "Give this fish a name (Name Tags perk)"
+		nick.text = String(f.get("nick", ""))
+		nick.max_length = 18
+		nick.text_changed.connect(func(t): f["nick"] = t.strip_edges())
+		box.add_child(nick)
 	var pic_bg := PanelContainer.new()
 	pic_bg.theme_type_variation = "CardPanel"
 	box.add_child(pic_bg)
@@ -1541,6 +1866,35 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 	stars.add_theme_color_override("font_color", C_ACCENT)
 	stars.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(stars)
+	# Traits (hidden on fry, like the stars).
+	if adult:
+		var t: Dictionary = Genetics.ensure_traits(f)
+		var tr := HBoxContainer.new()
+		tr.alignment = BoxContainer.ALIGNMENT_CENTER
+		tr.add_theme_constant_override("separation", 14)
+		box.add_child(tr)
+		for k in Genetics.TRAITS:
+			var col := VBoxContainer.new()
+			col.add_theme_constant_override("separation", 0)
+			tr.add_child(col)
+			var tl := Label.new()
+			tl.text = "%s %d" % [Genetics.TRAITS[k], int(t[k])]
+			tl.add_theme_font_size_override("font_size", 13)
+			if int(t[k]) >= Genetics.PERFECT:
+				tl.add_theme_color_override("font_color", C_ACCENT)
+			col.add_child(tl)
+			var bar := ProgressBar.new()
+			bar.show_percentage = false
+			bar.custom_minimum_size = Vector2(110, 6)
+			bar.value = float(t[k])
+			col.add_child(bar)
+		var q := Label.new()
+		q.text = "Quality %d%s" % [int(round(Genetics.quality(f))), "  ✦ perfect!" if Genetics.is_perfect(f) else ""]
+		q.add_theme_font_size_override("font_size", 13)
+		q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(q)
+	if f.has("parents"):
+		_small(box, "Parents: " + String(f["parents"]))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 24)
@@ -1738,6 +2092,8 @@ func _move_fish(id: int, to: Node) -> void:
 	if not to.add_fish(got):
 		Game.store_fish(got)
 		return
+	if not to.is_breeding() and not to.is_holding():
+		got.erase("new_find")
 	_after_fish_move("%s moved to %s" % [FishData.full_name(f, Data.SPECIES[f["species"]]["name"]), _tank_name(to)], id)
 
 
@@ -1916,6 +2272,19 @@ func _next_show_popup() -> void:
 # --- Goals and achievements -------------------------------------------------------------------
 
 func _goals_panel() -> void:
+	var ch: Dictionary = Game.challenge_def()
+	if not ch.is_empty():
+		_heading(_side_box, "Challenge: " + ch["name"])
+		var lost: String = "Lost: %s. You can carry on playing this shop." % Challenges.FAIL_TEXT[Game.challenge_fail].to_lower() \
+			if Game.challenge_fail != "" else "Out of time. You can carry on playing this shop."
+		var state: String = {"won": "Complete! Unlocked: %s." % Challenges.reward_text(ch),
+			"failed": lost}.get(Game.challenge_state,
+			"%d of %d days left. Reward: %s." % [Game.challenge_days_left(), int(ch["days"]), Challenges.reward_text(ch)])
+		_small(_side_box, state)
+		for r in Challenges.rules_text(ch):
+			_small(_side_box, "Rule: " + r)
+		for g in ch["goals"]:
+			_goal_bar(g)
 	_heading(_side_box, "Goals  %s" % ("★".repeat(Game.stars_earned) + "☆".repeat(Goals.STARS.size() - Game.stars_earned)))
 	for i in Goals.STARS.size():
 		var star: Dictionary = Goals.STARS[i]
@@ -1947,6 +2316,51 @@ func _goals_panel() -> void:
 		l.add_theme_color_override("font_color", C_ACCENT if got else Color("#7f9ba5"))
 		_side_box.add_child(l)
 
+	var beaten := Profile.beaten().size()
+	_heading(_side_box, "Challenges beaten  %d / %d  (every game)" % [beaten, Challenges.LIST.size()], 16)
+	for id in Challenges.LIST:
+		var c: Dictionary = Challenges.LIST[id]
+		var got := Profile.has_beaten(id)
+		var l := Label.new()
+		var aims: Array = c["goals"].map(func(g): return g[2])
+		if c.get("survive", false):
+			aims.append("last %s" % Challenges.days_text(int(c["days"])))
+		l.text = "%s %s: %s  →  %s" % ["♛" if got else "▫", c["name"], " and ".join(PackedStringArray(aims)), Challenges.reward_text(c)]
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 200
+		l.add_theme_font_size_override("font_size", 13)
+		l.add_theme_color_override("font_color", C_ACCENT if got else Color("#7f9ba5"))
+		_side_box.add_child(l)
+	for m in Challenges.MILESTONES:
+		var got: bool = beaten >= Challenges.milestone_target(m)
+		var l := Label.new()
+		l.text = "%s %s: beat %d challenges%s" % ["♛" if got else "▫", m[0], Challenges.milestone_target(m),
+			"  →  " + Data.ITEMS[m[2]]["name"] if m[2] != "" else ""]
+		l.add_theme_font_size_override("font_size", 13)
+		l.add_theme_color_override("font_color", C_ACCENT if got else Color("#7f9ba5"))
+		_side_box.add_child(l)
+
+
+## A goal line with a progress bar: [stat, target, text].
+func _goal_bar(g: Array) -> void:
+	var have: float = Game.stat_value(g[0])
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	_side_box.add_child(row)
+	var l := Label.new()
+	l.text = "%s  %s / %s" % [g[2], _commas(int(minf(have, g[1]))), _commas(int(g[1]))]
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 200
+	l.add_theme_font_size_override("font_size", 13)
+	if have >= float(g[1]):
+		l.add_theme_color_override("font_color", C_GOOD)
+	row.add_child(l)
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 6
+	bar.max_value = float(g[1])
+	bar.value = clampf(have, 0.0, float(g[1]))
+	row.add_child(bar)
 
 func _shelf_section(shelf: Node) -> void:
 	_small(_sel_box, "Each slot sells one product and holds %d. Changing a slot sends its stock back to the stockroom. Slots on Auto get whatever is needed: something in the stockroom that's on the fewest shelves." % shelf.capacity())
@@ -1989,7 +2403,7 @@ func _show_report(r: Dictionary) -> void:
 	]
 	var names := {"fish_sales": "Fish sales", "supply_sales": "Supply sales", "refunds": "Things sold back",
 		"construction": "Building", "supplies": "Supply orders", "fish_orders": "Fish orders", "rent": "Rent",
-		"marketing": "Marketing", "showcase": "Showcase upkeep", "wages": "Staff wages", "loans": "Loan money received", "loan_repayments": "Loan repayments", "expansion": "Expansion", "discoveries": "New variety bonuses", "show_prizes": "Show prizes", "goal_rewards": "Goal rewards", "market_sales": "Fish sold to the market", "tank_upkeep": "Tank running costs", "tax": "Business tax"}
+		"marketing": "Marketing", "showcase": "Showcase upkeep", "wages": "Staff wages", "loans": "Loan money received", "loan_repayments": "Loan repayments", "expansion": "Expansion", "discoveries": "New variety bonuses", "show_prizes": "Show prizes", "goal_rewards": "Goal rewards", "market_sales": "Fish sold to the market", "tank_upkeep": "Tank running costs", "tax": "Business tax", "callouts": "Vet and handyman call-outs", "branch_sales": "Branch shop takings", "branch_costs": "Branch wages and rent", "branch_supplies": "Branch supplies"}
 	for k in r["income"]:
 		rows.append([names.get(k, k), "+$" + _commas(int(r["income"][k]))])
 	for k in r["expenses"]:
@@ -2160,7 +2574,7 @@ func _heading(parent: Control, text: String, size: int = 20) -> void:
 	parent.add_child(l)
 
 
-func _small(parent: Control, text: String) -> void:
+func _small(parent: Control, text: String) -> Label:
 	var l := Label.new()
 	l.custom_minimum_size.x = 200
 	l.text = text
@@ -2168,6 +2582,7 @@ func _small(parent: Control, text: String) -> void:
 	l.add_theme_font_size_override("font_size", 13)
 	l.add_theme_color_override("font_color", Color("#a9c6cf"))
 	parent.add_child(l)
+	return l
 
 
 func _clear(node: Node) -> void:
@@ -2187,6 +2602,40 @@ func _commas(n: int) -> String:
 
 
 # --- Game menu ------------------------------------------------------------------------------
+
+func _challenge_popup(won: bool) -> void:
+	var ch: Dictionary = Game.challenge_def()
+	if Game.autoplay:
+		return
+	_clear(_modal)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	_modal.add_child(v)
+	_heading(v, ("♛ Challenge complete: " if won else ("Challenge lost: " if Game.challenge_fail != "" else "Out of time: ")) + ch["name"], 22)
+	if won:
+		var days := Game.abs_day - Game.challenge_start
+		_small(v, "You did it in %d days (the limit was %d)." % [days, int(ch["days"])])
+		_small(v, "Reward: %s. Yours in every game from now on (prizes in Build > Prizes, perks on the free-play start screen)." % Challenges.reward_text(ch))
+		_small(v, "Challenges beaten: %d of %d." % [Profile.beaten().size(), Challenges.LIST.size()])
+	else:
+		if Game.challenge_fail != "":
+			_small(v, Challenges.FAIL_TEXT[Game.challenge_fail] + ".")
+		for g in ch["goals"]:
+			_small(v, "%s: %s of %s" % [g[2], _commas(int(Game.stat_value(g[0]))), _commas(int(g[1]))])
+	var keep := _button(v, "Keep playing this shop", func():
+		_modal.visible = false
+		Game.set_speed(1))
+	keep.custom_minimum_size.y = 40
+	if not won:
+		var again := _button(v, "Try again", func():
+			Game.retry_challenge = Game.challenge
+			world.new_game())
+		again.custom_minimum_size.y = 40
+	var other := _button(v, "Choose another challenge", world.new_game)
+	other.custom_minimum_size.y = 40
+	Game.set_speed(0)
+	_pop(_modal)
+
 
 func _game_menu() -> void:
 	_clear(_modal)
@@ -2211,3 +2660,120 @@ func _game_menu() -> void:
 	var close := _button(v, "Back to the shop", func(): _modal.visible = false)
 	close.custom_minimum_size.y = 40
 	_pop(_modal)
+
+
+# --- Branch shops ---------------------------------------------------------------------------
+
+func _branches_panel() -> void:
+	_heading(_side_box, "Branch shops")
+	_small(_side_box, "More shops across town. You don't run them yourself: hire people to work there and send them fish from your breeding. Takings come in every day; wages and rent go out at the month end. The staff will tell you what they need.")
+	for i in Game.branches.size():
+		_branch_card(i)
+	var for_sale: Array = Branches.SITES.keys().filter(func(id): return not Game.owns_branch(id))
+	if not for_sale.is_empty():
+		_heading(_side_box, "For sale", 16)
+	for id in for_sale:
+		var st: Dictionary = Branches.SITES[id]
+		var box := _card(_side_box)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_child(v)
+		var n := Label.new()
+		n.text = "%s  ·  rent $%d/month  ·  ~%d customers a day" % [st["name"], st["rent"], st["traffic"]]
+		v.add_child(n)
+		_small(v, st["desc"])
+		var b := _button(box, "Buy\n$%s" % _commas(int(st["cost"])), func(): Game.buy_branch(id))
+		b.disabled = not Game.can_afford(int(st["cost"]))
+
+
+func _branch_card(i: int) -> void:
+	var b: Dictionary = Game.branches[i]
+	var st: Dictionary = Branches.site(b)
+	var p := PanelContainer.new()
+	p.theme_type_variation = "CardPanel"
+	_side_box.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	p.add_child(v)
+	_heading(v, "%s   ·   reputation %d%%" % [st["name"], int(b["rep"])], 17)
+	var y: Dictionary = b.get("yday", {})
+	if not y.is_empty():
+		_small(v, "Yesterday: %d customers, sold %d fish and %d supplies for $%s%s." % [y["customers"], y["fish"], y["items"],
+			_commas(int(y["income"])), (", %d left unhappy" % y["lost"]) if int(y["lost"]) > 0 else ""])
+	_small(v, "This month so far: $%s taken. Costs $%s a month (wages $%s, rent $%d)." % [_commas(int(b["month"].get("income", 0))),
+		_commas(Branches.wages(b) + int(st["rent"])), _commas(Branches.wages(b)), st["rent"]])
+	var count := {}
+	for f in b["fish"]:
+		count[f["species"]] = int(count.get(f["species"], 0)) + 1
+	var water := "clean" if float(b["dirt"]) < 25.0 else ("a bit dirty" if float(b["dirt"]) < 50.0 else "dirty")
+	_small(v, "Fish: %d%s  ·  supplies: %d  ·  tanks: %s" % [b["fish"].size(),
+		(" (" + ", ".join(PackedStringArray(count.keys().map(func(k): return "%d %s" % [count[k], String(Data.SPECIES[k]["name"]).to_lower()]))) + ")") if not count.is_empty() else "",
+		int(b["supplies"]), water])
+	if b["issue"] != "":
+		var d: Dictionary = Data.ISSUES[b["issue"]]
+		var il := Label.new()
+		il.text = "%s %s%s" % [d["icon"], d["name"], "  (someone's coming tomorrow)" if b["callout"] else ""]
+		il.add_theme_color_override("font_color", d["color"])
+		v.add_child(il)
+	for r in b["requests"]:
+		var rl := Label.new()
+		rl.text = "✉ \"%s\"" % r[1]
+		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rl.custom_minimum_size.x = 300
+		rl.add_theme_font_size_override("font_size", 13)
+		rl.add_theme_color_override("font_color", C_ACCENT)
+		v.add_child(rl)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	v.add_child(grid)
+	for role in Branches.ROLES:
+		var info: Dictionary = Data.STAFF[role]
+		var l := Label.new()
+		l.text = "%s x%d" % [info["name"], int(b["staff"][role])]
+		l.add_theme_color_override("font_color", info["color"])
+		l.custom_minimum_size.x = 150
+		grid.add_child(l)
+		var w := Label.new()
+		w.text = "$%d/mo each" % int(info["wage"])
+		w.add_theme_font_size_override("font_size", 13)
+		grid.add_child(w)
+		_button(grid, "-", func(): Game.branch_hire(i, role, -1))
+		_button(grid, "+", func(): Game.branch_hire(i, role, 1))
+	var row := HFlowContainer.new()
+	v.add_child(row)
+	for n in [5, 15]:
+		_button(row, "Send %d fish" % n, func():
+			var sent := _send_to_branch(i, n)
+			toast("Sent %d fish to the %s" % [sent, st["name"]] if sent > 0 else "No spare grown fish in storage or the holding tanks"))
+	if b["issue"] != "" and not b["callout"]:
+		var d: Dictionary = Data.ISSUES[b["issue"]]
+		var cb := _button(row, "Call out a %s ($%d)" % [Data.STAFF[d["fixer"]]["name"], d["callout"]], func(): Game.branch_call_out(i))
+		cb.disabled = not Game.can_afford(int(d["callout"]))
+
+
+## Send up to `n` spare grown fish (storage first, keeping a breeding pair of each variety,
+## then the holding tanks), the kinds that branch is asked for first.
+func _send_to_branch(i: int, n: int) -> int:
+	var b: Dictionary = Game.branches[i]
+	var wanted: Dictionary = b.get("yday", {}).get("wanted", {})
+	var cands: Array = []
+	for f in Game.market_surplus(5):
+		cands.append([f, null])
+	for t in world.holding_tanks():
+		for f in t.fish:
+			if FishData.is_adult(f) and Data.for_sale(f) and not f.get("new_find", false) and int(f.get("ribbon", 0)) == 0:
+				cands.append([f, t])
+	var room: int = Branches.MAX_FISH - b["fish"].size()
+	cands.sort_custom(func(x, y): return int(wanted.get(x[0]["species"], 0)) > int(wanted.get(y[0]["species"], 0)))
+	var list: Array = []
+	for c in cands.slice(0, mini(n, room)):
+		if c[1] == null:
+			Game.fish_storage.erase(c[0])
+		else:
+			c[1].remove_fish(int(c[0]["id"]))
+		list.append(c[0])
+	if list.is_empty():
+		return 0
+	Game.branch_receive(i, list)
+	Game.fish_changed.emit()
+	return list.size()

@@ -69,7 +69,7 @@ const ITEMS := {
 	"bench": {"name": "Bench", "cat": "Decor", "cost": 80, "size": Vector2(1.5, 0.5),
 		"kind": "decor", "appeal": 4.0, "model": "Props/SM_Prop_Bench_01", "rooms": ["show", "hall"]},
 	"statue": {"name": "Bear Statue", "cat": "Decor", "cost": 250, "size": Vector2(1.0, 1.0),
-		"kind": "decor", "appeal": 20.0, "model": "Props/SM_Prop_Bear_Statue_01", "rooms": ["show", "hall"]},
+		"kind": "decor", "appeal": 20.0, "draws": "collector", "model": "Props/SM_Prop_Bear_Statue_01", "rooms": ["show", "hall"]},
 	"rug": {"name": "Rug", "cat": "Decor", "cost": 30, "size": Vector2(2.0, 1.5),
 		"kind": "rug", "appeal": 5.0, "rooms": ["show", "back", "hall"], "walkable": true},
 	"boxes": {"name": "Stock Boxes", "cat": "Back Room", "cost": 60, "size": Vector2(1.0, 1.0),
@@ -82,9 +82,86 @@ const ITEMS := {
 		"kind": "bowls", "capacity": 6, "height": 1.5, "rooms": ["show", "hall"]},
 	"trophy_case": {"name": "Trophy Cabinet", "cat": "Displays", "cost": 300, "size": Vector2(1.5, 0.6),
 		"kind": "trophies", "height": 1.9, "rooms": ["show", "hall"]},
+	# Prizes: unlocked for every game by beating challenges (see challenges.gd, profile.gd).
+	# "gold": a gold finish. "base": build the model the way that item does. Pedestals show a
+	# "topper" ("fish" of `color`, or a "cup": a show trophy of `place`, `grand`) on a plinth.
+	"gold_plant": {"name": "Golden Plant", "cat": "Prizes", "prize": true, "cost": 120, "size": Vector2(0.5, 0.5),
+		"kind": "decor", "appeal": 14.0, "gold": true, "base": "plant", "rooms": ["show", "back", "hall"]},
+	"gold_bench": {"name": "Golden Bench", "cat": "Prizes", "prize": true, "cost": 250, "size": Vector2(1.5, 0.5),
+		"kind": "decor", "appeal": 14.0, "gold": true, "model": "Props/SM_Prop_Bench_01", "rooms": ["show", "hall"]},
+	"gold_flowers": {"name": "Golden Flower Stand", "cat": "Prizes", "prize": true, "cost": 300, "size": Vector2(1.0, 0.5),
+		"kind": "decor", "appeal": 26.0, "gold": true, "model": "Props/SM_Prop_Flower_Stand_Preset_01", "rooms": ["show", "hall"]},
+	"gold_statue": {"name": "Golden Bear Statue", "cat": "Prizes", "prize": true, "cost": 700, "size": Vector2(1.0, 1.0),
+		"kind": "decor", "appeal": 40.0, "gold": true, "draws": "collector", "model": "Props/SM_Prop_Bear_Statue_01", "rooms": ["show", "hall"]},
+	"gold_rug": {"name": "Golden Rug", "cat": "Prizes", "prize": true, "cost": 150, "size": Vector2(2.0, 1.5),
+		"kind": "rug", "appeal": 12.0, "gold": true, "base": "rug", "rooms": ["show", "back", "hall"], "walkable": true},
+	"gold_fig_tree": {"name": "Golden Fig Tree", "cat": "Prizes", "prize": true, "cost": 1500, "size": Vector2(1.0, 1.0),
+		"kind": "decor", "appeal": 60.0, "gold": true, "height": 2.4, "base": "fig_tree", "rooms": ["show", "hall"]},
+	"gold_tank_medium": {"name": "Golden Medium Tank", "cat": "Prizes", "prize": true, "cost": 700, "size": Vector2(1.5, 0.75),
+		"kind": "tank", "capacity": 9, "upkeep": 20, "appeal": 22.0, "height": 1.3, "gold": true, "rooms": ["show", "back", "hall"]},
+	"gold_tank": {"name": "Golden Large Tank", "cat": "Prizes", "prize": true, "cost": 1500, "size": Vector2(2.5, 1.0),
+		"kind": "tank", "capacity": 16, "upkeep": 35, "appeal": 40.0, "height": 1.45, "gold": true, "rooms": ["show", "back", "hall"]},
+	"gold_breeding": {"name": "Golden Breeding Tank", "cat": "Prizes", "prize": true, "cost": 700, "size": Vector2(1.5, 0.75),
+		"kind": "breeding", "capacity": 6, "upkeep": 15, "appeal": 0.0, "height": 1.2, "gold": true, "breed_days": 3, "rooms": ["back"]},
+	"gold_shelf": {"name": "Golden Supply Shelf", "cat": "Prizes", "prize": true, "cost": 450, "size": Vector2(2.0, 0.75),
+		"kind": "shelf", "slots": 3, "capacity": 9, "gold": true, "model": "Props/SM_Prop_Shop_Shelf_Basic_01", "rooms": ["show"]},
+	"gold_counter": {"name": "Golden Till Counter", "cat": "Prizes", "prize": true, "cost": 600, "size": Vector2(2.0, 1.0),
+		"kind": "counter", "gold": true, "model": "Props/SM_Prop_Shop_Desk_01", "rooms": ["show"]},
+	"gold_trophy_case": {"name": "Golden Trophy Cabinet", "cat": "Prizes", "prize": true, "cost": 700, "size": Vector2(1.5, 0.6),
+		"kind": "trophies", "height": 1.9, "gold": true, "rooms": ["show", "hall"]},
+	"gold_bowls": {"name": "Golden Bowl Shelf", "cat": "Prizes", "prize": true, "cost": 600, "size": Vector2(1.5, 0.5),
+		"kind": "bowls", "capacity": 6, "height": 1.5, "gold": true, "rooms": ["show", "hall"]},
+	"pedestal_cup": {"name": "Show Stopper Pedestal", "cat": "Prizes", "prize": true, "cost": 400, "size": Vector2(0.8, 0.8),
+		"kind": "pedestal", "appeal": 25.0, "height": 1.7, "topper": "cup", "place": 1, "rooms": ["show", "hall"]},
+	"pedestal_tycoon": {"name": "Tycoon Pedestal", "cat": "Prizes", "prize": true, "cost": 900, "size": Vector2(0.8, 0.8),
+		"kind": "pedestal", "appeal": 40.0, "height": 1.9, "topper": "cup", "place": 1, "grand": true, "rooms": ["show", "hall"]},
+	"pedestal_coin": {"name": "Debt Free Pedestal", "cat": "Prizes", "prize": true, "cost": 400, "size": Vector2(0.8, 0.8),
+		"kind": "pedestal", "appeal": 25.0, "height": 1.7, "topper": "cup", "place": 2, "rooms": ["show", "hall"]},
+	"pedestal_star": {"name": "Perfection Pedestal", "cat": "Prizes", "prize": true, "cost": 400, "size": Vector2(0.8, 0.8),
+		"kind": "pedestal", "appeal": 28.0, "height": 1.7, "topper": "fish", "color": Color("#f2c440"), "rooms": ["show", "hall"]},
+	"pedestal_rainbow": {"name": "Rainbow Pedestal", "cat": "Prizes", "prize": true, "cost": 400, "size": Vector2(0.8, 0.8),
+		"kind": "pedestal", "appeal": 25.0, "height": 1.7, "topper": "fish", "color": Color("#c47ae8"), "rooms": ["show", "hall"]},
+	"pedestal_mutant": {"name": "Mutant Pedestal", "cat": "Prizes", "prize": true, "cost": 400, "size": Vector2(0.8, 0.8),
+		"kind": "pedestal", "appeal": 25.0, "height": 1.7, "topper": "fish", "color": Color("#7a3cff"), "glow": true, "rooms": ["show", "hall"]},
+	"pedestal_goldfish": {"name": "Golden Goldfish Pedestal", "cat": "Prizes", "prize": true, "cost": 400, "size": Vector2(0.8, 0.8),
+		"kind": "pedestal", "appeal": 25.0, "height": 1.7, "topper": "fish", "color": Color("#ff8a2a"), "rooms": ["show", "hall"]},
+	"pedestal_betta": {"name": "Ruby Betta Pedestal", "cat": "Prizes", "prize": true, "cost": 400, "size": Vector2(0.8, 0.8),
+		"kind": "pedestal", "appeal": 25.0, "height": 1.7, "topper": "fish", "color": Color("#c2182e"), "rooms": ["show", "hall"]},
+	"pedestal_silver": {"name": "Gallery Pedestal", "cat": "Prizes", "prize": true, "cost": 400, "size": Vector2(0.8, 0.8),
+		"kind": "pedestal", "appeal": 25.0, "height": 1.7, "topper": "fish", "color": Color("#d4dbe3"), "rooms": ["show", "hall"]},
+	"pedestal_green": {"name": "Home Grown Pedestal", "cat": "Prizes", "prize": true, "cost": 400, "size": Vector2(0.8, 0.8),
+		"kind": "pedestal", "appeal": 25.0, "height": 1.7, "topper": "fish", "color": Color("#3cc060"), "rooms": ["show", "hall"]},
+	# Decor that draws in a kind of customer (see CUSTOMER_TYPES).
+	"claw_machine": {"name": "Claw Machine", "cat": "Decor", "cost": 300, "size": Vector2(1.0, 1.0),
+		"kind": "decor", "appeal": 8.0, "draws": "family", "model": "Props/SM_Prop_Arcade_Claw_01", "rooms": ["show"]},
+	"gumball": {"name": "Gumball Machine", "cat": "Decor", "cost": 120, "size": Vector2(0.5, 0.5),
+		"kind": "decor", "appeal": 4.0, "draws": "family", "model": "Props/SM_Prop_Gumball_Machine_01", "rooms": ["show"]},
+	"sale_sign": {"name": "Sale Balloon Sign", "cat": "Decor", "cost": 100, "size": Vector2(0.8, 0.5),
+		"kind": "decor", "appeal": 3.0, "draws": "bargain", "model": "Props/SM_Prop_Sign_Balloon_01", "rooms": ["show"]},
+	"show_poster": {"name": "Fish Show Poster", "cat": "Decor", "cost": 150, "size": Vector2(1.0, 0.3),
+		"kind": "decor", "appeal": 5.0, "draws": "show_fan", "model": "City/Props/SM_Prop_Poster_Frame_01", "rooms": ["show", "hall"]},
+	# Challenge prizes that do something.
+	"gold_desk": {"name": "Golden Ledger Desk", "cat": "Prizes", "prize": true, "cost": 400, "size": Vector2(1.5, 1.0),
+		"kind": "decor", "appeal": 18.0, "gold": true, "model": "Props/SM_Prop_Shop_Desk_03", "rooms": ["show", "back", "hall"]},
+	"bargain_tank": {"name": "Bargain Bin Tank", "cat": "Prizes", "prize": true, "cost": 400, "size": Vector2(1.5, 0.75),
+		"kind": "tank", "capacity": 10, "upkeep": 20, "appeal": 8.0, "height": 1.3, "bargain": true, "draws": "bargain", "tint": Color(1.0, 0.75, 0.45),
+		"rooms": ["show"]},
+	"express_counter": {"name": "Express Till", "cat": "Prizes", "prize": true, "cost": 700, "size": Vector2(2.0, 1.0),
+		"kind": "counter", "pay_speed": 0.6, "tint": Color(0.55, 0.85, 1.0), "model": "Props/SM_Prop_Shop_Desk_01", "rooms": ["show"]},
+	"wishlist_board": {"name": "Wishlist Board", "cat": "Prizes", "prize": true, "cost": 250, "size": Vector2(1.2, 0.4),
+		"kind": "decor", "appeal": 10.0, "height": 2.0, "base": "wishlist", "rooms": ["show"]},
+	"eco_tank": {"name": "Eco Large Tank", "cat": "Prizes", "prize": true, "cost": 900, "size": Vector2(2.5, 1.0),
+		"kind": "tank", "capacity": 14, "upkeep": 30, "appeal": 25.0, "height": 1.45, "tint": Color(0.7, 1.0, 0.7),
+		"rooms": ["show", "back", "hall"]},
+	"rainbow_tank": {"name": "Rainbow Tank", "cat": "Prizes", "prize": true, "cost": 500, "size": Vector2(1.5, 0.75),
+		"kind": "tank", "capacity": 8, "upkeep": 20, "appeal": 18.0, "height": 1.3, "rainbow": true, "rooms": ["show", "back", "hall"]},
 }
 
-const CATEGORIES := ["Tanks", "Shelves", "Shop", "Decor", "Displays", "Back Room"]
+const CATEGORIES := ["Tanks", "Shelves", "Shop", "Decor", "Displays", "Back Room", "Prizes"]
+## Gold finish for prize items.
+const GOLD := Color("#f0c040")
+## Prestige a pedestal adds to the Hall of Fame (in the Hall or the showroom).
+const PEDESTAL_PRESTIGE := 10
 
 ## Decor within this many metres of a tank adds its appeal to that tank.
 const APPEAL_RADIUS := 4.0
@@ -113,7 +190,52 @@ const STAFF := {
 	"keeper": {"name": "Fish Keeper", "wage": 200, "color": Color("#8dffb0"),
 		"desc": "Cleans tanks. Dirty water puts customers off and stops breeding.",
 		"models": ["Characters/Characters/SM_Chr_Attendant_Female_01", "Characters/Characters/SM_Chr_Attendant_Male_01"]},
+	"vet": {"name": "Vet", "wage": 280, "color": Color("#ff9fc4"),
+		"desc": "Treats sick fish. Without one, call a vet out from the tank (it costs more).",
+		"models": ["Characters/Characters/SM_Chr_Gym_Female_01", "Characters/Characters/SM_Chr_Gym_Male_01"]},
+	"handyman": {"name": "Handyman", "wage": 240, "color": Color("#ffb070"),
+		"desc": "Fixes cracked tanks and broken filters (bad water). Without one, call a handyman out.",
+		"models": ["Characters/Characters/SM_Chr_Hunter_Male_01", "Characters/Characters/SM_Chr_Worker_Male_01"]},
 }
+
+## Things that go wrong with tanks. `chance`: per tank with fish, per day (sick also goes up
+## with dirt). `fixer`: the staff role who puts it right; or pay `callout` for someone to
+## come in the next morning. `deaths`: daily chance one fish dies while it lasts.
+const ISSUES := {
+	"sick": {"name": "Sick fish", "icon": "✚", "color": Color("#ff6b8a"), "chance": 0.003, "fixer": "vet", "callout": 220,
+		"deaths": 0.2, "desc": "Fish are ill: nobody will buy them, they won't breed, and some may die."},
+	"bad_water": {"name": "Bad water", "icon": "≈", "color": Color("#c8a050"), "chance": 0.003, "fixer": "handyman", "callout": 180,
+		"deaths": 0.0, "desc": "The filter's broken: the water gets dirty fast and fish can get sick."},
+	"cracked": {"name": "Cracked tank", "icon": "⚡", "color": Color("#9fd8ff"), "chance": 0.0012, "fixer": "handyman", "callout": 300,
+		"deaths": 0.12, "desc": "It's leaking: the tank looks awful, nothing breeds, and fish may die. Move them out!"},
+}
+## Kinds of customer. `weight`: how common (see main.gd pick_customer_type). `max_stars` /
+## `fancy` (4★ or better, or a bred variety): which fish they'll buy. `price`: what they pay
+## compared with the tag. `fish`: how many fish they'll carry. `draws`: decor ("draws" in
+## ITEMS) and tank themes they like: they're more likely to come, and to buy nearby.
+const CUSTOMER_TYPES := {
+	"hobbyist": {"name": "Hobbyist", "icon": "", "color": Color.WHITE, "weight": 40.0, "price": 1.0, "fish": 2,
+		"desc": "Likes a bit of everything."},
+	"family": {"name": "Family", "icon": "♥", "color": Color("#ff9fc4"), "weight": 22.0, "price": 1.0, "fish": 3, "max_stars": 3,
+		"desc": "Wants a cheerful 1-3★ fish or two. Loves a claw machine and castle tanks."},
+	"collector": {"name": "Collector", "icon": "◆", "color": Color("#c39bff"), "weight": 10.0, "price": 1.25, "fish": 2, "fancy": true,
+		"desc": "Only buys 4★+ fish or bred varieties, and pays 25% more. Likes reef tanks and statues."},
+	"bargain": {"name": "Bargain hunter", "icon": "%", "color": Color("#9dffa8"), "weight": 18.0, "price": 0.9, "fish": 2, "max_stars": 2,
+		"desc": "Buys 1-2★ fish at 10% off. Can't resist a sale sign or a Bargain Bin Tank."},
+	"show_fan": {"name": "Show fan", "icon": "★", "color": Color("#ffd45c"), "weight": 6.0, "price": 1.1, "fish": 1,
+		"desc": "Comes to see trophies and pedestals; pays 10% more. More of them as you win shows."},
+}
+
+## Tank decorations (chosen per tank): `appeal` added, and what each does.
+const TANK_THEMES := {
+	"": {"name": "Bare", "cost": 0, "appeal": 0.0, "desc": "Just water."},
+	"planted": {"name": "Planted", "cost": 80, "appeal": 6.0, "desc": "Live plants: +6 appeal, and breeding tanks hatch an extra fry each brood."},
+	"castle": {"name": "Castle", "cost": 120, "appeal": 8.0, "draws": "family", "desc": "A little castle: +8 appeal, families love it."},
+	"reef": {"name": "Reef rocks", "cost": 150, "appeal": 10.0, "draws": "collector", "desc": "Rocks and coral: +10 appeal, collectors love it."},
+}
+
+## No problems in the first days of a game.
+const ISSUE_GRACE_DAYS := 20
 const STAFF_NAMES := ["Alex", "Sam", "Jo", "Priya", "Marcus", "Lena", "Theo", "Rosa", "Kai", "Nina",
 	"Omar", "Ivy", "Ben", "Mei", "Leo", "Ada", "Finn", "Zoe", "Raj", "Tess"]
 
@@ -130,6 +252,12 @@ const TAX_RATE := 0.25
 ## Staff earn this much more for every month they've worked for you, up to STAFF_RAISE_CAP
 ## times their starting wage.
 const STAFF_RAISE := 0.04
+## Staff levels: experience needed for each level (1 to 5). They earn 1 per customer served,
+## shelf filled or tank cleaned. Each level above 1 makes them STAFF_LEVEL_SPEED faster at
+## the job itself and a little quicker on their feet.
+const STAFF_LEVEL_XP := [0, 25, 75, 175, 350]
+const STAFF_LEVEL_SPEED := 0.1
+const STAFF_LEVEL_NAMES := ["Trainee", "Capable", "Skilled", "Expert", "Master"]
 const STAFF_RAISE_CAP := 1.6
 ## Cash in hand at the start, before any loan.
 const START_MONEY := 5000
@@ -193,7 +321,9 @@ static func fish_label(f: Dictionary) -> String:
 	var ribbon := "  ✿" if int(f.get("ribbon", 0)) > 0 else ""
 	var old := "  ⚠" if FishData.days_left(f) <= FishData.OLD_WARN_DAYS else ""
 	var keep := "  ⚑" if not for_sale(f) else ""
-	return "%s %s%s%s%s" % [stars_text(int(f["stars"])), name, ribbon, keep, old]
+	var new := "  ✦ new" if f.get("new_find", false) else ""
+	var nick := "“%s” " % f["nick"] if String(f.get("nick", "")) != "" else ""
+	return "%s %s%s%s%s%s%s" % [stars_text(int(f["stars"])), nick, name, ribbon, keep, new, old]
 
 
 ## Whether customers may buy this fish from a display tank. Show winners (a ribbon) are

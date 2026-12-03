@@ -9,6 +9,7 @@ const FishSwim := preload("res://scripts/world/fish_swim.gd")
 const BuildUtil := preload("res://scripts/lib/build_util.gd")
 const FishData := preload("res://scripts/fish_data.gd")
 const Genetics := preload("res://scripts/genetics.gd")
+const FishArt := preload("res://scripts/fish_art.gd")
 
 ## The office tank model's water space, in its own (unscaled) coordinates.
 const INSIDE_MIN := Vector3(-0.575, 0.69, -0.282)
@@ -16,12 +17,29 @@ const INSIDE_MAX := Vector3(0.575, 1.24, 0.282)
 
 var fish: Array = []
 var showcase := false
-## Display tanks only: {species, variety, stars} to keep the tank topped up with
-## (variety "" and stars 0 mean any). Empty = off. See main.gd auto_stock().
+## Display tanks only: {species, varieties, stars} to keep the tank topped up with
+## (species "*" any kind, varieties [] any variety, stars 0 any). Empty = off. New showroom
+## tanks start on "any fish". See main.gd auto_stock().
 var auto_stock := {}
+## Flat pictures of the kinds of fish inside, on the lid; a sign over showroom tanks with
+## nothing for sale; a sign over breeding tanks with what's coming.
+var _top: Node3D
+var _tag: Label3D
+var _tags_dirty := false
 var breed_days := 0
 ## 0 clean .. 100 filthy. Rises daily, a fish keeper brings it back to 0.
 var dirt := 0.0
+## What's wrong with it (a key of Data.ISSUES), or "".
+var issue := ""
+var issue_days := 0
+## Someone's been called out to fix it tomorrow morning.
+var callout := false
+## The vet or handyman on their way to fix it.
+var fixer: Node = null
+var _issue_tag: Label3D
+## Decoration inside the tank (a key of Data.TANK_THEMES).
+var theme := ""
+var _theme_node: Node3D
 ## The staff member on their way to clean it (so two keepers don't both come).
 var claimed_by: Node
 ## Already told the player breeding has stopped for dirty water (until it's cleaned).
@@ -45,6 +63,11 @@ func is_holding() -> bool:
 	return def["kind"] == "holding"
 
 
+## Days between broods (a Golden Breeding Tank is quicker).
+func breed_every() -> int:
+	return int(def.get("breed_days", Data.BREED_DAYS))
+
+
 func capacity() -> int:
 	return int(def["capacity"])
 
@@ -58,7 +81,11 @@ func _build_model() -> void:
 	var s := Vector3(size.x / b.size.x, h / b.size.y, size.y / b.size.z)
 	tank.scale = s
 	tank.position = Vector3(-(b.position.x + b.size.x * 0.5) * s.x, -b.position.y * s.y, -(b.position.z + b.size.z * 0.5) * s.z)
-	if is_breeding():
+	if def.get("gold", false):
+		Synty.gild(tank)
+	elif def.has("tint"):
+		Synty.tint(tank, def["tint"])
+	elif is_breeding():
 		Synty.tint(tank, Color(0.6, 0.8, 1.0))
 	elif is_holding():
 		Synty.tint(tank, Color(0.7, 0.95, 0.75))
@@ -79,12 +106,230 @@ func _build_model() -> void:
 	_water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	model.add_child(_water)
 	_update_water()
+	if def.get("rainbow", false):
+		_rainbow_backdrop()
+
+
+## Pick a decoration for inside the tank (paid for unless `free`, e.g. loading a save).
+func set_theme(id: String, free: bool = false) -> bool:
+	if id == theme:
+		return true
+	if not free and not Game.spend(int(Data.TANK_THEMES[id]["cost"]), "construction"):
+		return false
+	theme = id
+	_build_theme()
+	if world != null:
+		world.objects_changed()
+	return true
+
+
+## Little models on the tank floor for its theme.
+func _build_theme() -> void:
+	if _theme_node != null:
+		_theme_node.queue_free()
+		_theme_node = null
+	if theme == "" or _inside.size == Vector3.ZERO:
+		return
+	_theme_node = Node3D.new()
+	model.add_child(_theme_node)
+	var floor_y := _inside.position.y + 0.02
+	var c := _inside.get_center()
+	var w := _inside.size.x
+	var dpt := _inside.size.z
+	match theme:
+		"planted":
+			for i in 5:
+				var x := c.x - w * 0.4 + w * 0.2 * i
+				_theme_piece(CylinderMesh.new(), Vector3(x, floor_y, c.z - dpt * 0.25), Vector3(0.05, 0.25 + 0.1 * (i % 2), 0.05), Color("#3f9a4a"), 0.0)
+		"castle":
+			_theme_piece(BoxMesh.new(), Vector3(c.x + w * 0.25, floor_y, c.z - dpt * 0.15), Vector3(0.22, 0.3, 0.18), Color("#9a9aa6"), 0.0)
+			_theme_piece(CylinderMesh.new(), Vector3(c.x + w * 0.25 - 0.12, floor_y, c.z - dpt * 0.15), Vector3(0.07, 0.42, 0.07), Color("#8a8a96"), 0.0)
+			_theme_piece(CylinderMesh.new(), Vector3(c.x + w * 0.25 + 0.12, floor_y, c.z - dpt * 0.15), Vector3(0.07, 0.42, 0.07), Color("#8a8a96"), 0.0)
+		"reef":
+			var cols := [Color("#ff7a5c"), Color("#c39bff"), Color("#ffd45c"), Color("#5ce0d8")]
+			for i in 4:
+				_theme_piece(SphereMesh.new(), Vector3(c.x - w * 0.3 + w * 0.2 * i, floor_y, c.z - dpt * 0.2), Vector3(0.14, 0.12, 0.12), cols[i], 0.0)
+
+
+func _theme_piece(mesh: PrimitiveMesh, at: Vector3, s: Vector3, col: Color, _yaw: float) -> void:
+	if mesh is CylinderMesh:
+		mesh.top_radius = 0.5
+		mesh.bottom_radius = 0.5
+		mesh.height = 1.0
+	elif mesh is SphereMesh:
+		mesh.radius = 0.5
+		mesh.height = 1.0
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.scale = s * 1.5
+	m.position = at + Vector3(0, s.y * 0.5, 0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = 0.8
+	m.material_override = mat
+	_theme_node.add_child(m)
+
+
+## A rainbow picture on the back glass (the Rainbow Tank).
+func _rainbow_backdrop() -> void:
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+	grad.colors = PackedColorArray([Color("#ff4d4d"), Color("#ffa53d"), Color("#ffe14d"), Color("#4dd96b"),
+		Color("#4da6ff"), Color("#a65cff")])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var quad := QuadMesh.new()
+	quad.size = Vector2(_inside.size.x * 0.97, _inside.size.y * 0.9)
+	var back := MeshInstance3D.new()
+	back.mesh = quad
+	back.material_override = mat
+	back.position = Vector3(_inside.get_center().x, _inside.get_center().y, _inside.position.z + 0.02)
+	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	model.add_child(back)
 
 
 func _after_setup() -> void:
 	if ghost:
 		return
 	Game.day_passed.connect(_on_day)
+	_top = Node3D.new()
+	_top.name = "LidPictures"
+	add_child(_top)
+	_tag = BuildUtil.label(self, "", Vector3(0, float(def["height"]) + 0.8, 0), 0.006)
+	_tag.visible = false
+	refresh_tags.call_deferred()
+
+
+## Something changed (fish in or out, a new day, the tank moved): redraw the lid pictures and
+## the sign, once, at the end of the frame.
+func refresh_tags() -> void:
+	if _tags_dirty or _top == null:
+		return
+	_tags_dirty = true
+	_redraw_tags.call_deferred()
+
+
+func _redraw_tags() -> void:
+	_tags_dirty = false
+	if not is_inside_tree():
+		return
+	for c in _top.get_children():
+		c.free()
+	# Lid pictures: the commonest kinds first, at most four, each with a count.
+	var groups := {}
+	for f in fish:
+		var k: String = f["species"] + "|" + String(f.get("variety", ""))
+		if not groups.has(k):
+			groups[k] = [f, 0]
+		groups[k][1] += 1
+	var keys := groups.keys()
+	keys.sort_custom(func(a, b): return groups[a][1] > groups[b][1])
+	keys = keys.slice(0, 4)
+	var w: float = (def["size"] as Vector2).x
+	var y := float(def["height"]) + 0.015
+	for i in keys.size():
+		var f: Dictionary = groups[keys[i]][0]
+		var x := -w * 0.5 + w * (float(i) + 0.5) / float(maxi(keys.size(), 2))
+		var pic := _lid_picture(f)
+		pic.position = Vector3(x - 0.06, y, 0.02)
+		_top.add_child(pic)
+		if int(groups[keys[i]][1]) > 1:
+			var n := BuildUtil.label(_top, "%d" % groups[keys[i]][1], Vector3(x + 0.17, y + 0.01, 0.08), 0.0022, false)
+			n.rotation_degrees.x = -90.0
+	_update_sign()
+
+
+## A flat picture of the fish lying on the lid (about 26 cm long).
+func _lid_picture(f: Dictionary) -> Node3D:
+	var sp: String = f["species"]
+	if FishArt.has_art(sp):
+		var fr := FishArt.frame(f.get("variety", ""), sp)
+		var s := Sprite3D.new()
+		s.texture = FishArt.sheet(sp)
+		s.region_enabled = true
+		s.region_rect = fr["rect"]
+		s.modulate = fr["tint"]
+		s.pixel_size = 0.26 / maxf(1.0, (fr["rect"] as Rect2).size.x)
+		s.rotation_degrees.x = -90.0
+		s.shaded = false
+		s.double_sided = true
+		s.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
+		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		return s
+	var q := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(0.22, 0.1)
+	q.mesh = pm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(FishData.variety(sp, f.get("variety", ""))["color"])
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	q.material_override = m
+	return q
+
+
+func _update_sign() -> void:
+	if _tag == null:
+		return
+	_tag.visible = false
+	if in_hall() or is_holding():
+		return
+	if is_breeding():
+		_tag.text = breeding_sign()
+		_tag.modulate = Color("#bfe9ff")
+		_tag.font_size = 40
+		_tag.visible = _tag.text != ""
+	elif room() == "show" and not has_for_sale() and issue == "":
+		_tag.text = "EMPTY" if fish.is_empty() else "NOTHING FOR SALE"
+		_tag.modulate = Color("#ff8a7a")
+		_tag.font_size = 56
+		_tag.visible = true
+
+
+## Over a breeding tank: who's in, when the next brood comes and the best new varieties it
+## could bring, e.g. "1♂ 2♀ · brood in 2 days / Orange 30%".
+func breeding_sign() -> String:
+	var p := breeding_plan()
+	if fish.is_empty():
+		return ""
+	if not p["ok"]:
+		return "Not breeding: " + ("needs ♂ and ♀" if p["males"].is_empty() or p["females"].is_empty() else "check the fish")
+	var lines: Array = ["%d♂ %d♀ · brood in %d day%s" % [p["males"].size(), p["females"].size(), breed_every() - breed_days,
+		"" if breed_every() - breed_days == 1 else "s"]]
+	if dirt > Data.BREED_DIRT_LIMIT:
+		lines[0] = "Paused: water too dirty"
+	var odds := brood_odds()
+	var have := {}
+	for f in fish:
+		have[f["variety"]] = true
+	var news: Array = []
+	for o in odds:
+		if not have.has(o[0]) and float(o[1]) >= 0.005:
+			news.append("%s %d%%" % [FishData.variety(p["species"], o[0])["name"], int(round(float(o[1]) * 100.0))])
+	if not news.is_empty():
+		lines.append(" · ".join(PackedStringArray(news.slice(0, 2))))
+	return "\n".join(lines)
+
+
+## Chance of each variety per fry, over every mother and father pairing in here (high to low).
+func brood_odds() -> Array:
+	var p := breeding_plan()
+	if not p["ok"]:
+		return []
+	var tot := {}
+	var n := 0
+	for mo in p["females"]:
+		for fa in p["males"]:
+			n += 1
+			for o in Genetics.odds(p["species"], mo["variety"], fa["variety"], Game.unlocked):
+				tot[o[0]] = float(tot.get(o[0], 0.0)) + float(o[1])
+	var out: Array = []
+	for v in tot:
+		out.append([v, float(tot[v]) / n])
+	out.sort_custom(func(a, b): return a[1] > b[1])
+	return out
 
 
 func _update_water() -> void:
@@ -92,6 +337,100 @@ func _update_water() -> void:
 		return
 	var t := clampf(dirt / 100.0, 0.0, 1.0)
 	_water_mat.albedo_color = Color(0.45, 0.78, 0.95, 0.10).lerp(Color(0.38, 0.45, 0.16, 0.62), t)
+	if issue == "bad_water":
+		_water_mat.albedo_color = _water_mat.albedo_color.lerp(Color(0.45, 0.32, 0.15, 0.6), 0.6)
+	elif issue == "cracked":
+		_water_mat.albedo_color.a *= 0.5
+	_update_issue_tag()
+
+
+## A sign over the tank while something's wrong with it.
+func _update_issue_tag() -> void:
+	if issue == "" and _issue_tag == null:
+		return
+	if _issue_tag == null:
+		_issue_tag = BuildUtil.label(self, "", Vector3(0, float(def["height"]) + 0.45, 0), 0.006)
+		_issue_tag.font_size = 56
+	_issue_tag.visible = issue != ""
+	if issue != "":
+		var d: Dictionary = Data.ISSUES[issue]
+		_issue_tag.text = "%s %s%s" % [d["icon"], String(d["name"]).to_upper(), "  (help on the way)" if callout or fixer != null else ""]
+		_issue_tag.modulate = d["color"]
+
+
+## Something went wrong (or was put right). Tells the player.
+func set_issue(id: String) -> void:
+	issue = id
+	issue_days = 0
+	callout = false
+	if id == "":
+		fixer = null
+	_update_water()
+	_update_sign()
+	if id != "":
+		var d: Dictionary = Data.ISSUES[id]
+		var r: Dictionary = Data.STAFF[d["fixer"]]
+		Game.notify.emit("%s %s: %s! %s" % [d["icon"], display_name(), String(d["name"]).to_lower(),
+			("Your %s is on it." % r["name"]) if Game.staff_count(d["fixer"]) > 0 else
+			("Hire a %s (Staff) or call one out from the tank ($%d)." % [r["name"], d["callout"]])])
+	Game.issues_changed.emit()
+
+
+## A vet or handyman (or a call-out) fixed it.
+func fix_issue() -> void:
+	if issue == "":
+		return
+	var d: Dictionary = Data.ISSUES[issue]
+	Game.add_stat("issues_fixed")
+	Game.notify.emit("✔ %s: %s sorted." % [display_name(), String(d["name"]).to_lower()])
+	if issue == "bad_water":
+		dirt = minf(dirt, 30.0)
+	set_issue("")
+
+
+## Pay for someone to come and fix it tomorrow morning.
+func call_out() -> bool:
+	if issue == "" or callout:
+		return false
+	var d: Dictionary = Data.ISSUES[issue]
+	if not Game.spend(int(d["callout"]), "callouts"):
+		return false
+	callout = true
+	_update_issue_tag()
+	Game.notify.emit("A %s will come and fix %s tomorrow morning ($%d)." % [String(Data.STAFF[d["fixer"]]["name"]).to_lower(),
+		display_name(), d["callout"]])
+	return true
+
+
+## Each day: maybe something goes wrong; problems already here do their damage.
+func _issue_day() -> void:
+	if callout:
+		fix_issue()
+		return
+	if issue == "":
+		if fish.is_empty() or Game.abs_day < Data.ISSUE_GRACE_DAYS:
+			return
+		for id in Data.ISSUES:
+			var ch := float(Data.ISSUES[id]["chance"])
+			if id == "sick":
+				ch += dirt / 100.0 * 0.012
+			if randf() < ch:
+				set_issue(id)
+				return
+		return
+	issue_days += 1
+	if issue == "bad_water":
+		dirt = minf(100.0, dirt + 6.0)
+		_update_water()
+		if issue_days >= 4 and randf() < 0.25:
+			set_issue("sick")
+		return
+	if not fish.is_empty() and randf() < float(Data.ISSUES[issue]["deaths"]):
+		var f: Dictionary = fish[randi() % fish.size()]
+		remove_fish(int(f["id"]))
+		Game.add_stat("fish_died")
+		Game.notify.emit("✝ A %s in %s died (%s)." % [FishData.full_name(f, Data.SPECIES[f["species"]]["name"]), display_name(),
+			String(Data.ISSUES[issue]["name"]).to_lower()])
 
 
 ## How much dirt costs in appeal: x1 when clean, down to x0.4 when filthy.
@@ -135,6 +474,7 @@ func add_fish(f: Dictionary) -> bool:
 	if fish.size() >= capacity():
 		return false
 	fish.append(f)
+	refresh_tags()
 	var swimmer := FishSwim.new()
 	add_child(swimmer)
 	swimmer.setup(f, _inside)
@@ -148,6 +488,7 @@ func remove_fish(id: int) -> Dictionary:
 		if int(fish[i]["id"]) == id:
 			var f: Dictionary = fish[i]
 			fish.remove_at(i)
+			refresh_tags()
 			if _swimmers.has(id):
 				(_swimmers[id] as Node).queue_free()
 				_swimmers.erase(id)
@@ -182,7 +523,7 @@ func hall_prestige() -> int:
 func appeal() -> float:
 	if is_breeding() or is_holding():
 		return 0.0
-	var a := float(def["appeal"])
+	var a := float(def["appeal"]) + float(Data.TANK_THEMES.get(theme, {}).get("appeal", 0.0))
 	if world != null:
 		a += world.decor_appeal_near(global_position)
 	if not fish.is_empty():
@@ -193,6 +534,8 @@ func appeal() -> float:
 		a += minf(fish.size(), 8) * 1.5  # a busy tank looks better than a lonely fish
 	if showcase:
 		a *= Data.SHOWCASE_MULT
+	if issue != "":
+		a *= 0.2 if issue == "cracked" else 0.5
 	return a * clean_factor()
 
 
@@ -202,14 +545,17 @@ func price_bonus() -> float:
 
 
 func price_of(f: Dictionary) -> int:
-	return int(round(Data.fish_price(f) * (1.0 + price_bonus())))
+	var p := Data.fish_price(f) * (1.0 + price_bonus()) * float(Game.rule("fish_price_mult", 1.0))
+	if def.get("bargain", false):
+		p *= 0.9
+	return int(round(p))
 
 
 ## A customer decides whether to buy here. Returns the fish (taken out of the tank) and
 ## its price, or {} if they don't. Fry aren't for sale.
 ## Whether a customer could buy anything here (a display tank with a grown fish for sale).
 func has_for_sale() -> bool:
-	if is_breeding() or is_holding() or in_hall():
+	if is_breeding() or is_holding() or in_hall() or issue == "sick":
 		return false
 	return fish.any(func(f): return FishData.is_adult(f) and Data.for_sale(f))
 
@@ -222,21 +568,35 @@ func has_species_for_sale(species: String) -> bool:
 
 
 ## A customer looks for a fish to buy. Their favourite species (if here) is likelier to sell.
-func try_sell(rng: RandomNumberGenerator, favourite: String = "") -> Dictionary:
-	if is_breeding() or is_holding() or in_hall():
+func try_sell(rng: RandomNumberGenerator, favourite: String = "", prefs: Dictionary = {}) -> Dictionary:
+	if is_breeding() or is_holding() or in_hall() or issue == "sick":
 		return {}
 	var adults := fish.filter(func(f): return FishData.is_adult(f) and Data.for_sale(f))
+	# Challenge rules: customers who'll only buy one species.
+	var only := Game.only_species()
+	if only == "" and Game.rule("picky", false):
+		only = favourite
+	if only != "":
+		adults = adults.filter(func(f): return f["species"] == only)
+	# What this kind of customer will buy.
+	if prefs.has("max_stars"):
+		adults = adults.filter(func(f): return int(f["stars"]) <= int(prefs["max_stars"]))
+	if prefs.get("fancy", false):
+		adults = adults.filter(func(f): return int(f["stars"]) >= 4 or FishData.variety(f["species"], f["variety"])["kind"] != "common")
 	if adults.is_empty():
 		return {}
 	var faves := adults.filter(func(f): return f["species"] == favourite)
 	var chance := 0.18 + minf(appeal(), 120.0) / 200.0
+	if def.get("bargain", false):
+		chance += 0.15  # a bargain is hard to resist
+	chance += float(prefs.get("bonus", 0.0))
 	if not faves.is_empty():
 		chance += 0.25
 		adults = faves
 	if rng.randf() > chance:
 		return {}
 	var f: Dictionary = adults[rng.randi() % adults.size()]
-	var price := price_of(f)
+	var price := int(round(price_of(f) * float(prefs.get("price", 1.0))))
 	remove_fish(int(f["id"]))
 	return {"kind": "fish", "fish": f, "name": Data.fish_label(f), "price": price}
 
@@ -273,8 +633,15 @@ func _on_day() -> void:
 			dirt = 0.0
 			_update_water()
 		return  # time stands still in the Hall of Fame
-	dirt = minf(100.0, dirt + Data.DIRT_PER_DAY + Data.DIRT_PER_FISH * fish.size())
+	_issue_day()
+	var grime := Data.DIRT_PER_DAY + Data.DIRT_PER_FISH * fish.size()
+	if Game.has_perk("slow_dirt"):
+		grime *= 0.9
+	dirt = minf(100.0, dirt + grime)
+	if dirt >= 50.0 and not fish.is_empty():
+		Game.note_dirty_tank()
 	_update_water()
+	refresh_tags()
 	# Every fish gets a day older: fry grow, old fish die.
 	var dead: Array = []
 	for f in fish:
@@ -295,6 +662,8 @@ func _on_day() -> void:
 			Game.notify.emit("⚠ %s has stopped breeding: %s" % [display_name(), String(p["note"]).to_lower().trim_suffix(".")])
 		return
 	_was_breeding = true
+	if issue != "":
+		return  # no breeding until it's fixed
 	if dirt > Data.BREED_DIRT_LIMIT:
 		if not _warned_dirty:
 			_warned_dirty = true
@@ -302,7 +671,7 @@ func _on_day() -> void:
 				"Your Fish Keeper will clean it." if Game.staff_count("keeper") > 0 else "Hire a Fish Keeper (Staff) to clean it."])
 		return  # too dirty to spawn; the count waits
 	breed_days += 1
-	if breed_days < Data.BREED_DAYS:
+	if breed_days < breed_every():
 		return
 	breed_days = 0
 	var rng := RandomNumberGenerator.new()
@@ -314,6 +683,8 @@ func _on_day() -> void:
 		var mother: Dictionary = females[i % females.size()]
 		var father: Dictionary = p["males"][rng.randi() % p["males"].size()]
 		fry.append_array(Genetics.brood(rng, mother, father, dirt, Game.unlocked))
+	if theme == "planted" and not females.is_empty():
+		fry.append(Genetics.brood(rng, females[0], p["males"][0], dirt, Game.unlocked)[0])  # plants shelter one more
 	Game.add_bred(fry)
 	var names := {}
 	for f in fry:
@@ -330,6 +701,15 @@ func info_text() -> String:
 		lines.append("Hall of Fame: these fish never grow old and the water never gets dirty. They aren't for sale.")
 		lines.append("Prestige +%d (stars, plus 4 for each show ribbon)" % hall_prestige())
 		return "\n".join(lines)
+	if issue != "":
+		var d: Dictionary = Data.ISSUES[issue]
+		lines.append("%s %s: %s" % [d["icon"], d["name"], d["desc"]])
+		if callout:
+			lines.append("Someone's coming to fix it tomorrow morning.")
+		elif fixer != null:
+			lines.append("Your %s is on the way." % Data.STAFF[d["fixer"]]["name"])
+		elif Game.staff_count(d["fixer"]) == 0:
+			lines.append("No %s on the staff: hire one, or call one out." % Data.STAFF[d["fixer"]]["name"])
 	var water := "clean" if dirt < Data.CLEAN_AT else ("a bit dirty" if dirt < 50.0 else ("dirty" if dirt < 75.0 else "filthy"))
 	lines.append("Water: %s (%d%%)" % [water, int(dirt)])
 	if dirt >= Data.CLEAN_AT and Game.staff_count("keeper") == 0:
@@ -338,7 +718,7 @@ func info_text() -> String:
 		var p := breeding_plan()
 		if p["ok"]:
 			lines.append("%d ♂ : %d ♀  →  %d brood%s every %d days (day %d)" % [p["males"].size(), p["females"].size(),
-				p["broods"], "" if p["broods"] == 1 else "s", Data.BREED_DAYS, breed_days])
+				p["broods"], "" if p["broods"] == 1 else "s", breed_every(), breed_days])
 			if dirt > Data.BREED_DIRT_LIMIT:
 				lines.append("Too dirty to breed!")
 		lines.append(p["note"])

@@ -12,6 +12,8 @@ extends RefCounted
 ## nudged -1/0/+1, with better odds in a clean tank.
 
 const FishData := preload("res://scripts/fish_data.gd")
+## +0.02 with the Lucky Genes perk (set by Game).
+static var recipe_bonus := 0.0
 
 const BROOD_SIZE := Vector2i(2, 4)
 const FEMALES_PER_MALE := 3
@@ -78,8 +80,8 @@ static func odds(species: String, mother_v: String, father_v: String, unlocked: 
 	var rest := 1.0 - mutation
 	var child := FishData.recipe_child(species, mother_v, father_v)
 	if child != "" and is_unlocked(species, child, unlocked):
-		result[child] = float(result.get(child, 0.0)) + rest * FishData.RECIPE_CHANCE
-		rest *= 1.0 - FishData.RECIPE_CHANCE
+		result[child] = float(result.get(child, 0.0)) + rest * (FishData.RECIPE_CHANCE + recipe_bonus)
+		rest *= 1.0 - (FishData.RECIPE_CHANCE + recipe_bonus)
 	result[mother_v] = float(result.get(mother_v, 0.0)) + rest * 0.5
 	result[father_v] = float(result.get(father_v, 0.0)) + rest * 0.5
 	var out: Array = []
@@ -114,6 +116,85 @@ static func roll_stars(rng: RandomNumberGenerator, mother: Dictionary, father: D
 	return clampi(roundi(avg) + nudge, 1, 5)
 
 
+# --- Traits -------------------------------------------------------------------------------
+## Every fish has three traits, 0 to 100: Size, Fins and Colour. Their average is the fish's
+## quality, and quality sets its stars. Fry get the average of their parents' traits plus a
+## little luck either way (dirty water makes the luck worse), so breeding your best fish
+## together slowly raises the line. A fish with every trait at PERFECT or more is perfect.
+const TRAITS := {"size": "Size", "fins": "Fins", "colour": "Colour"}
+const PERFECT := 90
+## Quality needed for 2, 3, 4 and 5 stars.
+const STAR_AT := [40, 55, 70, 85]
+## The middle of each star band, for fish that come with stars and no traits.
+const BAND := [30, 47, 62, 77, 92]
+
+
+static func quality(f: Dictionary) -> float:
+	var t: Dictionary = ensure_traits(f)
+	var sum := 0.0
+	for k in TRAITS:
+		sum += float(t[k])
+	return sum / TRAITS.size()
+
+
+static func stars_for(q: float) -> int:
+	var s := 1
+	for at in STAR_AT:
+		if q >= float(at):
+			s += 1
+	return s
+
+
+static func is_perfect(f: Dictionary) -> bool:
+	var t: Dictionary = ensure_traits(f)
+	for k in TRAITS:
+		if int(t[k]) < PERFECT:
+			return false
+	return true
+
+
+## A fish's traits, made up to fit its stars if it doesn't have any yet (older saves, market fish).
+static func ensure_traits(f: Dictionary) -> Dictionary:
+	if f.has("traits"):
+		return f["traits"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(f.get("id", 0)) * 7919 + 13
+	f["traits"] = traits_for_stars(rng, int(f.get("stars", 2)))
+	return f["traits"]
+
+
+static func traits_for_stars(rng: RandomNumberGenerator, stars: int) -> Dictionary:
+	var centre := float(BAND[clampi(stars, 1, 5) - 1])
+	var lo := 0.0 if stars <= 1 else float(STAR_AT[stars - 2])
+	var hi := 100.0 if stars >= 5 else float(STAR_AT[stars - 1]) - 0.01
+	var t := {}
+	for k in TRAITS:
+		t[k] = clampi(roundi(centre + rng.randf_range(-9.0, 9.0)), 0, 100)
+	# Keep the average inside the band so the stars match.
+	var q := 0.0
+	for k in TRAITS:
+		q += float(t[k])
+	q /= TRAITS.size()
+	var shift := clampf(q, lo, hi) - q
+	for k in TRAITS:
+		t[k] = clampi(roundi(float(t[k]) + shift + signf(shift) * 0.6), 0, 100)
+	return t
+
+
+static func roll_traits(rng: RandomNumberGenerator, mother: Dictionary, father: Dictionary, dirt: float) -> Dictionary:
+	var mt := ensure_traits(mother)
+	var ft := ensure_traits(father)
+	var o := nudge_odds(dirt)
+	var drift := (float(o[2]) - float(o[0])) * 8.0  # clean water: a little upward drift
+	var t := {}
+	for k in TRAITS:
+		var v := (float(mt[k]) + float(ft[k])) * 0.5 + rng.randfn(drift, 6.0)
+		if rng.randf() < 0.03:
+			v += rng.randf_range(6.0, 14.0)  # now and then a standout
+		t[k] = clampi(roundi(v), 1, 100)
+	return t
+
+
 static func is_unlocked(species: String, v: String, unlocked: Array) -> bool:
 	for l in FishData.LOCKED:
 		if l[0] == species and l[1] == v:
@@ -125,12 +206,16 @@ static func is_unlocked(species: String, v: String, unlocked: Array) -> bool:
 static func brood(rng: RandomNumberGenerator, mother: Dictionary, father: Dictionary, dirt: float, unlocked: Array) -> Array:
 	var out: Array = []
 	var gen := maxi(int(mother.get("gen", 0)), int(father.get("gen", 0))) + 1
+	var parents := "%s ★%d ♀ × %s ★%d ♂" % [FishData.full_name(mother, "").strip_edges(), int(mother["stars"]), FishData.full_name(father, "").strip_edges(), int(father["stars"])]
 	for i in rng.randi_range(BROOD_SIZE.x, BROOD_SIZE.y):
-		out.append({
+		var traits := roll_traits(rng, mother, father, dirt)
+		var f := {
 			"species": mother["species"],
 			"variety": roll_variety(rng, mother["species"], mother["variety"], father["variety"], unlocked),
 			"sex": "m" if rng.randf() < 0.5 else "f",
-			"stars": roll_stars(rng, mother, father, dirt),
-			"age": 0, "bred": true, "gen": gen,
-		})
+			"traits": traits,
+			"age": 0, "bred": true, "gen": gen, "parents": parents,
+		}
+		f["stars"] = stars_for(quality(f))
+		out.append(f)
 	return out

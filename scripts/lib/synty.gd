@@ -118,6 +118,42 @@ static func tint(node: Node, tint_color: Color) -> void:
 		tint(child, tint_color)
 
 
+## Polished gold, for prize items (shared).
+static var _gold: StandardMaterial3D
+
+
+static func gold() -> StandardMaterial3D:
+	if _gold == null:
+		_gold = StandardMaterial3D.new()
+		_gold.albedo_color = Color("#ffcc3a")
+		_gold.metallic = 0.55
+		_gold.metallic_specular = 0.9
+		_gold.roughness = 0.28
+		_gold.emission_enabled = true  # a little glow so it reads as gold, not mustard, in shade
+		_gold.emission = Color("#6a4a08")
+	return _gold
+
+
+## Gold over every solid surface under `node`, leaving glass and water see-through.
+static func gild(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.material_override != null:
+			var o := mi.material_override
+			if not (o is BaseMaterial3D and (o as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED):
+				mi.material_override = gold()
+		elif mi.mesh != null:
+			for s in mi.mesh.get_surface_count():
+				var m := mi.get_surface_override_material(s)
+				if m == null:
+					m = mi.mesh.surface_get_material(s)
+				if m is BaseMaterial3D and (m as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+					continue
+				mi.set_surface_override_material(s, gold())
+	for child in node.get_children():
+		gild(child)
+
+
 static func material(name: String) -> Material:
 	return _sharpened(load(MATERIALS + name + ".tres"))
 

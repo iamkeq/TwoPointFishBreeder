@@ -28,6 +28,8 @@ var _select_mark: MeshInstance3D
 var _arrow: MeshInstance3D
 var _ghost_ok: StandardMaterial3D
 var _ghost_bad: StandardMaterial3D
+## A pedestal's turning topper.
+var _spin: Node3D
 
 
 func setup(id: String, p_ghost: bool = false) -> void:
@@ -57,6 +59,8 @@ func setup(id: String, p_ghost: bool = false) -> void:
 		shape.shape = box
 		shape.position.y = box.size.y * 0.5
 		add_child(shape)
+	if _spin == null:
+		set_process(false)
 	_after_setup()
 
 
@@ -204,11 +208,20 @@ func _ghost_material(c: Color) -> StandardMaterial3D:
 
 func _build_model() -> void:
 	var size: Vector2 = def["size"]
-	match item_id:
+	if def["kind"] == "pedestal":
+		_build_pedestal()
+		return
+	match def.get("base", item_id):
 		"plant":
 			var pot := Synty.put(model, "Props/SM_Prop_Planter_Vase_01", Vector3.ZERO, 0.0, Vector3(0.55, 0.55, 0.55))
 			pot.name = "Pot"
 			Synty.put(model, "Environments/SM_Env_Plant_01", Vector3(0, 0.5, 0), 0.0, Vector3(0.36, 0.9, 0.36))
+		"fig_tree":
+			var pot := Synty.put(model, "Props/SM_Prop_Planter_Vase_01", Vector3.ZERO, 0.0, Vector3(1.0, 1.0, 1.0))
+			pot.name = "Pot"
+			Synty.put(model, "Environments/SM_Env_Plant_01", Vector3(0, 0.85, 0), 0.0, Vector3(0.75, 1.7, 0.75))
+		"wishlist":
+			_build_wishlist()
 		"rug":
 			var rug := Synty.make("Buildings/SM_Bld_Base_Floor_01")
 			model.add_child(rug)
@@ -220,10 +233,74 @@ func _build_model() -> void:
 				var node := Synty.make(def["model"])
 				model.add_child(node)
 				fit(node, size)
-				if item_id == "counter":
+				if def["kind"] == "counter":
 					var top := Synty.bounds(model).end.y
 					Synty.put(model, "Props/SM_Prop_Shop_Cash_Register_02", Vector3(0.55, top, -0.1), 180.0)
 					Synty.put(model, "Props/SM_Prop_Shop_Payment_Terminal_01", Vector3(-0.2, top, 0.15), 180.0)
+	if def.get("gold", false):
+		Synty.paint(model, Synty.gold())
+	elif def.has("tint") and def["kind"] != "tank":
+		Synty.tint(model, def["tint"])
+
+
+## A prize pedestal: a marble plinth with a plaque, and a gold trophy or a fish statue on top
+## that slowly turns.
+func _build_pedestal() -> void:
+	var marble := StandardMaterial3D.new()
+	marble.albedo_color = Color("#ece8e0")
+	marble.roughness = 0.35
+	var h := float(def["height"]) - 0.55
+	_pbox(Vector3(0.72, 0.12, 0.72), Vector3(0, 0.06, 0), marble)
+	_pbox(Vector3(0.5, h - 0.2, 0.5), Vector3(0, 0.12 + (h - 0.2) * 0.5, 0), marble)
+	_pbox(Vector3(0.64, 0.1, 0.64), Vector3(0, h - 0.03, 0), marble)
+	_pbox(Vector3(0.34, 0.12, 0.02), Vector3(0, h * 0.55, 0.255), Synty.gold())  # plaque
+	var spin := Node3D.new()
+	spin.name = "Topper"
+	spin.position = Vector3(0, h + 0.02, 0)
+	model.add_child(spin)
+	if def.get("topper", "") == "cup":
+		var WallAward: GDScript = load("res://scripts/world/wall_award.gd")
+		var t: Node3D = WallAward.make_trophy({"place": int(def.get("place", 1)), "grand": def.get("grand", false)}, 0.55)
+		spin.add_child(t)
+	else:
+		var f := Synty.fish(def.get("color", Data.GOLD))
+		var b := Synty.bounds(f)
+		# A leaping fish: big, puffed out sideways (the model is flat) and nose up.
+		var s := 0.75 / maxf(0.01, maxf(b.size.x, b.size.z))
+		f.scale = Vector3(s * 2.6, s, s)
+		f.position = Vector3(-(b.position.x + b.size.x * 0.5) * s * 2.6, -(b.position.y + b.size.y * 0.5) * s, -(b.position.z + b.size.z * 0.5) * s)
+		var leap := Node3D.new()
+		leap.position = Vector3(0, 0.38, 0)
+		leap.rotation_degrees.x = 40.0
+		spin.add_child(leap)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = def.get("color", Data.GOLD)
+		m.metallic = 0.8
+		m.roughness = 0.3
+		if def.get("glow", false):
+			m.emission_enabled = true
+			m.emission = def.get("color", Data.GOLD)
+			m.emission_energy_multiplier = 0.8
+		Synty.paint(f, m)
+		leap.add_child(f)
+		_pbox(Vector3(0.05, 0.3, 0.05), Vector3(0, h + 0.15, 0), Synty.gold())
+	_spin = spin
+	set_process(not ghost)
+
+
+func _process(delta: float) -> void:
+	if _spin != null:
+		_spin.rotation.y = fmod(_spin.rotation.y + delta * 0.7, TAU)
+
+
+func _pbox(s: Vector3, at: Vector3, m: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = s
+	mi.mesh = b
+	mi.position = at
+	mi.material_override = m
+	model.add_child(mi)
 
 
 ## Scale `node` evenly to fit inside `size` (x by z) and stand it centred on the origin.
@@ -239,3 +316,49 @@ static func fit(node: Node3D, size: Vector2, height: float = -1.0, stretch: bool
 		s = Vector3(size.x / b.size.x, 1.0 if height < 0.0 or b.size.y <= 0.0 else height / b.size.y, size.y / b.size.z)
 	node.scale = s
 	node.position = Vector3(-(b.position.x + b.size.x * 0.5) * s.x, -b.position.y * s.y, -(b.position.z + b.size.z * 0.5) * s.z)
+
+
+
+# --- Wishlist board ----------------------------------------------------------------------
+
+var _wish: Label3D
+
+
+## A notice board on two legs listing the species customers asked for and didn't find.
+func _build_wishlist() -> void:
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("#8a5a32")
+	var cork := StandardMaterial3D.new()
+	cork.albedo_color = Color("#d9b27a")
+	for x in [-0.5, 0.5]:
+		_pbox(Vector3(0.06, 1.9, 0.06), Vector3(x, 0.95, 0), wood)
+	_pbox(Vector3(1.2, 0.95, 0.06), Vector3(0, 1.4, 0), wood)
+	_pbox(Vector3(1.1, 0.85, 0.02), Vector3(0, 1.4, 0.04), cork)
+	_wish = Label3D.new()
+	_wish.position = Vector3(0, 1.4, 0.06)
+	_wish.pixel_size = 0.0028
+	_wish.font_size = 40
+	_wish.outline_size = 0
+	_wish.modulate = Color("#2a1a0a")
+	_wish.width = 360.0
+	_wish.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	model.add_child(_wish)
+	_update_wishlist()
+	if not ghost:
+		Game.day_passed.connect(_update_wishlist)
+
+
+func _update_wishlist() -> void:
+	if _wish == null:
+		return
+	var missed: Dictionary = Game.stats.get("missed_species", {})
+	if missed.is_empty():
+		missed = Game.last_report.get("missed_species", {})
+	var keys := missed.keys()
+	keys.sort_custom(func(a, b): return missed[a] > missed[b])
+	var lines: Array = ["WISHLIST"]
+	for k in keys.slice(0, 4):
+		lines.append("%s  x%d" % [Data.SPECIES[k]["name"], int(missed[k])])
+	if keys.is_empty():
+		lines.append("Everyone found\nwhat they wanted!")
+	_wish.text = "\n".join(PackedStringArray(lines))

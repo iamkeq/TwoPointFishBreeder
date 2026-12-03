@@ -11,6 +11,7 @@ const Shelf := preload("res://scripts/world/shelf.gd")
 const PICK_TIME := 1.5
 const FILL_TIME := 2.0
 const CLEAN_TIME := 3.5
+const FIX_TIME := 6.0
 const RETHINK := 1.0
 
 var info: Dictionary  # {"id", "role", "name", "wage"}
@@ -36,9 +37,24 @@ func setup(p_world: Node, p_info: Dictionary) -> void:
 	var r: Dictionary = Data.STAFF[role]
 	var models: Array = r["models"]
 	_make_body(models[_rng.randi() % models.size()])
-	walk_speed = 1.7
-	var tag := BuildUtil.label(self, "%s · %s" % [info["name"], r["name"]], Vector3(0, 2.0, 0), 0.0028)
-	tag.modulate = r["color"]
+	_pace()
+	_tag = BuildUtil.label(self, "", Vector3(0, 2.0, 0), 0.0028)
+	_tag.modulate = r["color"]
+	_update_tag()
+	Game.staff_changed.connect(_update_tag)
+
+
+var _tag: Label3D
+
+
+## Walking pace: a little quicker with each level.
+func _pace() -> void:
+	walk_speed = 1.7 * (1.0 + 0.04 * (Game.staff_level(info) - 1))
+
+
+func _update_tag() -> void:
+	if _tag != null and is_instance_valid(_tag):
+		_tag.text = "%s · %s · Lv %d" % [info["name"], Data.STAFF[role]["name"], Game.staff_level(info)]
 
 
 ## What they're up to, for the Staff panel.
@@ -52,6 +68,10 @@ func task_text() -> String:
 			return "Fetching %s" % Data.PRODUCTS[_carry_product]["name"] if _carry_product != "" else "Going to the stockroom"
 		"to_shelf", "filling":
 			return "Filling a shelf with %s" % Data.PRODUCTS[_carry_product]["name"]
+		"to_fix":
+			return "Going to fix a tank"
+		"fixing":
+			return "Treating sick fish" if role == "vet" else "Repairing a tank"
 		"to_tank":
 			return "Going to clean a tank"
 		"cleaning":
@@ -115,7 +135,7 @@ func _physics_process(delta: float) -> void:
 				_reset()
 			elif _step(delta):
 				state = "picking"
-				_timer = PICK_TIME
+				_timer = PICK_TIME * Game.staff_work_time(info)
 				_play("inspect")
 		"picking":
 			_timer -= delta
@@ -136,7 +156,7 @@ func _physics_process(delta: float) -> void:
 				_reset()
 			elif _step(delta):
 				state = "filling"
-				_timer = FILL_TIME
+				_timer = FILL_TIME * Game.staff_work_time(info)
 				_play("inspect")
 				_face(_task.global_position, true)
 		"filling":
@@ -147,21 +167,39 @@ func _physics_process(delta: float) -> void:
 					var put := mini(room, _carry)
 					_task.add_units(_slot, put)
 					_carry -= put
+					Game.staff_xp(info, 2.0)
 				_reset()
 		"to_tank":
 			if not _task_ok():
 				_reset()
 			elif _step(delta):
 				state = "cleaning"
-				_timer = CLEAN_TIME
+				_timer = CLEAN_TIME * Game.staff_work_time(info)
 				_play("inspect")
 				_face(_task.global_position, true)
+		"to_fix":
+			if not _task_ok() or _task.issue == "":
+				_reset()
+			elif _step(delta):
+				state = "fixing"
+				_timer = FIX_TIME * Game.staff_work_time(info)
+				_play("inspect")
+				_face(_task.global_position, true)
+		"fixing":
+			_timer -= delta
+			if _timer <= 0.0:
+				if _task_ok() and _task.issue != "":
+					_task.fix_issue()
+					_say("✔", Color("#9dffa8"))
+					Game.staff_xp(info, 4.0)
+				_reset()
 		"cleaning":
 			_timer -= delta
 			if _timer <= 0.0:
 				if _task_ok():
 					_task.clean()
 					_say("✦", Color("#bff6ff"))
+					Game.staff_xp(info, 1.5)
 				_reset()
 
 
@@ -173,6 +211,9 @@ func _task_ok() -> bool:
 func _drop_task() -> void:
 	if _task != null and is_instance_valid(_task) and _task.claimed_by == self:
 		_task.claimed_by = null
+	if _task != null and is_instance_valid(_task) and _task is Tank and _task.fixer == self:
+		_task.fixer = null
+		_task._update_issue_tag()
 	_task = null
 	if _carry > 0 and _carry_product != "":
 		Game.stockroom[_carry_product] = int(Game.stockroom.get(_carry_product, 0)) + _carry
@@ -184,6 +225,7 @@ func _drop_task() -> void:
 
 func _reset() -> void:
 	_drop_task()
+	_pace()
 	state = "idle"
 	_rethink = 0.2
 
@@ -223,6 +265,20 @@ func _find_work() -> bool:
 				_task = best
 				best.claimed_by = self
 				state = "to_tank"
+				_go(best.visit_point())
+				return true
+		"vet", "handyman":
+			var best: Node3D = null
+			for o in world.objects():
+				if o is Tank and o.issue != "" and o.fixer == null and not o.callout \
+						and Data.ISSUES[o.issue]["fixer"] == role:
+					if best == null or o.issue_days > best.issue_days:
+						best = o
+			if best != null:
+				_task = best
+				best.fixer = self
+				best._update_issue_tag()
+				state = "to_fix"
 				_go(best.visit_point())
 				return true
 	return false

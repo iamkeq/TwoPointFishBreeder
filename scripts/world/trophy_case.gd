@@ -24,6 +24,8 @@ func _build_model() -> void:
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color("#4a2c1a")
 	wood.roughness = 0.6
+	if def.get("gold", false):
+		wood = Synty.gold()
 	var felt := StandardMaterial3D.new()
 	felt.albedo_color = Color("#6e1f2c")
 	felt.roughness = 0.9

@@ -18,6 +18,8 @@ const PEOPLE := [
 var wants_fish := false
 ## The kind of fish they'd most like (a species id), if they want fish.
 var favourite := ""
+## What sort of shopper (a key of Data.CUSTOMER_TYPES).
+var ctype := "hobbyist"
 var _saw_favourite := false
 var wants_supplies := false
 ## [{"kind": "fish"/"item", "name", "price", "fish": {...} or "product": id}]
@@ -43,12 +45,20 @@ func setup(p_world: Node, seed_value: int) -> void:
 	world = p_world
 	walk_speed = 1.7
 	_rng.seed = seed_value
+	ctype = world.pick_customer_type(_rng)
+	Game.add_stat("ct_" + ctype)
 	var roll := _rng.randf()
-	wants_fish = roll < 0.75
+	wants_fish = roll < 0.75 or ctype == "collector" or ctype == "family"
 	wants_supplies = roll > 0.45
 	if wants_fish:
 		favourite = _pick_favourite()
+		if Game.only_species() != "":
+			favourite = Game.only_species()
 	_make_body(PEOPLE[_rng.randi() % PEOPLE.size()])
+	var t: Dictionary = Data.CUSTOMER_TYPES[ctype]
+	if t["icon"] != "":
+		var tag := BuildUtil.label(self, t["icon"], Vector3(0, 2.05, 0), 0.006)
+		tag.modulate = t["color"]
 	_plan_visits()
 
 
@@ -76,14 +86,14 @@ func _plan_visits() -> void:
 	for obj in world.objects():
 		if obj.room() != "show":
 			continue
-		if obj.def["kind"] == "tank" or obj.def["kind"] == "shelf" or (obj.def["kind"] == "decor" and float(obj.def.get("appeal", 0.0)) >= 10.0):
+		if obj.def["kind"] == "tank" or obj.def["kind"] == "shelf" or obj.def["kind"] == "pedestal" or obj.def["kind"] == "trophies" 				or (obj.def["kind"] == "decor" and (float(obj.def.get("appeal", 0.0)) >= 10.0 or obj.def.get("draws", "") == ctype)):
 			options.append(obj)
 	# Better-looking tanks draw people in: rank by appeal plus a bit of chance.
 	var scored: Array = []
 	for o in options:
 		scored.append([_interest(o), o])
 	scored.sort_custom(func(a, b): return a[0] > b[0])
-	var n := mini(scored.size(), _rng.randi_range(2, 4))
+	var n := mini(scored.size(), _rng.randi_range(2, 4) + (1 if world.has_bench() else 0))
 	_plan = scored.slice(0, n).map(func(x): return x[1])
 	_plan.shuffle()
 	# Some come to see the Hall of Fame as well.
@@ -100,6 +110,10 @@ func _interest(obj: Node) -> float:
 		v += 30.0 if wants_supplies else 0.0
 	else:
 		v += float(obj.def.get("appeal", 0.0))
+		if ctype == "show_fan" and (obj.def["kind"] == "pedestal" or obj.def["kind"] == "trophies"):
+			v += 60.0
+	if obj.def.get("draws", "") == ctype:
+		v += 25.0
 	return v
 
 
@@ -170,7 +184,7 @@ func set_queue_spot(p: Vector3) -> void:
 ## Called by the world when they're at the front and a cashier is ready.
 func start_paying() -> void:
 	state = "pay"
-	_timer = PAY_TIME
+	_timer = PAY_TIME * world.pay_time_mult()
 	_play("idle")
 
 
@@ -222,15 +236,15 @@ func _decide() -> void:
 	if _target_obj == null or not is_instance_valid(_target_obj):
 		return
 	var kind: String = _target_obj.def["kind"]
-	if _target_obj.room() == "hall" or kind == "trophies" or kind == "bowls":
+	if _target_obj.room() == "hall" or kind == "trophies" or kind == "bowls" or kind == "pedestal":
 		_say("★", Color("#ffd45c"))
-	elif kind == "tank" and wants_fish and _count("fish") < 2:
+	elif kind == "tank" and wants_fish and _count("fish") < int(Data.CUSTOMER_TYPES[ctype]["fish"]):
 		_saw_tank = true
 		if _target_obj.has_for_sale():
 			_tank_had_fish = true
 		if _target_obj.has_species_for_sale(favourite):
 			_saw_favourite = true
-		var got: Dictionary = _target_obj.try_sell(_rng, favourite)
+		var got: Dictionary = _target_obj.try_sell(_rng, favourite, _prefs())
 		if not got.is_empty():
 			basket.append(got)
 			_say("♥", Color("#ff8fb0"))
@@ -250,6 +264,17 @@ func _decide() -> void:
 			_say("✓", Color("#9dffa8"))
 
 
+## What this shopper will buy and pay (see Data.CUSTOMER_TYPES), for Tank.try_sell.
+func _prefs() -> Dictionary:
+	var t: Dictionary = Data.CUSTOMER_TYPES[ctype]
+	var p := {"price": float(t["price"]), "bonus": world.type_bonus_near(_target_obj.global_position, ctype, _target_obj)}
+	if t.has("max_stars"):
+		p["max_stars"] = int(t["max_stars"])
+	if t.get("fancy", false):
+		p["fancy"] = true
+	return p
+
+
 func _count(kind: String) -> int:
 	var n := 0
 	for b in basket:
@@ -264,11 +289,13 @@ func _pay() -> void:
 		total += int(b["price"])
 		if b["kind"] == "fish":
 			Game.earn(int(b["price"]), "fish_sales")
+			Game.add_stat("fish_income", int(b["price"]))
 			Game.add_stat("fish_sold")
+			Game.add_stat("sold_" + String(b["fish"]["species"]))
 		else:
 			Game.earn(int(b["price"]), "supply_sales")
 			Game.add_stat("items_sold")
-	world.left_till(self)
+	world.left_till(self, true)
 	if total > 0:
 		world.float_text(global_position + Vector3(0, 2.3, 0), "+$%d" % total, Color("#7dff8a"))
 	_leave()

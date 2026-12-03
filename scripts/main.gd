@@ -4,6 +4,7 @@ extends Node3D
 ## tank, where the till is) and runs the queue at the till.
 
 const Data := preload("res://scripts/data.gd")
+const FishData := preload("res://scripts/fish_data.gd")
 const L := preload("res://scripts/world/layout.gd")
 const Building := preload("res://scripts/world/building.gd")
 const CameraRig := preload("res://scripts/world/camera_rig.gd")
@@ -76,6 +77,8 @@ func _ready() -> void:
 	building.name = "Building"
 	nav.add_child(building)
 	Game.day_passed.connect(_auto_stock_all)
+	Game.kinds_probe = kinds_for_sale
+	Game.started.connect(_on_started)
 	building.award_blockers = func():
 		if objects_root == null:
 			return []
@@ -117,7 +120,9 @@ func _ready() -> void:
 		_restore(loading["world"])
 		Game.set_speed(0)
 		Game.notify.emit.call_deferred("Loaded: " + Game.date_text() + "  (paused; press Space to carry on)")
-	Game.autosave_wanted.connect(func(): SaveGame.save(SaveGame.AUTO, self))
+	# Test runs (--screenshot) never touch your autosave.
+	if not OS.get_cmdline_user_args().any(func(x): return String(x).begins_with("--screenshot")):
+		Game.autosave_wanted.connect(func(): SaveGame.save(SaveGame.AUTO, self))
 	Game.staff_changed.connect(_sync_staff)
 	_sync_staff()
 	Game.month_ended.connect(func(_r): _count_showcases())
@@ -171,7 +176,7 @@ func _process(delta: float) -> void:
 	_spawn_t -= delta * ts
 	if _spawn_t <= 0.0:
 		_spawn_t = BASE_SPAWN / customer_rate() * randf_range(0.6, 1.4)
-		if counter() != null and customers_root.get_child_count() < customer_cap():
+		if counter() != null and customers_root.get_child_count() < customer_cap() and not Game.blackout:
 			_spawn_customer()
 
 
@@ -181,7 +186,92 @@ func customer_rate() -> float:
 	r *= 1.0 + float(Data.MARKETING[Game.marketing]["boost"])
 	r *= 1.0 + minf(showroom_appeal(), 400.0) / 400.0
 	r *= 1.0 + hall_bonus()
+	r *= float(Game.rule("traffic_mult", 1.0))
+	if Game.has_perk("word_of_mouth"):
+		r *= 1.03
 	return r
+
+
+## A kind of customer for the next shopper: the usual mix, more of whatever your decor
+## draws in, more collectors as you breed new varieties and more show fans as you win.
+func pick_customer_type(rng: RandomNumberGenerator) -> String:
+	var w := {}
+	for t in Data.CUSTOMER_TYPES:
+		w[t] = float(Data.CUSTOMER_TYPES[t]["weight"])
+	w["collector"] += minf(Game.discovered.size(), 15.0)
+	w["show_fan"] += minf(int(Game.totals.get("shows_won", 0)) * 2.0, 14.0)
+	var drawn := {}
+	for o in objects():
+		var d: String = o.def.get("draws", "")
+		if o is Tank and o.theme != "":
+			d = Data.TANK_THEMES[o.theme].get("draws", d)
+		if d != "" and o.room() == "show":
+			drawn[d] = int(drawn.get(d, 0)) + 1
+	for d in drawn:
+		w[d] += minf(drawn[d], 3) * 5.0
+	if not objects().any(func(o): return o.def["kind"] == "pedestal" or o.def["kind"] == "trophies"):
+		w["show_fan"] *= 0.3
+	var total := 0.0
+	for t in w:
+		total += w[t]
+	var r := rng.randf() * total
+	for t in w:
+		r -= w[t]
+		if r <= 0.0:
+			return t
+	return "hobbyist"
+
+
+## Extra chance a customer of `type` buys at a tank at `p`: decor nearby they like (and the
+## tank's own theme), +0.1 each, at most +0.3.
+func type_bonus_near(p: Vector3, type: String, tank: Node) -> float:
+	var b := 0.0
+	if tank != null and tank.theme != "" and Data.TANK_THEMES[tank.theme].get("draws", "") == type:
+		b += 0.15
+	if tank != null and tank.def.get("draws", "") == type:
+		b += 0.15
+	for o in objects():
+		if o.def.get("draws", "") != type or o == tank or o is Tank:
+			continue
+		if Vector2(o.position.x - p.x, o.position.z - p.z).length() < Data.APPEAL_RADIUS:
+			b += 0.1
+	return minf(b, 0.3)
+
+
+## Benches in the showroom: shoppers stay a little longer (one more look around).
+func has_bench() -> bool:
+	return objects().any(func(o): return o.room() == "show" and String(o.def.get("model", "")).contains("Bench"))
+
+
+## Different kinds (species and variety) of grown fish for sale in the showroom right now.
+func kinds_for_sale() -> int:
+	var kinds := {}
+	for o in objects():
+		if o is Tank and o.room() == "show" and not o.is_breeding() and not o.is_holding():
+			for f in o.fish:
+				if FishData.is_adult(f) and Data.for_sale(f):
+					kinds[String(f["species"]) + ":" + String(f["variety"])] = true
+	return kinds.size()
+
+
+## The game has started (start screen done): a one-time Spare Tank perk.
+func _on_started() -> void:
+	if Game.has_perk("free_breeder") and not Game.perks_used.has("free_breeder"):
+		Game.perks_used.append("free_breeder")
+		if _build_free("tank_breeding", "back") != null:
+			Game.notify.emit("Spare Tank perk: a second breeding tank is in the back room.")
+
+
+## How long paying takes: the owner is slower than a cashier, an express till faster.
+func pay_time_mult() -> float:
+	var c := counter()
+	var m := float(c.def.get("pay_speed", 1.0)) if c != null else 1.0
+	var who: Node3D = cashier_for(c) if c != null else null
+	if c != null and who == null:
+		m *= 1.5  # the owner serving
+	elif who != null:
+		m *= Game.staff_work_time(who.info)
+	return m
 
 
 ## Market fish go into the holding tanks; any that don't fit wait in storage.
@@ -211,7 +301,7 @@ func _on_fish_delivered(list: Array) -> void:
 ## holding tanks (never breeding tanks) until they're full, best stars first. Show winners
 ## and fish marked "keep" are left where they are. Returns how many went in.
 func auto_stock(tank: Node) -> int:
-	if not (tank is Tank) or tank.auto_stock.is_empty() or tank.is_breeding() or tank.is_holding() or tank.in_hall():
+	if not (tank is Tank) or tank.auto_stock.is_empty() or tank.is_breeding() or tank.is_holding() or tank.in_hall() 			or tank.issue == "sick" or tank.issue == "cracked":
 		return 0
 	var want: Dictionary = tank.auto_stock
 	var pool: Array = []
@@ -247,9 +337,46 @@ static func auto_stock_match(f: Dictionary, want: Dictionary) -> bool:
 	var sp: String = want.get("species", "")
 	if (sp != "*" and f["species"] != sp) or not Data.FishData.is_adult(f) or not Data.for_sale(f):
 		return false
-	if String(want.get("variety", "")) != "" and f["variety"] != want["variety"]:
+	if f.get("new_find", false):
+		return false  # a new variety waits for you to put it out yourself
+	var vs: Array = auto_varieties(want)
+	if not vs.is_empty() and not vs.has(f["variety"]):
 		return false
 	return int(want.get("stars", 0)) == 0 or int(f["stars"]) == int(want["stars"])
+
+
+## The varieties an auto-stock setting takes ([] = any). Older saves had one "variety".
+static func auto_varieties(want: Dictionary) -> Array:
+	if want.has("varieties"):
+		return want["varieties"]
+	return [] if String(want.get("variety", "")) == "" else [want["variety"]]
+
+
+## Showroom display tanks with no grown fish for sale.
+## Tanks with a problem (sick fish, bad water, cracked), worst first.
+func issue_tanks() -> Array:
+	var out := objects().filter(func(o): return o is Tank and o.issue != "")
+	out.sort_custom(func(a, b): return a.issue_days > b.issue_days)
+	return out
+
+
+func empty_show_tanks() -> Array:
+	return objects().filter(func(o): return o is Tank and o.room() == "show" and o.def["kind"] == "tank" and not o.has_for_sale())
+
+
+## "Fill all": top up every showroom display tank. Tanks with auto-stock use their setting;
+## the rest take any grown fish. New varieties, show winners and Keep fish stay in the back.
+func fill_all_showroom() -> int:
+	var n := 0
+	for o in objects():
+		if not (o is Tank and o.room() == "show" and o.def["kind"] == "tank"):
+			continue
+		var was: Dictionary = o.auto_stock
+		if was.is_empty():
+			o.auto_stock = {"species": "*", "varieties": [], "stars": 0}
+		n += auto_stock(o)
+		o.auto_stock = was
+	return n
 
 
 ## Every morning (fry have grown up, fish have arrived) each auto-stock tank is topped up.
@@ -258,19 +385,7 @@ func _auto_stock_all() -> void:
 	for o in objects():
 		if o is Tank and not o.auto_stock.is_empty():
 			auto_stock(o)
-	if Game.abs_day < _next_empty_nudge or Game.autoplay:
-		return
-	var empty := objects().filter(func(o): return o is Tank and o.room() == "show" and not o.is_breeding() and not o.is_holding() and not o.has_for_sale())
-	if empty.is_empty():
-		return
-	var waiting := Game.fish_storage.filter(func(f): return Data.FishData.is_adult(f) and Data.for_sale(f)).size()
-	for h in holding_tanks():
-		waiting += h.fish.filter(func(f): return Data.FishData.is_adult(f) and Data.for_sale(f)).size()
-	if waiting == 0:
-		return
-	_next_empty_nudge = Game.abs_day + 3
-	Game.notify.emit("⚠ %d showroom tank%s %s no fish for sale, and %d grown fish are waiting in the back. Select a tank to put them in, or turn on its Auto-stock." % [
-		empty.size(), "" if empty.size() == 1 else "s", "has" if empty.size() == 1 else "have", waiting])
+	# Empty showroom tanks now show on screen all the time (the alerts box, see hud.gd).
 
 
 func holding_tanks() -> Array:
@@ -294,6 +409,8 @@ func hall_prestige() -> int:
 		elif o is TrophyCase or o is BowlShelf:
 			# Trophy cabinets and bowl shelves count in the showroom as well as the Hall.
 			p += o.prestige()
+		elif o.def["kind"] == "pedestal":
+			p += Data.PEDESTAL_PRESTIGE
 	return p
 
 
@@ -347,6 +464,7 @@ func retire_fish(id: int) -> bool:
 			Game.store_fish(f)
 		return false
 	f["retired_day"] = Game.abs_day
+	Game.totals["retired"] = int(Game.totals.get("retired", 0)) + 1
 	shelf.add_retired(f)
 	Game.notify.emit("%s retired to the Hall of Fame" % _fish_name(f))
 	Game.fish_changed.emit()
@@ -372,7 +490,8 @@ func _fish_name(f: Dictionary) -> String:
 
 ## Extra customers the Hall of Fame draws: up to +50% (at 150 prestige).
 func customer_cap() -> int:
-	return MAX_CUSTOMERS_BIG if not Game.owned_plots.is_empty() else MAX_CUSTOMERS
+	var cap := MAX_CUSTOMERS_BIG if not Game.owned_plots.is_empty() else MAX_CUSTOMERS
+	return int(cap * 1.5) if float(Game.rule("traffic_mult", 1.0)) > 1.0 else cap
 
 
 func hall_bonus() -> float:
@@ -447,6 +566,9 @@ func place(id: String, pos: Vector3, rot: int = 0) -> Node3D:
 	obj.position = pos
 	obj.set_rot(rot)
 	objects_root.add_child(obj)
+	# New showroom display tanks fill themselves with any grown fish (change it on the tank).
+	if obj is Tank and obj.def["kind"] == "tank" and obj.room() == "show":
+		obj.auto_stock = {"species": "*", "varieties": [], "stars": 0}
 	objects_changed()
 	return obj
 
@@ -479,6 +601,9 @@ func _count_kind(kind: String) -> int:
 ## Something was built, moved or removed: rebake where people can walk.
 func objects_changed() -> void:
 	_count_showcases()
+	for o in objects():
+		if o is Tank:
+			o.refresh_tags()
 	_refresh_trophies.call_deferred()
 	building.refresh_awards.call_deferred()  # awards make way for furniture against the walls
 	if not _rebake_pending:
@@ -571,7 +696,7 @@ func decor_appeal_near(p: Vector3) -> float:
 	var a := 0.0
 	for o in objects():
 		var kind: String = o.def["kind"]
-		if kind != "decor" and kind != "rug":
+		if kind != "decor" and kind != "rug" and kind != "pedestal":
 			continue
 		var d := Vector2(o.position.x - p.x, o.position.z - p.z).length()
 		if d < Data.APPEAL_RADIUS:
@@ -609,7 +734,11 @@ func join_queue(cust: Node3D) -> Vector3:
 	return _queue_spot(_till_queue.size() - 1)
 
 
-func left_till(cust: Node3D) -> void:
+func left_till(cust: Node3D, paid: bool = false) -> void:
+	if paid and _till_queue.size() > 0 and _till_queue[0] == cust:
+		var who: Node3D = cashier_for(counter()) if counter() != null else null
+		if who != null:
+			Game.staff_xp(who.info, 0.5)
 	_till_queue.erase(cust)
 	for i in _till_queue.size():
 		var c: Node3D = _till_queue[i]
@@ -630,6 +759,8 @@ func _serve_queue() -> void:
 	var cashier: Node3D = cashier_for(c) if c != null else null
 	if cashier != null and cashier.is_serving():
 		front.start_paying()
+	elif cashier == null and c != null and Game.rule("owner_till", false):
+		front.start_paying()  # you serve them yourself
 
 
 # --- Staff ------------------------------------------------------------------------------
@@ -721,6 +852,8 @@ func _starting_shop() -> void:
 	for spec in [["goldfish", "comet", "m"], ["goldfish", "fantail", "f"]]:
 		Game.fish_storage.append(Game.new_fish(spec[0], 2, spec[1], spec[2]))
 	Game.stockroom = {"food": 24, "conditioner": 12, "gravel": 6, "plants": 10, "filter": 4, "net": 12}
+	# Auto-buy is on for the everyday supplies (Order > Supplies to change it; gifts are up to you).
+	Game.auto_restock = {"food": 24, "conditioner": 12, "gravel": 8, "plants": 8, "filter": 6, "net": 12}
 	shelf.set_product("food", 0)
 	shelf.set_product("conditioner", 1)
 	shelf.set_product("plants", 2)
@@ -749,7 +882,14 @@ func _shoot(path: String) -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--start="):
 			start = arg.substr(8)
-	if start != "menu" and not Game.has_meta("did_load"):
+	var challenge := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--challenge="):
+			challenge = arg.substr(12)
+	if challenge != "" and not Game.has_meta("did_load"):
+		Game.choose_challenge(challenge)
+		Game.challenge_over.connect(func(won): print("CHALLENGE %s %s day %d" % [challenge, "WON" if won else "FAILED", Game.abs_day]))
+	elif start != "menu" and not Game.has_meta("did_load"):
 		Game.choose_start(start)
 	var wait := 10.0
 	for arg in OS.get_cmdline_user_args():
@@ -888,6 +1028,29 @@ func _shoot(path: String) -> void:
 		elif arg.begins_with("--hire="):
 			for role in arg.substr(7).split(","):
 				Game.hire(role)
+		elif arg.begins_with("--build="):  # testing: build these items wherever they fit
+			Game.money += 50000
+			for id in arg.substr(8).split(","):
+				var room: String = Data.ITEMS[id]["rooms"][0]
+				_build_free(id, room)
+		elif arg.begins_with("--themes"):  # testing: a theme in each showroom tank
+			Game.money += 5000
+			var ths := ["castle", "reef", "planted"]
+			var ti := 0
+			for o in objects():
+				if o is Tank and o.room() == "show":
+					o.set_theme(ths[ti % 3])
+					ti += 1
+		elif arg.begins_with("--branch="):  # testing: buy a branch, staff it and stock it
+			Game.money += 30000
+			Game.buy_branch(arg.substr(9))
+			var bi := Game.branches.size() - 1
+			Game.branch_hire(bi, "cashier", 1)
+			Game.branch_hire(bi, "stocker", 1)
+			var fish_list: Array = []
+			for k in 30:
+				fish_list.append(Game.new_fish(["guppy", "goldfish", "betta"][k % 3], 1 + k % 3))
+			Game.branch_receive(bi, fish_list)
 		elif arg.begins_with("--place="):
 			_side_demo_place.call_deferred(arg.substr(8))
 		elif arg.begins_with("--open="):
@@ -1342,9 +1505,12 @@ func to_save() -> Dictionary:
 		if o is Tank:
 			e["fish"] = o.fish.duplicate(true)
 			e["showcase"] = o.showcase
-			if not o.auto_stock.is_empty():
-				e["auto_stock"] = o.auto_stock.duplicate()
+			e["auto_stock"] = o.auto_stock.duplicate(true)
 			e["dirt"] = o.dirt
+			e["issue"] = o.issue
+			e["theme"] = o.theme
+			e["issue_days"] = o.issue_days
+			e["callout"] = o.callout
 			e["breed_days"] = o.breed_days
 		elif o is Shelf:
 			e["slots"] = o.to_save()
@@ -1364,12 +1530,16 @@ func _restore(w: Dictionary) -> void:
 				o.add_fish(f)
 			o.breed_days = int(e.get("breed_days", 0))
 			o.dirt = float(e.get("dirt", 0.0))
+			o.issue = String(e.get("issue", ""))
+			o.set_theme(String(e.get("theme", "")), true)
+			o.issue_days = int(e.get("issue_days", 0))
+			o.callout = bool(e.get("callout", false))
+			o._update_water()
 			o._update_water()
 			if e.get("showcase", false):
 				o.set_showcase(true)
 			var want: Dictionary = e.get("auto_stock", {})
-			if Data.SPECIES.has(want.get("species", "")):
-				o.auto_stock = want
+			o.auto_stock = want if (Data.SPECIES.has(want.get("species", "")) or want.get("species", "") == "*") else {}
 		elif o is Shelf:
 			o.restore(e.get("slots"), str(e.get("product", "")), int(e.get("units", 0)))
 		elif o is BowlShelf:

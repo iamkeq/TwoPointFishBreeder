@@ -29,6 +29,8 @@ func _build_model() -> void:
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color("#6b4428")
 	wood.roughness = 0.6
+	if def.get("gold", false):
+		wood = Synty.gold()
 	_box(Vector3(w, 0.04, d), Vector3(0, 0.02, 0), wood)
 	for y in SHELF_Y:
 		_box(Vector3(w, 0.04, d), Vector3(0, y - 0.02, 0), wood)
