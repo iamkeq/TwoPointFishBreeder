@@ -67,6 +67,10 @@ var _edit_btn: Button
 ## Pop-ups that open by themselves (month report, show results) wait here while another
 ## pop-up is open, so they come one at a time.
 var _popup_queue: Array = []
+## The speed to go back to when the month-end report is closed.
+var _speed_before_report := 1
+var _top_h: HBoxContainer
+var _title: Label
 var _steps: PanelContainer
 ## Bottom left: things that need doing now (empty tanks, wanted fish, new varieties).
 var _alerts: PanelContainer
@@ -134,6 +138,10 @@ func _ready() -> void:
 		_auto_pop(_show_show_result.bind(r))
 		_auto_pop(_next_show_popup))
 	Game.goals_changed.connect(_on_goals_changed)
+	# The next-show pop-up goes once a fish is entered (from the Show panel, say).
+	Game.fish_changed.connect(func():
+		if _modal.visible and _modal.has_node("NextShow") and not Game.show_entry.is_empty():
+			_modal.visible = false)
 	Game.challenge_over.connect(func(won): _auto_pop(_challenge_popup.bind(won)))
 	Game.money_changed.connect(_update_top)
 	Game.speed_changed.connect(_update_top)
@@ -164,6 +172,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	Game.hold = _start.visible or (_modal.visible and _modal.has_node("GameMenu"))
 	_day_bar.value = Game.day_fraction() * 100.0
 	_refresh_t -= delta
 	if _refresh_t <= 0.0:
@@ -434,7 +443,10 @@ func _top_bar(root: Control) -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 18)
 	bar.add_child(h)
+	_top_h = h
+	get_viewport().size_changed.connect(_fit_top)
 	var title := Label.new()
+	_title = title
 	title.text = "Fig Tree Fish Store"
 	title.add_theme_color_override("font_color", C_ACCENT)
 	title.add_theme_font_size_override("font_size", 20)
@@ -517,10 +529,36 @@ func _update_show_btn() -> void:
 	var when := "today" if left <= 0 else ("tomorrow" if left == 1 else "in %d days" % left)
 	var grand := "★ Grand " if Game.is_grand() else ""
 	var entered := not Game.show_entry.is_empty()
-	_show_btn.text = "%sShow %s: %s  %s" % [grand, when, Game.SHOW_CLASSES[Game.show_class()]["name"],
-		"✔ entered" if entered else "· no entry"]
+	_show_btn.set_meta("full", "%sShow %s: %s  %s" % [grand, when, Game.SHOW_CLASSES[Game.show_class()]["name"],
+		"✔ entered" if entered else "· no entry"])
+	_show_btn.set_meta("short", "%sShow %s %s" % ["★ " if Game.is_grand() else "", "today" if left <= 0 else "%dd" % left,
+		"✔" if entered else "·"])
+	_fit_top()
 	var warn := not entered and left <= 3
 	_show_btn.add_theme_color_override("font_color", C_BAD if warn else Color.WHITE)
+
+
+## Fit the top bar to the window: full wording if there's room, else short wording for the
+## challenge and show buttons, then no title, so the speed buttons never fall off the edge.
+func _fit_top() -> void:
+	if _top_h == null or _show_btn == null or _challenge_btn == null:
+		return
+	var room: float = get_viewport().get_visible_rect().size.x - 24.0 - 24.0
+	for step in 3:
+		_title.visible = step < 2
+		for b in [_show_btn, _challenge_btn]:
+			if b.has_meta("full"):
+				b.text = b.get_meta("short" if step >= 1 else "full")
+				b.tooltip_text = b.get_meta("full")
+		var need := 0.0
+		var n := 0
+		for c in _top_h.get_children():
+			if c is Control and c.visible:
+				need += (c as Control).get_combined_minimum_size().x
+				n += 1
+		need += 18.0 * maxi(n - 1, 0)
+		if need <= room:
+			return
 
 
 func _update_challenge_btn() -> void:
@@ -532,11 +570,15 @@ func _update_challenge_btn() -> void:
 		return
 	match Game.challenge_state:
 		"won":
-			_challenge_btn.text = "♛ %s: won!" % ch["name"]
+			_challenge_btn.set_meta("full", "♛ %s: won!" % ch["name"])
+			_challenge_btn.set_meta("short", "♛ won!")
 		"failed":
-			_challenge_btn.text = "%s: %s" % [ch["name"], "lost" if Game.challenge_fail != "" else "out of time"]
+			_challenge_btn.set_meta("full", "%s: %s" % [ch["name"], "lost" if Game.challenge_fail != "" else "out of time"])
+			_challenge_btn.set_meta("short", "♛ lost" if Game.challenge_fail != "" else "♛ time up")
 		_:
-			_challenge_btn.text = "♛ %s · %d days left" % [ch["name"], Game.challenge_days_left()]
+			_challenge_btn.set_meta("full", "♛ %s · %d days left" % [ch["name"], Game.challenge_days_left()])
+			_challenge_btn.set_meta("short", "♛ %dd left" % Game.challenge_days_left())
+	_fit_top()
 	_challenge_btn.add_theme_color_override("font_color", C_ACCENT if Game.challenge_state != "failed" else C_BAD)
 
 
@@ -2186,7 +2228,7 @@ func _show_panel() -> void:
 		var r := _card(_side_box)
 		r.add_child(FishIcon.make(f))
 		var l := Label.new()
-		l.text = "%s\njudges' score ~%d" % [Data.fish_label(f), int(Game.show_score(f))]
+		l.text = "%s\njudges' score %d" % [Data.fish_label(f), int(roundf(Game.show_score(f)))]
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r.add_child(l)
 		_button(r, "Enter", func():
@@ -2237,6 +2279,7 @@ func _next_show_popup() -> void:
 		return
 	_clear(_modal)
 	var v := VBoxContainer.new()
+	v.name = "NextShow"
 	v.add_theme_constant_override("separation", 6)
 	_modal.add_child(v)
 	var left: int = Game.next_show_day() - Game.abs_day
@@ -2285,6 +2328,11 @@ func _goals_panel() -> void:
 			_small(_side_box, "Rule: " + r)
 		for g in ch["goals"]:
 			_goal_bar(g)
+			if g[0] == "perfect_months" and Game.challenge_state == "active":
+				var n := int(Game.stats.get("unhappy", 0))
+				var l := _small(_side_box, "This month: %d disappointed (%d allowed), %d customers (%d needed)." % [n,
+					Game.PERFECT_ALLOWANCE, int(Game.stats.get("customers", 0)), Game.PERFECT_CUSTOMERS])
+				l.add_theme_color_override("font_color", C_GOOD if n <= Game.PERFECT_ALLOWANCE else C_ACCENT)
 	_heading(_side_box, "Goals  %s" % ("★".repeat(Game.stars_earned) + "☆".repeat(Goals.STARS.size() - Game.stars_earned)))
 	for i in Goals.STARS.size():
 		var star: Dictionary = Goals.STARS[i]
@@ -2445,7 +2493,8 @@ func _show_report(r: Dictionary) -> void:
 	var ok := _button(v, "Carry on", func():
 		_report.visible = false
 		if Game.speed == 0:
-			Game.set_speed(1))
+			Game.set_speed(_speed_before_report)
+		_speed_before_report = 1)
 	ok.custom_minimum_size.y = 40
 	_report.visible = true
 	_report.reset_size()
@@ -2453,6 +2502,8 @@ func _show_report(r: Dictionary) -> void:
 	if _start.visible or Game.autoplay:
 		return
 	if Game.history.size() > 0 and r == Game.history.back():
+		if Game.speed > 0:
+			_speed_before_report = Game.speed
 		Game.set_speed(0)
 
 
@@ -2641,8 +2692,9 @@ func _game_menu() -> void:
 	_clear(_modal)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
+	v.name = "GameMenu"  # the game holds still while this is open
 	_modal.add_child(v)
-	_heading(v, "Menu", 22)
+	_heading(v, "Menu  (paused)", 22)
 	var save := _button(v, "Save game  (F5)", func():
 		world.save_game()
 		_modal.visible = false)

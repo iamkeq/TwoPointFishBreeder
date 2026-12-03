@@ -47,6 +47,8 @@ var year := 1
 var abs_day := 1
 ## Paused until a start is chosen (see choose_start).
 var speed := 0
+## True while the start screen or the game menu is up: time stands still, whatever the speed.
+var hold := false
 ## 0..100, rises with happy customers, falls with disappointed ones.
 var reputation := 50.0
 var marketing := ""
@@ -143,6 +145,8 @@ func _ready() -> void:
 func reset() -> void:
 	from_dict(_fresh.duplicate(true))
 	pending_load = {}
+	speed = 0  # not saved, so it would carry over from the last game
+	hold = false
 
 
 ## Everything worth keeping, as plain data for JSON.
@@ -188,7 +192,7 @@ const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marke
 
 
 func time_scale() -> float:
-	return SPEEDS[speed]
+	return 0.0 if hold else SPEEDS[speed]
 
 
 func set_speed(s: int) -> void:
@@ -215,7 +219,7 @@ func day_fraction() -> float:
 
 
 func _process(delta: float) -> void:
-	if speed == 0:
+	if speed == 0 or hold:
 		return
 	_day_t += delta * time_scale()
 	while _day_t >= DAY_SECONDS:
@@ -288,6 +292,9 @@ const UNHAPPY_TIPS := {
 	"till": "hire another Cashier",
 }
 var _unhappy_today := {}
+## A "perfect month": at most this many disappointed customers, out of at least PERFECT_CUSTOMERS.
+const PERFECT_ALLOWANCE := 3
+const PERFECT_CUSTOMERS := 40
 ## Reputation at the start of the day (to say when it drops).
 var _rep_at_dawn := -1.0
 
@@ -300,6 +307,12 @@ func note_unhappy(why: String, favourite: String = "") -> void:
 		missed[favourite] = int(missed.get(favourite, 0)) + 1
 		stats["missed_species"] = missed
 	_unhappy_today[why] = int(_unhappy_today.get(why, 0)) + 1
+	# Perfect Month: say so for each one, up to the one that spoils the month.
+	if challenge == "perfect_month" and challenge_state == "active" and int(stats.get("unhappy", 0)) <= PERFECT_ALLOWANCE + 1:
+		var n := int(stats.get("unhappy", 0))
+		var left := PERFECT_ALLOWANCE - n
+		notify.emit("Perfect Month: %d disappointed this month (%s)." % [n,
+			"%d more allowed" % left if left > 0 else ("that's the last one allowed" if left == 0 else "this month won't count, try next month")])
 
 
 ## "Yesterday 4 customers left unhappy: 3 no fish for sale, 1 ..." plus a tip for the top reason.
@@ -1012,7 +1025,7 @@ func _end_month() -> void:
 	var op := _operating_profit(report)
 	report["operating_profit"] = op
 	totals["profit"] = int(totals["profit"]) + op
-	if int(report.get("unhappy", 0)) == 0 and int(report.get("customers", 0)) >= 40:
+	if int(report.get("unhappy", 0)) <= PERFECT_ALLOWANCE and int(report.get("customers", 0)) >= PERFECT_CUSTOMERS:
 		totals["perfect_months"] = int(totals.get("perfect_months", 0)) + 1
 	if challenge_state == "active":
 		var fails: Array = challenge_def().get("fail", [])
@@ -1179,14 +1192,16 @@ func _run_show() -> void:
 		return
 	# Rivals improve every show but top out where your best fish (5 stars, a rare variety)
 	# can still win a Grand Show.
-	var strength := minf(98.0, 64.0 + 2.5 * (n - 1)) + (6.0 if grand else 0.0)
+	# Slow at first (+1.5 a show for the first six), then +2.5.
+	var strength := minf(98.0, 60.0 + 1.5 * mini(n - 1, 5) + 2.5 * maxi(n - 6, 0)) + (6.0 if grand else 0.0)
 	var entries: Array = []
 	var rivals := ["Mabel's Guppies", "Aqua Bros", "Finley Farms", "The Koi Club", "Reef & Co"]
 	for r in rivals:
-		entries.append({"name": r, "score": strength + rng.randf_range(-18.0, 18.0), "you": false})
+		entries.append({"name": r, "score": roundf(strength + rng.randf_range(-15.0, 15.0)), "you": false})
+	# Your fish scores exactly what the show panel says; you win any tie.
 	var mine := show_entry
-	entries.append({"name": "You: " + fish_label(mine), "score": show_score(mine) + rng.randf_range(-5.0, 5.0), "you": true})
-	entries.sort_custom(func(a, b): return a["score"] > b["score"])
+	entries.append({"name": "You: " + fish_label(mine), "score": roundf(show_score(mine)), "you": true})
+	entries.sort_custom(func(a, b): return a["score"] > b["score"] or (a["score"] == b["score"] and a["you"]))
 	var place := 0
 	for i in entries.size():
 		if entries[i]["you"]:

@@ -64,8 +64,8 @@ const LIST := {
 		"goals": [["fish_sold", 150, "Sell 150 fish"]]},
 	# --- Customers and reputation ---
 	"perfect_month": {"name": "Perfect Month", "days": 360, "perk": "rep_gain", "unlock": "pedestal_cup",
-		"desc": "Not one disappointed customer for a whole month (at least 40 customers).",
-		"goals": [["perfect_months", 1, "A month with no disappointed customers"]]},
+		"desc": "A whole month with hardly a disappointed customer: 3 at most, out of at least 40.",
+		"goals": [["perfect_months", 1, "A month with 3 or fewer disappointed customers"]]},
 	"rush_hour": {"name": "Rush Hour", "days": 60, "survive": true, "fail": ["rep_60"],
 		"rules": {"traffic_mult": 3.0}, "unlock": "express_counter",
 		"desc": "Three times the customers. Keep reputation above 60% for 2 months.", "goals": []},

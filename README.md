@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.16.0** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.16.2** (Godot 4.7.2, Forward+). This is the base system.
 
 ## Controls
 
@@ -23,6 +23,15 @@ Version **0.16.0** (Godot 4.7.2, Forward+). This is the base system.
 | Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed (a day is 10 seconds at 1x) |
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
+
+## New in 0.16.2
+
+- Show Champion: your fish scores exactly what the Show panel says, ties go to you, and rivals improve more slowly over the first six shows.
+- Perfect Month: up to 3 disappointed customers allowed, with a live count in the Goals panel.
+- Time stands still behind the start screen and the game menu, and new games start paused.
+- The top bar shortens its wording to fit, so the speed buttons stay on screen.
+- The Next show pop-up closes once you enter a fish; closing the monthly report goes back to your previous speed.
+- Fixed the web build stopping on a grey screen (0.16.1).
 
 ## New in 0.16.0
 
