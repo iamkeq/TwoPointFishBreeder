@@ -276,6 +276,8 @@ func _owner_chores() -> void:
 ## The game has started (start screen done): a one-time Spare Tank perk, and any extra
 ## breeding tanks a challenge starts you with.
 func _on_started() -> void:
+	if float(Game.rule("plot_price_mult", 1.0)) != 1.0:
+		building.rebuild()  # the FOR SALE signs show the challenge's prices
 	for i in int(Game.rule("extra_breeders", 0)):
 		_build_free("tank_breeding", "back")
 	if Game.has_perk("free_breeder") and not Game.perks_used.has("free_breeder"):

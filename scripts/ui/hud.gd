@@ -67,6 +67,8 @@ var _edit_btn: Button
 ## Pop-ups that open by themselves (month report, show results) wait here while another
 ## pop-up is open, so they come one at a time.
 var _popup_queue: Array = []
+## "Paused" sign under the top bar while the game is paused.
+var _paused_sign: PanelContainer
 ## The speed to go back to when the month-end report is closed.
 var _speed_before_report := 1
 var _top_h: HBoxContainer
@@ -160,6 +162,16 @@ func _ready() -> void:
 		_update_alerts.call_deferred())
 	_steps_panel(root)
 	_alerts_panel(root)
+	_paused_sign = _panel(root, Control.PRESET_CENTER_TOP)
+	_paused_sign.offset_top = 64
+	_paused_sign.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_paused_sign.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ps := Label.new()
+	ps.text = "❚❚  PAUSED  ·  Space or ▶ to carry on"
+	ps.add_theme_color_override("font_color", C_ACCENT)
+	ps.add_theme_font_size_override("font_size", 18)
+	_paused_sign.add_child(ps)
+	_paused_sign.visible = false
 	_start_screen(root)
 	_start.visible = Game.start_choice == ""
 	if Game.retry_challenge != "" and Game.start_choice == "":
@@ -173,6 +185,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	Game.hold = _start.visible or (_modal.visible and _modal.has_node("GameMenu"))
+	_paused_sign.visible = Game.speed == 0 and not _start.visible and not Game.autoplay
 	_day_bar.value = Game.day_fraction() * 100.0
 	_refresh_t -= delta
 	if _refresh_t <= 0.0:
@@ -262,6 +275,26 @@ func close_windows() -> bool:
 	return any
 
 
+## Move new-variety fish into showroom display tanks with room, a tank already showing the
+## same species first.
+func _put_out_finds(finds: Array) -> void:
+	var tanks: Array = world.objects().filter(func(o): return o is Tank and o.room() == "show" and not o.is_breeding() \
+		and not o.is_holding() and not o.in_hall() and o.issue != "sick" and o.issue != "cracked")
+	var moved := 0
+	for f in finds:
+		var best: Node = null
+		for t in tanks:
+			if t.fish.size() >= t.capacity():
+				continue
+			var same: bool = t.fish.any(func(g): return g["species"] == f["species"])
+			if best == null or (same and not best.fish.any(func(g): return g["species"] == f["species"])):
+				best = t
+		if best != null:
+			moved += _move_to_tank([f], best)
+	toast("Put %d new-variety fish out in the showroom" % moved if moved > 0 else "No room in the showroom tanks: build another display tank")
+	_update_alerts()
+
+
 func _auto_pop(show: Callable) -> void:
 	if _modal.visible or _report.visible:
 		_popup_queue.append(show)
@@ -274,7 +307,7 @@ func _auto_pop(show: Callable) -> void:
 func _alerts_panel(root: Control) -> void:
 	_alerts = _panel(root, Control.PRESET_BOTTOM_LEFT)
 	_alerts.offset_left = 12
-	_alerts.offset_bottom = -84
+	_alerts.offset_bottom = -90
 	_alerts.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_alerts.custom_minimum_size.x = 320
 	_alerts_box = VBoxContainer.new()
@@ -333,6 +366,11 @@ func _update_alerts() -> void:
 		var keys := missed.keys()
 		keys.sort_custom(func(a, b): return missed[a] > missed[b])
 		_alert_line("Wanted this month: " + ", ".join(PackedStringArray(keys.slice(0, 3).map(func(k): return "%s x%d" % [Data.SPECIES[k]["name"], missed[k]]))), C_ACCENT)
+	if Game.staff_count("keeper") == 0:
+		var grubby: Array = world.objects().filter(func(o): return o is Tank and not o.fish.is_empty() and not o.in_hall() and o.dirt >= 25.0)
+		if not grubby.is_empty():
+			any = true
+			_alert_line("≈ %d tank%s getting dirty: hire a Fish Keeper (Staff) before the water turns bad" % [grubby.size(), "" if grubby.size() == 1 else "s"], C_ACCENT)
 	var show_left: int = Game.next_show_day() - Game.abs_day
 	if Game.show_entry.is_empty() and show_left <= 3:
 		any = true
@@ -347,9 +385,13 @@ func _update_alerts() -> void:
 		finds.append_array(h.fish.filter(func(f): return f.get("new_find", false)))
 	if not finds.is_empty():
 		any = true
-		_alert_line("✦ %d new-variety fish waiting in the back: put them out yourself (Fish), or auto-stock takes them after %d days" % [finds.size(), world.NEW_FIND_DAYS], C_GOOD)
+		_alert_line("✦ %d new-variety fish waiting in the back (auto-stock takes them after %d days)" % [finds.size(), world.NEW_FIND_DAYS], C_GOOD)
+		_button(_alerts_box, "Put them out in the showroom now", _put_out_finds.bind(finds))
 	_alerts.visible = any and not _side.visible and not _start.visible
+	# Pin the bottom edge just above the toolbar and let the box grow upwards.
+	_alerts.offset_top = _alerts.offset_bottom
 	_alerts.reset_size()
+	_alerts.offset_top = _alerts.offset_bottom - _alerts.get_combined_minimum_size().y
 
 
 func _alert_line(text: String, color: Color) -> Label:
@@ -1195,7 +1237,7 @@ func _expand_panel() -> void:
 			box.add_child(done)
 		else:
 			var price: int = Game.plot_cost(id)
-			var b := _button(box, "Buy\n$%s%s" % [_commas(price), "\n(perk discount)" if price < int(p["cost"]) else ""], func(): Game.buy_plot(id))
+			var b := _button(box, "Buy\n$%s%s" % [_commas(price), "\n(discount)" if price < int(p["cost"]) else ""], func(): Game.buy_plot(id))
 			b.disabled = not Game.can_afford(price)
 	_button(_side_box, "Look at the plots", func(): world.rig.look_at_point(Vector3(0, 0, 4), 42.0, 20.0))
 
@@ -2499,6 +2541,7 @@ func _show_report(r: Dictionary) -> void:
 	v.add_theme_constant_override("separation", 6)
 	_report.add_child(v)
 	_heading(v, "Monthly report: " + r["title"], 22)
+	_small(v, "The game is paused while this is open.")
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 40)
@@ -2550,7 +2593,7 @@ func _show_report(r: Dictionary) -> void:
 	if not why_rows.is_empty():
 		_heading(v, "Why customers left disappointed", 16)
 		_small(v, ", ".join(why_rows) + ".")
-	var ok := _button(v, "Carry on", func():
+	var ok := _button(v, "Carry on  (back to %s)" % ["❚❚", "▶", "▶▶", "▶▶▶"][maxi(1, Game.speed if Game.speed > 0 else _speed_before_report)], func():
 		_report.visible = false
 		if Game.speed == 0:
 			Game.set_speed(_speed_before_report)
@@ -2565,6 +2608,11 @@ func _show_report(r: Dictionary) -> void:
 		if Game.speed > 0:
 			_speed_before_report = Game.speed
 		Game.set_speed(0)
+		ok.text = "Carry on  (back to %s)" % ["❚❚", "▶", "▶▶", "▶▶▶"][_speed_before_report]
+		# First steps tuck themselves away after the first month (click to open them again).
+		if not Game.steps_minimized and Game.history.size() == 1:
+			Game.steps_minimized = true
+			_update_steps()
 
 
 const TOAST_MAX := 4

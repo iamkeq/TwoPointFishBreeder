@@ -621,7 +621,7 @@ func buy_plot(id: String) -> bool:
 	var cost := plot_cost(id)
 	if not spend(cost, "expansion"):
 		return false
-	if cost < int(p["cost"]):
+	if has_perk("expansion_25") or has_perk("expansion_10"):
 		perks_used.append("expansion")
 	owned_plots.append(id)
 	notify.emit("Bought the %s! Rent goes up $%d a month." % [p["name"], p["rent"]])
@@ -637,7 +637,7 @@ func can_buy_plot(id: String) -> bool:
 
 ## A plot's price, less a one-time perk discount on your first expansion.
 func plot_cost(id: String) -> int:
-	var cost := int(Data.PLOTS[id]["cost"])
+	var cost := int(round(int(Data.PLOTS[id]["cost"]) * float(rule("plot_price_mult", 1.0))))
 	if perks_used.has("expansion"):
 		return cost
 	var off := 0.0

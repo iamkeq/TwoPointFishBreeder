@@ -353,7 +353,7 @@ func _plots() -> void:
 		plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_plot_root.add_child(plane)
 		var p: Dictionary = Data.PLOTS[id]
-		var tag := BuildUtil.label(_plot_root, "FOR SALE\n%s  $%s" % [p["name"], _commas(int(p["cost"]))],
+		var tag := BuildUtil.label(_plot_root, "FOR SALE\n%s  $%s" % [p["name"], _commas(Game.plot_cost(id))],
 			Vector3(r.get_center().x, 2.6 if id == "hall" else 1.8, r.get_center().y), 0.012)
 		tag.modulate = Color("#ffb3c1") if id == "hall" else Color("#ffe07a")
 

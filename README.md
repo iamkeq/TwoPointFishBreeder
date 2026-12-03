@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.16.4** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.16.5** (Godot 4.7.2, Forward+). This is the base system.
 
 ## Controls
 
@@ -23,6 +23,14 @@ Version **0.16.4** (Godot 4.7.2, Forward+). This is the base system.
 | Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed (a day is 10 seconds at 1x) |
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
+
+## New in 0.16.5
+
+- Empire Builder: start with the small loan, and plots cost 30% less.
+- A clear PAUSED sign; the monthly report says the game is paused and which speed Carry on goes back to.
+- The alerts box stays above the toolbar; First steps tuck away after the first month.
+- An early warning to hire a Fish Keeper when tanks get dirty.
+- One click to put new-variety fish out in the showroom.
 
 ## New in 0.16.4
 

@@ -111,8 +111,9 @@ const LIST := {
 	"supply_store": {"stars": 2, "name": "Supply Store", "days": 120, "unlock": "gold_shelf",
 		"desc": "Fish food, filters, plushies: sell, sell, sell.",
 		"goals": [["items_sold", 600, "Sell 600 supplies and gifts"]]},
-	"empire": {"stars": 4, "name": "Empire Builder", "days": 360, "unlock": "gold_statue",
-		"desc": "Grow the shop into something big.",
+	"empire": {"stars": 5, "name": "Empire Builder", "days": 360, "unlock": "gold_statue",
+		"rules": {"loan": "small", "plot_price_mult": 0.7},
+		"desc": "Grow the shop into something big. You start with the small loan, and land is 30% cheaper.",
 		"goals": [["plots", 3, "Own 3 plots of land (Expand)"]]},
 	"hall_famer": {"stars": 4, "name": "Hall of Famer", "days": 360, "unlock": "gold_tank_medium",
 		"desc": "Win ribbons and retire the winners in style.",
@@ -221,6 +222,8 @@ static func rules_text(c: Dictionary) -> Array:
 		out.append("You serve at the till yourself")
 	if r.get("owner_chores", false):
 		out.append("After closing you restock the shelves and clean the two dirtiest tanks")
+	if r.has("plot_price_mult"):
+		out.append("Plots cost %d%% less" % int(round((1.0 - float(r["plot_price_mult"])) * 100.0)))
 	if r.has("payoff_lock_days"):
 		out.append("No early loan payoff for the first %s" % days_text(int(r["payoff_lock_days"])))
 	if r.has("rival_bonus"):
