@@ -603,9 +603,7 @@ func place(id: String, pos: Vector3, rot: int = 0) -> Node3D:
 	obj.position = pos
 	obj.set_rot(rot)
 	objects_root.add_child(obj)
-	# New showroom display tanks fill themselves with any grown fish (change it on the tank).
-	if obj is Tank and obj.def["kind"] == "tank" and obj.room() == "show":
-		obj.auto_stock = {"species": "*", "varieties": [], "stars": 0}
+	# Display tanks start with auto-stock off: you choose what each one is topped up with.
 	objects_changed()
 	return obj
 
@@ -1146,6 +1144,18 @@ func _shoot(path: String) -> void:
 				ht.add_fish(Game.take_stored_fish(int(f["id"])))
 		tool.select(ht)
 		await get_tree().process_frame
+	if args.has("--pair-test"):
+		# Test only: build a Pair Breeding Tank, put the stored goldfish pair in, hatch a brood.
+		var pt := _build_free("tank_pair", "back") as Tank
+		if pt != null:
+			for f in Game.fish_storage.duplicate():
+				if f["species"] == "goldfish" and pt.accepts(f):
+					pt.add_fish(Game.take_stored_fish(int(f["id"])))
+			pt.breed_days = pt.breed_every() - 1
+			pt._on_day()
+			print("PAIR TEST: in pair tank %d, holding %d, storage %d" % [pt.fish.size(), holding_tanks()[0].fish.size(), Game.fish_storage.size()])
+			tool.select(pt)
+			await get_tree().process_frame
 	if args.has("--show-popup"):
 		# Test only: the new-show pop-up (skipped while the bot plays).
 		Game.autoplay = false

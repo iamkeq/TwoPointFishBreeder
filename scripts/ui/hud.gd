@@ -84,7 +84,7 @@ var _steps_box: VBoxContainer
 const FIRST_STEPS := [
 	["keeper", "Hire a Fish Keeper (Staff) so your breeding tank stays clean", 250],
 	["bred_on_show", "Put a fish you bred into a display tank (Fish, then click its picture)", 250],
-	["goldfish", "Breed the goldfish pair waiting in storage (Fish): build a second Breeding Tank and move them in", 250],
+	["goldfish", "Breed the goldfish pair waiting in storage (Fish): build a green Pair Breeding Tank ($200) and move them in", 250],
 	["second_tank", "Build a second display tank in the showroom", 250],
 ]
 
@@ -411,7 +411,7 @@ func _update_alerts() -> void:
 		finds.append_array(h.fish.filter(func(f): return f.get("new_find", false)))
 	if not finds.is_empty():
 		any = true
-		_alert_line("✦ %d new-variety fish waiting in the back (auto-stock takes them after %d days)" % [finds.size(), world.NEW_FIND_DAYS], C_GOOD)
+		_alert_line("✦ %d new-variety fish waiting in the back (tanks set to auto-stock take them after %d days)" % [finds.size(), world.NEW_FIND_DAYS], C_GOOD)
 		_button(_alerts_box, "Put them out in the showroom now", _put_out_finds.bind(finds))
 	_alerts.visible = any and not _side.visible and not _start.visible
 	# Pin the bottom edge just above the toolbar and let the box grow upwards.
@@ -1786,6 +1786,8 @@ func _move_to_tank(list: Array, tank: Node) -> int:
 	for f in list:
 		if tank.fish.size() >= tank.capacity():
 			break
+		if not tank.accepts(f):
+			continue
 		var holder: Node = _holder_of(f)
 		if holder == tank:
 			continue
@@ -1861,7 +1863,10 @@ func _bulk_fish_actions(list: Array, box: Control = null, from: Node = null) -> 
 		var mv := _button(row, "Move %d" % list.size(), func():
 			var tk: Node = tanks[pick.selected]
 			var moved := _move_to_tank(list, tk)
-			toast("Moved %d fish into the %s" % [moved, _tank_name(tk)])
+			if moved == 0 and tk.is_pair():
+				toast("A Pair Breeding Tank takes one male and one female of the same species")
+			else:
+				toast("Moved %d fish into the %s" % [moved, _tank_name(tk)])
 			_refresh_side()
 			_refresh_selection())
 		mv.disabled = first_free < 0

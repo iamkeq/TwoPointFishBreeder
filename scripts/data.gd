@@ -56,6 +56,11 @@ const ITEMS := {
 		"kind": "holding", "capacity": 20, "upkeep": 25, "appeal": 0.0, "height": 1.45, "rooms": ["back"]},
 	"tank_breeding": {"name": "Breeding Tank", "cat": "Tanks", "cost": 400, "size": Vector2(1.5, 0.75),
 		"kind": "breeding", "capacity": 6, "upkeep": 15, "appeal": 0.0, "height": 1.2, "rooms": ["back"]},
+	# One male and one female only. Nothing is ever taken out of it for stock, and its fry
+	# go straight to a holding tank. Green so you can tell it apart.
+	"tank_pair": {"name": "Pair Breeding Tank", "cat": "Tanks", "cost": 200, "size": Vector2(1.0, 0.5),
+		"kind": "breeding", "pair": true, "capacity": 2, "upkeep": 8, "appeal": 0.0, "height": 1.1,
+		"tint": Color(0.35, 0.95, 0.35), "rooms": ["back"]},
 	"shelf": {"name": "Supply Shelf", "cat": "Shelves", "cost": 200, "size": Vector2(2.0, 0.75),
 		"kind": "shelf", "slots": 3, "capacity": 6, "model": "Props/SM_Prop_Shop_Shelf_Basic_01", "rooms": ["show"]},
 	"shelf_small": {"name": "Small Shelf", "cat": "Shelves", "cost": 120, "size": Vector2(1.0, 0.5),

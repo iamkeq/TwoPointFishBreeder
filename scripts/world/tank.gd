@@ -18,8 +18,8 @@ const INSIDE_MAX := Vector3(0.575, 1.24, 0.282)
 var fish: Array = []
 var showcase := false
 ## Display tanks only: {species, varieties, stars} to keep the tank topped up with
-## (species "*" any kind, varieties [] any variety, stars 0 any). Empty = off. New showroom
-## tanks start on "any fish". See main.gd auto_stock().
+## (species "*" any kind, varieties [] any variety, stars 0 any). Empty = off, which is how
+## every tank starts. See main.gd auto_stock().
 var auto_stock := {}
 ## Flat pictures of the kinds of fish inside, on the lid; a sign over showroom tanks with
 ## nothing for sale; a sign over breeding tanks with what's coming.
@@ -61,6 +61,23 @@ func is_breeding() -> bool:
 ## A back-room holding tank: fish from the market arrive here. Nothing breeds in it.
 func is_holding() -> bool:
 	return def["kind"] == "holding"
+
+
+## A Pair Breeding Tank: one male and one female, kept safe from stocking.
+func is_pair() -> bool:
+	return def.get("pair", false)
+
+
+## Whether this fish can go in (a pair tank takes one of each sex, of one species).
+func accepts(f: Dictionary) -> bool:
+	if fish.size() >= capacity():
+		return false
+	if not is_pair():
+		return true
+	for g in fish:
+		if g.get("sex", "") == f.get("sex", "") or g["species"] != f["species"]:
+			return false
+	return true
 
 
 ## Days between broods (a Golden Breeding Tank is quicker).
@@ -471,7 +488,7 @@ func clean() -> void:
 
 
 func add_fish(f: Dictionary) -> bool:
-	if fish.size() >= capacity():
+	if not accepts(f):
 		return false
 	fish.append(f)
 	refresh_tags()
@@ -689,7 +706,24 @@ func _on_day() -> void:
 	var names := {}
 	for f in fry:
 		names[FishData.full_name(f, Data.SPECIES[f["species"]]["name"])] = true
-	Game.notify.emit("%d fry hatched: %s (in storage)" % [fry.size(), ", ".join(PackedStringArray(names.keys()))])
+	var where := "in storage"
+	if is_pair() and world != null:
+		# The pair stays put; the fry go to a holding tank to grow (storage if they're full).
+		var held := 0
+		for f in fry:
+			for h in world.holding_tanks():
+				if h.fish.size() < h.capacity():
+					var got: Dictionary = Game.take_stored_fish(int(f["id"]))
+					if not got.is_empty() and h.add_fish(got):
+						held += 1
+					elif not got.is_empty():
+						Game.store_fish(got)
+					break
+		where = "in the holding tank" if held == fry.size() else ("%d in the holding tank, %d in storage" % [held, fry.size() - held] if held > 0 else "in storage: the holding tanks are full")
+		if held > 0:
+			world.objects_changed()
+			Game.fish_changed.emit()
+	Game.notify.emit("%d fry hatched: %s (%s)" % [fry.size(), ", ".join(PackedStringArray(names.keys())), where])
 
 
 func info_text() -> String:
@@ -697,6 +731,8 @@ func info_text() -> String:
 	lines.append("Fish: %d / %d   ·   running cost $%d/month" % [fish.size(), capacity(), int(def.get("upkeep", 0))])
 	if is_holding():
 		lines.append("Fish bought from the market arrive here. Nothing breeds in a holding tank: move fish to a breeding tank or a display tank.")
+	if is_pair():
+		lines.append("Pair tank: one male and one female of the same species. They're never taken for stock; their fry go to the holding tank to grow, ready for display tanks.")
 	if in_hall():
 		lines.append("Hall of Fame: these fish never grow old and the water never gets dirty. They aren't for sale.")
 		lines.append("Prestige +%d (stars, plus 4 for each show ribbon)" % hall_prestige())

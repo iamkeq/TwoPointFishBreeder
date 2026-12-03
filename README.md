@@ -24,6 +24,12 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.16.9
+
+- New Pair Breeding Tank ($200, green, small): one male and one female only. They're never taken for stock, and their fry go to the holding tank to grow.
+- Display tanks start with auto-stock off, so fish you order or breed stay put until you choose what each tank is stocked with.
+- Fixed: fish ordered from the market could be auto-stocked and sold before you saw them.
+
 ## New in 0.16.8
 
 - Shoestring Start: also grow your $1,500 to $5,000 in the 3 months.
