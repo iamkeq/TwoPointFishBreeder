@@ -121,7 +121,7 @@ func _ready() -> void:
 		Game.set_speed(0)
 		Game.notify.emit.call_deferred("Loaded: " + Game.date_text() + "  (paused; press Space to carry on)")
 	# Test runs (--screenshot) never touch your autosave.
-	if not OS.get_cmdline_user_args().any(func(x): return String(x).begins_with("--screenshot")):
+	if not Array(OS.get_cmdline_user_args()).any(func(x): return String(x).begins_with("--screenshot")):
 		Game.autosave_wanted.connect(func(): SaveGame.save(SaveGame.AUTO, self))
 	Game.staff_changed.connect(_sync_staff)
 	_sync_staff()
