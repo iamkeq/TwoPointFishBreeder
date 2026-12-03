@@ -161,7 +161,7 @@ func _physics_process(delta: float) -> void:
 			if _timer <= 0.0:
 				if _task_ok():
 					_task.clean()
-					_say("✨", Color("#bff6ff"))
+					_say("✦", Color("#bff6ff"))
 				_reset()
 
 

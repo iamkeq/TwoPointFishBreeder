@@ -96,6 +96,6 @@ func info_text() -> String:
 		return "No trophies in here yet. Finish in the top 3 at a fish show to win one.\n(%d trophies fit in each cabinet.)" % PER_CASE
 	var lines: Array[String] = ["Prestige +%d" % prestige()]
 	for a in awards:
-		lines.append("%s %s, %s: %s" % ["🏆" if int(a.get("place", 1)) == 1 else "•", place_text(int(a.get("place", 1))),
+		lines.append("%s %s, %s: %s" % ["♛" if int(a.get("place", 1)) == 1 else "•", place_text(int(a.get("place", 1))),
 			a.get("title", "Fish Show"), a.get("fish", "")])
 	return "\n".join(lines)

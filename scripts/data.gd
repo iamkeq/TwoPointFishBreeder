@@ -178,9 +178,9 @@ static func fish_label(f: Dictionary) -> String:
 	if not FishData.is_adult(f):
 		return "%s fry (grows up in %d day%s)" % [name, FishData.ADULT_AGE - int(f.get("age", 0)),
 			"" if FishData.ADULT_AGE - int(f.get("age", 0)) == 1 else "s"]
-	var ribbon := "  🎀" if int(f.get("ribbon", 0)) > 0 else ""
-	var old := "  ⏳" if FishData.days_left(f) <= FishData.OLD_WARN_DAYS else ""
-	var keep := "  🔒" if not for_sale(f) else ""
+	var ribbon := "  ✿" if int(f.get("ribbon", 0)) > 0 else ""
+	var old := "  ⚠" if FishData.days_left(f) <= FishData.OLD_WARN_DAYS else ""
+	var keep := "  ⚑" if not for_sale(f) else ""
 	return "%s %s%s%s%s" % [stars_text(int(f["stars"])), name, ribbon, keep, old]
 
 

@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.12.3** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.12.4** (Godot 4.7.2, Forward+). This is the base system.
 
 ## Controls
 
@@ -186,8 +186,19 @@ Export presets for **Windows Desktop** (`build/windows/`) and **macOS** (`build/
 universal Intel + Apple Silicon `.app` in a zip, ad-hoc signed, not notarized). The Mac export
 needs Godot's `macos.zip` export template and the project setting
 `rendering/textures/vram_compression/import_etc2_astc` (Godot's check for Apple Silicon builds).
-Mac players will see an "unidentified developer" warning the first time: right-click the app and
-choose Open, or allow it under System Settings > Privacy & Security.
+Mac players will see a "Not Opened" warning the first time, because the app isn't notarized by
+Apple. Click Done, open System Settings > Privacy & Security, scroll down and click "Open Anyway"
+next to Fig Tree Fish Store, then confirm. (On macOS 15 and later, right-click > Open no longer
+skips this.) Or in Terminal: `xattr -dr com.apple.quarantine "/path/to/Fig Tree Fish Store.app"`.
+
+A **Web** preset (`build/web/`, single-threaded so it needs no special server headers) is for
+private play-testing on a draft itch page. itch allows at most 200 MB per file, so this preset
+exports only the listed files (`export_files`): all the game's own files plus just the Synty
+models the scripts load, which brings the data from about 325 MB down to 76 MB. If a new Synty
+model is added to the game, add it to that list, or the web build will fail to load it.
+Browsers have no system fonts, so symbols (♂ ♀ ★ ♛ ...) come from the bundled DejaVu font, added
+as a fallback in `Game._ready()`. Use only symbols DejaVu has; no colour emoji.
+`.claude/launch.json` serves `build/web` at http://localhost:8060 for a local test.
 
 ## Screenshots
 

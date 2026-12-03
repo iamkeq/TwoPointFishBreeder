@@ -633,7 +633,7 @@ func _book_panel() -> void:
 				cell.add_child(FishIcon.make({"species": sp, "variety": vid, "sex": "m", "stars": 3}))
 			else:
 				var q := Label.new()
-				q.text = "🔒" if locked else "?"
+				q.text = "⊘" if locked else "?"
 				q.add_theme_font_size_override("font_size", 22)
 				q.custom_minimum_size = Vector2(58, 34)
 				cell.add_child(q)
@@ -1124,7 +1124,7 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 	elif adult:
 		sells = "$%d" % (home.price_of(f) if home != null and not home.is_breeding() and not home.is_holding() else Data.fish_price(f))
 		if not Data.for_sale(f):
-			sells += "  ·  kept back 🔒 (customers can't buy it)"
+			sells += "  ·  kept back ⚑ (customers can't buy it)"
 	var life := ""
 	if retired:
 		life = ", retired on %s: never grows old" % Game.date_of(int(f.get("retired_day", 0)))
@@ -1132,7 +1132,7 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 		life = ", never grows old (Hall of Fame)"
 	elif adult:
 		var left := FishData.days_left(f)
-		life = (", %d days left" % left) + ("  ⏳ old!" if left <= FishData.OLD_WARN_DAYS else "")
+		life = (", %d days left" % left) + ("  ⚠ old!" if left <= FishData.OLD_WARN_DAYS else "")
 	var origin := "Bought from the market"
 	if f.get("bred", false):
 		origin = "Bred in your shop" + (" (generation %d)" % int(f["gen"]) if int(f.get("gen", 0)) > 0 else "")
@@ -1209,14 +1209,14 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 			_modal.visible = false
 			_refresh_side())
 	if adult and home is Tank and not home.is_breeding() and not home.is_holding() and not home.in_hall():
-		var kb := _button(row2, "Put up for sale" if not Data.for_sale(f) else "Keep (not for sale) 🔒", func():
+		var kb := _button(row2, "Put up for sale" if not Data.for_sale(f) else "Keep (not for sale) ⚑", func():
 			f["keep"] = Data.for_sale(f)
 			toast("%s is %s" % [fname, "kept back: customers can't buy it" if f["keep"] else "for sale again"])
 			Game.fish_changed.emit()
 			_fish_details(id, for_tank))
 		kb.tooltip_text = "Show winners are kept back from customers unless you put them up for sale"
 	if Game.can_retire(f):
-		var rb := _button(row2, "Retire 🏆", func(): _confirm_retire(id))
+		var rb := _button(row2, "Retire ♛", func(): _confirm_retire(id))
 		if not Game.owned_plots.has("hall"):
 			rb.disabled = true
 			rb.tooltip_text = "Buy the Hall of Fame (Expand) to retire your winners"
@@ -1416,7 +1416,7 @@ func _show_show_result(r: Dictionary) -> void:
 	_heading(v, r["title"], 22)
 	var place: int = r["place"]
 	var head := Label.new()
-	head.text = ["", "🥇 You won!", "🥈 Second place!", "🥉 Third place!"][place] if place <= 3 else "You came %d%s." % [place, "th"]
+	head.text = ["", "♛ You won!", "✪ Second place!", "✪ Third place!"][place] if place <= 3 else "You came %d%s." % [place, "th"]
 	head.add_theme_font_size_override("font_size", 20)
 	head.add_theme_color_override("font_color", C_ACCENT if place <= 3 else C_TEXT)
 	v.add_child(head)
@@ -1443,11 +1443,11 @@ func _show_show_result(r: Dictionary) -> void:
 # --- Goals and achievements -------------------------------------------------------------------
 
 func _goals_panel() -> void:
-	_heading(_side_box, "Goals  %s" % ("⭐".repeat(Game.stars_earned) + "☆".repeat(Goals.STARS.size() - Game.stars_earned)))
+	_heading(_side_box, "Goals  %s" % ("★".repeat(Game.stars_earned) + "☆".repeat(Goals.STARS.size() - Game.stars_earned)))
 	for i in Goals.STARS.size():
 		var star: Dictionary = Goals.STARS[i]
 		var done := i < Game.stars_earned
-		_heading(_side_box, "%s %s  (reward $%s)" % ["⭐" if done else "☆", star["name"], _commas(int(star["reward"]))], 16)
+		_heading(_side_box, "%s %s  (reward $%s)" % ["★" if done else "☆", star["name"], _commas(int(star["reward"]))], 16)
 		for g in star["goals"]:
 			var have := Game.stat_value(g[0])
 			var row := VBoxContainer.new()
@@ -1469,7 +1469,7 @@ func _goals_panel() -> void:
 	for a in Goals.ACHIEVEMENTS:
 		var got: bool = Game.achievements_done.has(a[0])
 		var l := Label.new()
-		l.text = "%s %s: %s" % ["🏆" if got else "▫", a[1], a[2]]
+		l.text = "%s %s: %s" % ["♛" if got else "▫", a[1], a[2]]
 		l.add_theme_font_size_override("font_size", 13)
 		l.add_theme_color_override("font_color", C_ACCENT if got else Color("#7f9ba5"))
 		_side_box.add_child(l)

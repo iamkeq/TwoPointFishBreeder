@@ -98,6 +98,13 @@ var _fresh: Dictionary = {}
 
 
 func _ready() -> void:
+	# Symbols (♂ ♀ ★ ♛ ...) come from the bundled DejaVu font when the default font lacks
+	# them. Desktops would find them in system fonts, but browsers have none.
+	var dejavu: Font = load("res://assets/fonts/DejaVuSans.ttf")
+	if dejavu and ThemeDB.fallback_font and not ThemeDB.fallback_font.fallbacks.has(dejavu):
+		var fb := ThemeDB.fallback_font.fallbacks
+		fb.append(dejavu)
+		ThemeDB.fallback_font.fallbacks = fb
 	_reset_stats()
 	_fresh = to_dict()
 
@@ -330,7 +337,7 @@ func _report_deaths() -> void:
 		return
 	if _deaths.size() == 1:
 		var d: Array = _deaths[0]
-		notify.emit("🕊 %s died of old age (%s)" % [FishData.full_name(d[0], Data.SPECIES[d[0]["species"]]["name"]), d[1]])
+		notify.emit("%s died of old age (%s)" % [FishData.full_name(d[0], Data.SPECIES[d[0]["species"]]["name"]), d[1]])
 	else:
 		var names := {}
 		for d in _deaths:
@@ -339,7 +346,7 @@ func _report_deaths() -> void:
 		var parts: Array[String] = []
 		for n in names:
 			parts.append(("%d x %s" % [names[n], n]) if names[n] > 1 else n)
-		notify.emit("🕊 %d fish died of old age: %s" % [_deaths.size(), ", ".join(parts)])
+		notify.emit("%d fish died of old age: %s" % [_deaths.size(), ", ".join(parts)])
 	_deaths.clear()
 
 
@@ -931,7 +938,7 @@ func check_goals() -> void:
 	for a in Goals.ACHIEVEMENTS:
 		if not achievements_done.has(a[0]) and stat_value(a[3]) >= float(a[4]):
 			achievements_done.append(a[0])
-			notify.emit("🏆 Achievement: %s (%s)" % [a[1], a[2]])
+			notify.emit("♛ Achievement: %s (%s)" % [a[1], a[2]])
 			goals_changed.emit()
 	while stars_earned < Goals.STARS.size():
 		var star: Dictionary = Goals.STARS[stars_earned]
@@ -940,5 +947,5 @@ func check_goals() -> void:
 				return
 		stars_earned += 1
 		earn(int(star["reward"]), "goal_rewards")
-		notify.emit("⭐ %s! Reward: $%d" % [star["name"], star["reward"]])
+		notify.emit("★ %s! Reward: $%d" % [star["name"], star["reward"]])
 		goals_changed.emit()
