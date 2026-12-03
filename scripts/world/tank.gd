@@ -63,6 +63,11 @@ func is_holding() -> bool:
 	return def["kind"] == "holding"
 
 
+## The Order Tank: market deliveries arrive here and stay until you move them.
+func is_order() -> bool:
+	return def.get("order", false)
+
+
 ## A Pair Breeding Tank: one male and one female, kept safe from stocking.
 func is_pair() -> bool:
 	return def.get("pair", false)
@@ -100,6 +105,8 @@ func _build_model() -> void:
 	tank.position = Vector3(-(b.position.x + b.size.x * 0.5) * s.x, -b.position.y * s.y, -(b.position.z + b.size.z * 0.5) * s.z)
 	if def.get("gold", false):
 		Synty.gild(tank)
+	elif def.has("paint"):
+		Synty.coat(tank, def["paint"])
 	elif def.has("tint"):
 		Synty.tint(tank, def["tint"])
 	elif is_breeding():
@@ -711,7 +718,7 @@ func _on_day() -> void:
 		# The pair stays put; the fry go to a holding tank to grow (storage if they're full).
 		var held := 0
 		for f in fry:
-			for h in world.holding_tanks():
+			for h in world.open_holding_tanks():
 				if h.fish.size() < h.capacity():
 					var got: Dictionary = Game.take_stored_fish(int(f["id"]))
 					if not got.is_empty() and h.add_fish(got):
@@ -729,8 +736,10 @@ func _on_day() -> void:
 func info_text() -> String:
 	var lines: Array[String] = []
 	lines.append("Fish: %d / %d   ·   running cost $%d/month" % [fish.size(), capacity(), int(def.get("upkeep", 0))])
-	if is_holding():
-		lines.append("Fish bought from the market arrive here. Nothing breeds in a holding tank: move fish to a breeding tank or a display tank.")
+	if is_order():
+		lines.append("Order tank: fish you buy from the market arrive here first. Nothing takes them out (not auto-stock, not branches) until you move them yourself. Nothing breeds in here.")
+	elif is_holding():
+		lines.append("Fish grow here and wait for the showroom: display tanks set to auto-stock take grown fish from it. Nothing breeds in a holding tank.")
 	if is_pair():
 		lines.append("Pair tank: one male and one female of the same species. They're never taken for stock; their fry go to the holding tank to grow, ready for display tanks.")
 	if in_hall():

@@ -22,7 +22,7 @@ const SaveGame := preload("res://scripts/save_game.gd")
 
 ## Seconds (game time at 1x) between customers with no reputation or marketing. Scales with
 ## the day length (0.75 x Game.DAY_SECONDS), so the number of customers per day stays the same.
-const BASE_SPAWN := 7.5
+const BASE_SPAWN := 15.0
 ## Next day the "empty showroom tank" reminder may show.
 var _next_empty_nudge := 0
 ## Most customers in the shop at once; more once the building has grown (any wing, the
@@ -298,27 +298,39 @@ func pay_time_mult() -> float:
 	return m
 
 
-## Market fish go into the holding tanks; any that don't fit wait in storage.
+## Market fish go into the Order Tank, where nothing takes them until you move them. If it's
+## full they go to a holding tank, then storage (where auto-stock can find them).
 func _on_fish_delivered(list: Array) -> void:
+	var safe := 0
 	var held := 0
 	for f in list:
 		var put := false
-		for t in holding_tanks():
+		for t in order_tanks():
 			if t.fish.size() < t.capacity() and t.add_fish(f):
 				put = true
+				safe += 1
 				break
-		if put:
-			held += 1
-		else:
+		if not put:
+			for t in open_holding_tanks():
+				if t.fish.size() < t.capacity() and t.add_fish(f):
+					put = true
+					held += 1
+					break
+		if not put:
 			Game.fish_storage.append(f)
-	var over := list.size() - held
-	if over == 0:
-		Game.notify.emit("%d fish delivered to the holding tank" % held)
-	elif held == 0:
-		Game.notify.emit("%d fish delivered to storage: %s" % [over,
-			"the holding tanks are full" if not holding_tanks().is_empty() else "build a Holding Tank in the back room for them"])
+	var over := list.size() - safe - held
+	if safe == list.size():
+		Game.notify.emit("%d fish delivered to the Order Tank" % safe)
 	else:
-		Game.notify.emit("%d fish delivered to the holding tank, %d to storage (it's full)" % [held, over])
+		var parts: Array = []
+		if safe > 0:
+			parts.append("%d to the Order Tank" % safe)
+		if held > 0:
+			parts.append("%d to a holding tank" % held)
+		if over > 0:
+			parts.append("%d to storage" % over)
+		Game.notify.emit("Fish delivered: %s. %s" % [", ".join(PackedStringArray(parts)),
+			"The Order Tank is full, so auto-stock can take the rest." if not order_tanks().is_empty() else "Build an Order Tank (Tanks) to keep deliveries safe from auto-stock."])
 
 
 ## Display tanks set to auto-stock take grown fish of the chosen kind from storage and the
@@ -333,7 +345,7 @@ func auto_stock(tank: Node) -> int:
 	for f in Game.fish_storage:
 		if int(f["id"]) != reserved and auto_stock_match(f, want):
 			pool.append([f, null])
-	for h in holding_tanks():
+	for h in open_holding_tanks():
 		for f in h.fish:
 			if auto_stock_match(f, want):
 				pool.append([f, h])
@@ -427,6 +439,15 @@ func _auto_stock_all() -> void:
 
 func holding_tanks() -> Array:
 	return objects().filter(func(o): return o is Tank and o.is_holding())
+
+
+## Holding tanks that stocking may take from (not the Order Tank).
+func open_holding_tanks() -> Array:
+	return objects().filter(func(o): return o is Tank and o.is_holding() and not o.is_order())
+
+
+func order_tanks() -> Array:
+	return objects().filter(func(o): return o is Tank and o.is_order())
 
 
 ## Room left in the holding tanks, after fish already on order.
@@ -873,7 +894,10 @@ func _starting_shop() -> void:
 	var tank := place("tank_medium", Vector3(-4.0, 0, -1.0), 2) as Tank
 	var shelf := place("shelf", Vector3(10.625, 0, -2.0), 1) as Shelf
 	var breeder := place("tank_breeding", Vector3(-5.5, 0, 11.75), 2) as Tank
-	place("tank_holding", Vector3(-1.5, 0, 11.8), 2)  # market deliveries arrive here
+	place("tank_holding", Vector3(-1.5, 0, 11.8), 2)  # fry grow here, ready for the showroom
+	var spot = free_spot("tank_order", "back", Vector3(2.5, 0, 11.8))
+	if spot != null:
+		place("tank_order", spot, 0)  # market deliveries arrive here and wait for you
 
 	# Stock: guppies to sell, a pair to breed, a goldfish pair waiting in storage.
 	var rng := RandomNumberGenerator.new()
@@ -1143,6 +1167,17 @@ func _shoot(path: String) -> void:
 			if ht.fish.size() < ht.capacity():
 				ht.add_fish(Game.take_stored_fish(int(f["id"])))
 		tool.select(ht)
+		await get_tree().process_frame
+	if args.has("--order-test") and not order_tanks().is_empty():
+		# Test only: deliver two fish, then let every display tank auto-stock "any fish".
+		_on_fish_delivered([Game.new_fish("goldfish", 2, "comet", "m"), Game.new_fish("goldfish", 2, "fantail", "f")])
+		var ot: Node = order_tanks()[0]
+		for o in objects():
+			if o is Tank and o.def["kind"] == "tank":
+				o.auto_stock = {"species": "*", "varieties": [], "stars": 0}
+				auto_stock(o)
+		print("ORDER TEST: order tank %d fish, day %.1f s" % [ot.fish.size(), Game.DAY_SECONDS])
+		tool.select(ot)
 		await get_tree().process_frame
 	if args.has("--pair-test"):
 		# Test only: build a Pair Breeding Tank, put the stored goldfish pair in, hatch a brood.
@@ -1455,6 +1490,15 @@ func _build_free(id: String, room: String, near = null) -> Node3D:
 	var cost := int(Data.ITEMS[id]["cost"])
 	if Game.money < cost:
 		return null
+	var p = free_spot(id, room, near)
+	if p == null:
+		return null
+	Game.spend(cost, "construction")
+	return place(id, p, 0)
+
+
+## A clear spot in a room for an item (the nearest to `near` if given), or null.
+func free_spot(id: String, room: String, near = null):
 	var r := L.room_rect(room)
 	var spots: Array = []
 	var x := r.position.x + 1.0
@@ -1470,8 +1514,7 @@ func _build_free(id: String, room: String, near = null) -> Node3D:
 	for p in spots:
 		var rect := Rect2(Vector2(p.x, p.z) - size * 0.5, size).grow(0.6)
 		if can_place(id, Rect2(Vector2(p.x, p.z) - size * 0.5, size), null)["ok"] and can_place("rug", rect, null)["ok"] and _clear_of_all(rect):
-			Game.spend(cost, "construction")
-			return place(id, p, 0)
+			return p
 	return null
 
 

@@ -366,7 +366,7 @@ func _update_alerts() -> void:
 		for f in Game.fish_storage:
 			if FishData.is_adult(f) and Data.for_sale(f) and not f.get("new_find", false):
 				waiting += 1
-		for h in world.holding_tanks():
+		for h in world.open_holding_tanks():
 			waiting += h.fish.filter(func(f): return FishData.is_adult(f) and Data.for_sale(f)).size()
 		var room := 0
 		for o in world.objects():
@@ -855,15 +855,17 @@ func _order_panel() -> void:
 				_refresh_side())
 			_side_box.add_child(auto)
 	else:
-		_small(_side_box, "The fish market delivers adults tomorrow, into your holding tank in the back room. Market fish cost more than customers pay: the money is in breeding them.")
-		var space: int = world.holding_space()
+		_small(_side_box, "The fish market delivers adults tomorrow, into your purple Order Tank in the back room. They stay there until you move them. Market fish cost more than customers pay: the money is in breeding them.")
+		var space := -Game.fish_on_order()
+		for t in world.order_tanks():
+			space += t.capacity() - t.fish.size()
 		var hl := Label.new()
-		if world.holding_tanks().is_empty():
-			hl.text = "No holding tank: deliveries will wait in storage. Build one (Tanks)."
+		if world.order_tanks().is_empty():
+			hl.text = "No Order Tank: deliveries go to a holding tank or storage, where auto-stock can take them. Build one (Tanks)."
 		else:
-			hl.text = "Holding tank space: %d free%s" % [maxi(space, 0), "  (%d on order)" % Game.fish_on_order() if Game.fish_on_order() > 0 else ""]
+			hl.text = "Order Tank space: %d free%s" % [maxi(space, 0), "  (%d on order)" % Game.fish_on_order() if Game.fish_on_order() > 0 else ""]
 			if space <= 0:
-				hl.text += ". Full: more fish will wait in storage."
+				hl.text += ". Full: more fish go to a holding tank or storage."
 		hl.add_theme_color_override("font_color", C_BAD if space <= 0 else C_GOOD)
 		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_side_box.add_child(hl)
@@ -3043,7 +3045,7 @@ func _send_to_branch(i: int, n: int) -> int:
 	var cands: Array = []
 	for f in Game.market_surplus(5):
 		cands.append([f, null])
-	for t in world.holding_tanks():
+	for t in world.open_holding_tanks():
 		for f in t.fish:
 			if FishData.is_adult(f) and Data.for_sale(f) and not f.get("new_find", false) and int(f.get("ribbon", 0)) == 0:
 				cands.append([f, t])

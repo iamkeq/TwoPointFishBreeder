@@ -134,14 +134,33 @@ static func gold() -> StandardMaterial3D:
 	return _gold
 
 
+## Flat paint over every solid surface under `node` (glass stays clear), so a special
+## tank is obvious at a glance. One shared material per colour.
+static var _paints := {}
+
+
+static func coat(node: Node, c: Color) -> void:
+	var key := c.to_html()
+	if not _paints.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = 0.45
+		_paints[key] = m
+	_cover(node, _paints[key])
+
+
 ## Gold over every solid surface under `node`, leaving glass and water see-through.
 static func gild(node: Node) -> void:
+	_cover(node, gold())
+
+
+static func _cover(node: Node, mat: Material) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		if mi.material_override != null:
 			var o := mi.material_override
 			if not (o is BaseMaterial3D and (o as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED):
-				mi.material_override = gold()
+				mi.material_override = mat
 		elif mi.mesh != null:
 			for s in mi.mesh.get_surface_count():
 				var m := mi.get_surface_override_material(s)
@@ -149,9 +168,9 @@ static func gild(node: Node) -> void:
 					m = mi.mesh.surface_get_material(s)
 				if m is BaseMaterial3D and (m as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 					continue
-				mi.set_surface_override_material(s, gold())
+				mi.set_surface_override_material(s, mat)
 	for child in node.get_children():
-		gild(child)
+		_cover(child, mat)
 
 
 static func material(name: String) -> Material:

@@ -24,6 +24,12 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.16.10
+
+- Time runs at half the speed: a day lasts 20 seconds at normal speed (was 10). Customers per day are the same.
+- New Order Tank (purple), in every new shop: fish you order arrive here and stay until you move them. Auto-stock never takes from it.
+- The Pair Breeding Tank is now solid green and the Order Tank solid purple, so they stand out.
+
 ## New in 0.16.9
 
 - New Pair Breeding Tank ($200, green, small): one male and one female only. They're never taken for stock, and their fry go to the holding tank to grow.

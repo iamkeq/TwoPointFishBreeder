@@ -34,7 +34,7 @@ signal issues_changed
 signal branches_changed
 
 ## Real seconds per game day at 1x speed.
-const DAY_SECONDS := 10.0
+const DAY_SECONDS := 20.0
 const DAYS_PER_MONTH := 30
 const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August",
 	"September", "October", "November", "December"]
