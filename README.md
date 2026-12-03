@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.14.0** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.15.0** (Godot 4.7.2, Forward+). This is the base system.
 
 ## Controls
 
@@ -44,17 +44,18 @@ Version **0.14.0** (Godot 4.7.2, Forward+). This is the base system.
   keeps your best male and female of each variety, show winners and fish marked Keep.
 - **Filters**: Fish storage and a selected tank's "Add from storage and holding tanks" list have
   drop-downs for species, variety, stars, sex and age. Fish in holding tanks can go to any other
-  tank; fish in breeding tanks are never pulled out by these bulk moves.
+  tank; fish in breeding tanks are never pulled out by these bulk moves. On a tank, **Put in all
+  matching** moves every fish that matches (e.g. all 2★ Red Guppies) until the tank is full. In the
+  Fish panel, **Move** sends the matching fish to a tank you pick, and **Sell matching adults**
+  sells them to the market (click twice to confirm; fry and show winners are never sold).
 - **Piles**: fish lists group identical fish (same species, variety and stars; fry by age) into
   one row with a count and the ♂/♀ split. Put in or take out one (of each sex) or the whole
   pile, or click **List** to see them one by one. Show winners and kept fish get their own row.
-- **Auto-stock**: pick a species (and optionally a variety and star level) on a display tank
-  and it keeps itself full of grown fish of that kind from storage and the holding tanks
-  (never breeding tanks), best stars first, right after each sale and every morning. Pick a
-  star level if you want to keep your best fish back for breeding and shows. On a tank, **Put in all matching** moves every fish that
-  matches (e.g. all 2★ Red Guppies) until the tank is full. In the Fish panel, **Move** sends the
-  matching fish to a tank you pick, and **Sell matching adults** sells them to the market
-  (click twice to confirm; fry and show winners are never sold).
+- **Auto-stock**: pick **Any fish** or a species (and optionally a variety and star level) on a
+  display tank and it keeps itself full of grown fish of that kind from storage and the holding
+  tanks (never breeding tanks), best stars first, right after each sale and every morning. Pick
+  a star level if you want to keep your best fish back for breeding and shows. Every few days
+  you're reminded if a showroom tank has nothing for sale while grown fish wait in the back.
 - **Tanks**: select one to put fish in from back-room storage or take them out.
   A tank's **appeal** comes from its size, decor within 4 m, the stars of its fish and
   whether it is **showcased** (spotlight, appeal x1.5, $60/month). Higher appeal means
@@ -133,12 +134,16 @@ Version **0.14.0** (Godot 4.7.2, Forward+). This is the base system.
   champions; use **Put up for sale** in a fish's close-up to sell one, or **Keep** to hold
   back any display fish.
 - **Shelves** have limited room: a supply shelf has 3 slots of 6, a small shelf 2 slots of 4.
-  Pick a product for each slot; a stocker fills them from the stockroom.
+  Pick a product for each slot, or leave it on **Auto**: it gets whatever is needed (something in
+  the stockroom that's on the fewest shelf slots) and picks again when it sells out. A stocker
+  fills them from the stockroom. **Gifts and novelties** (fish plushies, T-shirts, mugs,
+  posters, lure keyrings) sell from shelves like supplies, with a bigger mark-up.
   **Order** boxes of supplies (they arrive the next day). **Auto-buy** (Order > Supplies) keeps
   a product topped up: pick Keep 10+, 20+, 40+ or 60+ and each morning enough boxes are ordered
   to bring the stockroom (plus what's on order) back up to that, if you can afford it. Wholesale fish cost more than
   customers pay, so profit comes from breeding.
-- **Staff** (H): hire and fire from the Staff panel; wages are paid at the end of the month.
+- **Staff** (H): hire and fire from the Staff panel; wages are paid at the end of the month
+  (starting at $180 a cashier, $160 a stocker, $200 a fish keeper).
   - **Cashier** stands behind the till. Without one, customers wait, then give up, put
     everything back and leave disappointed.
   - **Stocker** carries boxes from the back room (by the pallet rack or stock boxes) to
@@ -153,7 +158,11 @@ Version **0.14.0** (Godot 4.7.2, Forward+). This is the base system.
   fantail goldfish pair in storage. Build the rest yourself. A **First steps** checklist (top left) pays
   $250 for each of: hire a Fish Keeper, put a bred fish on display, breed the goldfish,
   build a second display tank. Its – button folds it down to a title bar.
-- **Marketing** (flyers, newspaper, radio) brings in more customers for a monthly fee.
+- **Marketing**: flyers ($120 a month, +30% customers), a newspaper ad ($300, +60%) or a radio
+  spot ($700, +110%). Each expansion you own adds half the base price again.
+- **Money**: under your cash, **This month** estimates the month's result: what you've made so
+  far minus the rent, wages, loan payments and running costs still due (hover for the
+  breakdown). Panels are solid, and opening a panel puts the monthly report away.
 - **Customers** who want fish each have a favourite species (more likely ones you show off in
   trophy cabinets and bowls). They're likelier to buy it if a showroom tank has it, but will
   buy others. Anyone who leaves empty-handed says why over their head (no fish for sale, couldn't
@@ -167,7 +176,7 @@ Version **0.14.0** (Godot 4.7.2, Forward+). This is the base system.
   in a losing month). **Staff get a pay rise** of 4% of their starting wage for every month they
   stay, up to +60%. Reputation settles at about the share of customers who
   leave happy (each visit pulls it 2% of the way); new varieties and show wins lift it
-  for a while.
+  for a while. When it drops 2% or more in a day, the daily message says so and why.
 - **Start**: no debt ($5,000), a small loan (+$8,000) or a large loan (+$25,000), repaid
   monthly. After 3 months of trading the **Bank** lends up to 2 more loans; pay any off early.
 - **Expand**: the lot is a grid of 2.5 m bays. Buy the west wing, east wing and rear

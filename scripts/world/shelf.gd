@@ -4,7 +4,9 @@ extends "res://scripts/world/placeable.gd"
 ## A stocker carries boxes from the stockroom in the back room to fill the slots up.
 ## Customers take items off it and pay at the till.
 
-## One per board: {"product": id or "", "units": n}.
+## One per board: {"product": id or "", "units": n, "auto": bool}. A slot you haven't
+## picked a product for is on Auto: it gets whatever is needed (see _auto_fill_slots), and
+## "auto" marks the product it chose so it can pick again once the slot sells out.
 var slots: Array = []
 ## The stocker on their way with a box for it.
 var claimed_by: Node
@@ -55,8 +57,14 @@ func total_units() -> int:
 	return n
 
 
+func is_auto(i: int) -> bool:
+	return product(i) == "" or bool(slots[i].get("auto", false))
+
+
 func set_product(id: String, i: int = 0) -> void:
-	if id == product(i):
+	if id == product(i) or (id == "" and is_auto(i)):
+		if id != "":
+			slots[i]["auto"] = false  # you picked what Auto had chosen: keep it
 		return
 	# Whatever was in the slot goes back to the stockroom.
 	if product(i) != "" and units(i) > 0:
@@ -74,6 +82,7 @@ func space(i: int) -> int:
 ## The slot most worth a stocker's trip (half empty or more and the stockroom has some),
 ## or -1.
 func wants_slot() -> int:
+	_auto_fill_slots()
 	var best := -1
 	for i in slots.size():
 		if product(i) == "" or int(Game.stockroom.get(product(i), 0)) <= 0:
@@ -87,6 +96,42 @@ func wants_stock() -> bool:
 	return wants_slot() >= 0
 
 
+## Auto slots that are empty get the product most needed: one in the stockroom that's on the
+## fewest shelf slots in the shop (so customers find a bit of everything), best stocked first.
+## A slot a stocker is already bringing a box for is left alone.
+func _auto_fill_slots() -> void:
+	if claimed_by != null or ghost:
+		return
+	for i in slots.size():
+		if not is_auto(i) or units(i) > 0:
+			continue
+		var pick := _needed_product(i)
+		if pick != product(i):
+			slots[i] = {"product": pick, "units": 0, "auto": pick != ""}
+			_refresh()
+
+
+func _needed_product(skip: int) -> String:
+	var on_shelves := {}
+	for o in world.objects():
+		if o.has_method("is_auto"):
+			for j in o.slots.size():
+				if o == self and j == skip:
+					continue
+				var p: String = o.slots[j]["product"]
+				if p != "":
+					on_shelves[p] = int(on_shelves.get(p, 0)) + 1
+	var best := ""
+	for id in Data.PRODUCTS:
+		var have := int(Game.stockroom.get(id, 0))
+		if have <= 0:
+			continue
+		if best == "" or int(on_shelves.get(id, 0)) < int(on_shelves.get(best, 0)) or (
+				int(on_shelves.get(id, 0)) == int(on_shelves.get(best, 0)) and have > int(Game.stockroom.get(best, 0))):
+			best = id
+	return best
+
+
 ## A stocker puts `n` units in slot `i`.
 func add_units(i: int, n: int) -> void:
 	slots[i]["units"] = mini(capacity(), units(i) + n)
@@ -95,6 +140,7 @@ func add_units(i: int, n: int) -> void:
 
 ## Straight from the stockroom, no stocker (only used for the shop you start with).
 func fill_now() -> void:
+	_auto_fill_slots()
 	for i in slots.size():
 		if product(i) != "":
 			add_units(i, Game.take_stock(product(i), space(i)))
@@ -135,7 +181,8 @@ func to_save() -> Array:
 func restore(saved: Variant, old_product: String = "", old_units: int = 0) -> void:
 	if saved is Array:
 		for i in mini(slots.size(), (saved as Array).size()):
-			slots[i] = {"product": str(saved[i].get("product", "")), "units": mini(capacity(), int(saved[i].get("units", 0)))}
+			slots[i] = {"product": str(saved[i].get("product", "")), "units": mini(capacity(), int(saved[i].get("units", 0))),
+				"auto": bool(saved[i].get("auto", false))}
 	elif old_product != "":
 		# Saves from before shelves had slots: one product, any extra goes to the stockroom.
 		slots[0] = {"product": old_product, "units": mini(capacity(), old_units)}
@@ -150,16 +197,35 @@ func info_text() -> String:
 	for i in slots.size():
 		if product(i) == "":
 			empty += 1
-			lines.append("Slot %d: empty" % (i + 1))
+			lines.append("Slot %d: Auto, waiting for stock in the stockroom" % (i + 1))
 			continue
 		var p: Dictionary = Data.PRODUCTS[product(i)]
-		lines.append("Slot %d: %s %d/%d ($%d each, %d in stockroom)" % [i + 1, p["name"], units(i), capacity(),
-			int(p["price"]), int(Game.stockroom.get(product(i), 0))])
+		lines.append("Slot %d: %s%s %d/%d ($%d each, %d in stockroom)" % [i + 1, "Auto: " if is_auto(i) else "", p["name"],
+			units(i), capacity(), int(p["price"]), int(Game.stockroom.get(product(i), 0))])
 	if empty == slots.size():
-		lines.append("Pick a product for each slot below.")
+		lines.append("Order supplies (Order > Supplies) to stock it.")
 	elif Game.staff_count("stocker") == 0:
 		lines.append("Hire a Stocker to fill it from the stockroom.")
 	return "\n".join(lines)
+
+
+static var _tints := {}
+
+
+static func _tint_mat(c: Color) -> StandardMaterial3D:
+	if not _tints.has(c):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = 0.9
+		_tints[c] = m
+	return _tints[c]
+
+
+static func _tint(node: Node, mat: Material) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = mat
+	for c in node.get_children():
+		_tint(c, mat)
 
 
 ## Product models on the boards: one board per slot, one model per unit.
@@ -177,16 +243,22 @@ func _refresh() -> void:
 		var n := mini(units(si), per_board)
 		if id == "" or n <= 0:
 			continue
-		var proto := Synty.make(Data.PRODUCTS[id]["model"])
+		var pdef: Dictionary = Data.PRODUCTS[id]
+		var rot: Vector3 = pdef.get("rot", Vector3.ZERO)
+		var proto := Synty.make(pdef["model"])
+		proto.rotation_degrees = rot
 		var pb := Synty.bounds(proto)
 		proto.free()
 		if pb.size.y <= 0.0:
 			continue
-		var s := minf(0.24 / pb.size.y, 0.14 / maxf(pb.size.x, pb.size.z))
+		var s := minf(0.24 / pb.size.y, float(pdef.get("width", 0.14)) / maxf(pb.size.x, pb.size.z))
 		var board: float = boards[si] if slots.size() >= 3 else boards[si * 2]
 		for k in n:
-			var item := Synty.make(Data.PRODUCTS[id]["model"])
+			var item := Synty.make(pdef["model"])
+			item.rotation_degrees = rot
 			item.scale = Vector3.ONE * s
+			if pdef.has("tint"):
+				_tint(item, _tint_mat(pdef["tint"]))
 			var x := -width * 0.5 + (float(k) + 0.5) * (width / per_board)
 			item.position = Vector3(x, b.size.y * board - pb.position.y * s + 0.01, 0.05)
 			_stock_node.add_child(item)

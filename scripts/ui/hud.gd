@@ -25,6 +25,8 @@ const C_TEXT := Color("#f2f7f8")
 var world: Node
 
 var _money: Label
+## Under the money: this month's estimated result after the month-end bills.
+var _month_est: Label
 var _date: Label
 var _day_bar: ProgressBar
 var _rep: Label
@@ -145,6 +147,7 @@ func _process(delta: float) -> void:
 	if _refresh_t <= 0.0:
 		_refresh_t = 0.5
 		_rep.text = "Reputation %d%%" % int(Game.reputation)
+		_update_month_est()
 		_update_show_btn()
 		_update_steps()
 		if not _popup_queue.is_empty() and not _modal.visible and not _report.visible:
@@ -329,9 +332,16 @@ func _top_bar(root: Control) -> void:
 	title.add_theme_color_override("font_color", C_ACCENT)
 	title.add_theme_font_size_override("font_size", 20)
 	h.add_child(title)
+	var moneybox := VBoxContainer.new()
+	moneybox.add_theme_constant_override("separation", -4)
 	_money = Label.new()
 	_money.add_theme_font_size_override("font_size", 20)
-	h.add_child(_money)
+	moneybox.add_child(_money)
+	_month_est = Label.new()
+	_month_est.add_theme_font_size_override("font_size", 12)
+	_month_est.mouse_filter = Control.MOUSE_FILTER_PASS
+	moneybox.add_child(_month_est)
+	h.add_child(moneybox)
 	var datebox := VBoxContainer.new()
 	datebox.add_theme_constant_override("separation", 0)
 	_date = Label.new()
@@ -343,8 +353,9 @@ func _top_bar(root: Control) -> void:
 	h.add_child(datebox)
 	_rep = Label.new()
 	_rep.mouse_filter = Control.MOUSE_FILTER_PASS
-	_rep.tooltip_text = "Settles at the share of customers who leave happy.
-New varieties and show wins lift it for a while."
+	_rep.tooltip_text = "Every customer who leaves happy pulls this up, every disappointed one pulls it down:
+it settles at the share of customers who leave happy. New varieties and show wins lift it
+for a while. More reputation brings more customers. A message explains big daily changes."
 	h.add_child(_rep)
 	_show_btn = _button(h, "", func(): _open("show"))
 	_show_btn.tooltip_text = "The next fish show. Click to enter a fish."
@@ -381,6 +392,7 @@ func _toolbar(root: Control) -> void:
 func _update_top() -> void:
 	_money.text = "$%s" % _commas(Game.money)
 	_money.add_theme_color_override("font_color", C_GOOD if Game.money >= 0 else C_BAD)
+	_update_month_est()
 	_date.text = Game.date_text()
 	for i in _speed_buttons.size():
 		_speed_buttons[i].set_pressed_no_signal(i == Game.speed)
@@ -401,6 +413,24 @@ func _update_show_btn() -> void:
 	_show_btn.add_theme_color_override("font_color", C_BAD if warn else Color.WHITE)
 
 
+func _update_month_est() -> void:
+	if _month_est == null:
+		return
+	var so_far: int = Game.month_so_far()
+	var due: Dictionary = Game.bills_due()
+	var bills := 0
+	var lines: Array = []
+	for k in due:
+		if int(due[k]) > 0:
+			bills += int(due[k])
+			lines.append("  %s $%s" % [k, _commas(int(due[k]))])
+	var est := so_far - bills
+	_month_est.text = "This month: %s$%s" % ["+" if est >= 0 else "-", _commas(absi(est))]
+	_month_est.add_theme_color_override("font_color", Color(C_GOOD if est >= 0 else C_BAD, 0.85))
+	_month_est.tooltip_text = "Estimated result for this month.\nSo far: %s$%s (sales and rewards minus what you've spent).\nStill to pay at month end:\n%s\nTax comes off any profit." % [
+		"+" if so_far >= 0 else "-", _commas(absi(so_far)), "\n".join(lines) if not lines.is_empty() else "  nothing"]
+
+
 func _toggle_walls() -> void:
 	world.walls_down = not world.walls_down
 	_walls_btn.text = "Walls: down" if world.walls_down else "Walls: auto"
@@ -415,6 +445,9 @@ func _open(mode: String) -> void:
 		return
 	_side_mode = mode
 	_side.visible = true
+	_steps.visible = false  # don't wait for the next refresh: it would cover the panel
+	# A window you open goes on top: the monthly report steps aside (the game stays paused).
+	_report.visible = false
 	_refresh_side()
 
 
@@ -505,8 +538,13 @@ func _order_panel() -> void:
 		b.set_pressed_no_signal(tab == _order_tab)
 	if _order_tab == "Supplies":
 		_small(_side_box, "Boxes arrive in the back room tomorrow; your Stocker fills the shelves from there. Auto-buy reorders a product each morning when the stockroom runs low.")
+		var gift_head := false
 		for id in Data.PRODUCTS:
 			var p: Dictionary = Data.PRODUCTS[id]
+			if p.get("gift", false) and not gift_head:
+				gift_head = true
+				_heading(_side_box, "Gifts and novelties", 16)
+				_small(_side_box, "Extras for a bit more cash: a bigger mark-up than supplies. Put them on a shelf slot (or leave slots on Auto).")
 			var box := _card(_side_box)
 			var on_shelves := 0
 			for o in world.objects():
@@ -750,13 +788,15 @@ func _auto_stock_ui(tank: Node) -> void:
 	var cap := Label.new()
 	cap.text = "Auto-stock:"
 	row.add_child(cap)
-	var sp_opts: Array = [["Off", ""]]
+	var sp_opts: Array = [["Off", ""], ["Any fish", "*"]]
 	for s in Data.SPECIES:
 		sp_opts.append([Data.SPECIES[s]["name"], s])
 	_auto_pick(row, sp_opts, String(want.get("species", "")), func(v):
 		tank.auto_stock = {} if v == "" else {"species": v, "variety": "", "stars": 0}
 		_auto_stock_now(tank))
-	if want.is_empty():
+	if want.is_empty() or want["species"] == "*":
+		if not want.is_empty():
+			_small(_sel_box, "Keeps this tank full of grown fish of any kind from storage and the holding tanks (never breeding tanks), best stars first: right after each sale and every morning. Show winners and fish marked Keep stay put.")
 		return
 	var sp: String = want["species"]
 	var v_opts: Array = [["Any variety", ""]]
@@ -1019,10 +1059,10 @@ Pay back $%s a month for %d months ($%s in all)." % [
 
 func _marketing_panel() -> void:
 	_heading(_side_box, "Marketing")
-	_small(_side_box, "Brings more customers. Paid each month while it runs.")
+	_small(_side_box, "Brings more customers. Paid each month while it runs. A bigger shop costs more to advertise: +%d%% for each expansion you own." % int(Data.MARKETING_PER_PLOT * 100))
 	for id in Data.MARKETING:
 		var m: Dictionary = Data.MARKETING[id]
-		var text: String = m["name"] if id == "" else "%s   $%d/month   +%d%% customers" % [m["name"], m["cost"], int(float(m["boost"]) * 100.0)]
+		var text: String = m["name"] if id == "" else "%s   $%d/month   +%d%% customers" % [m["name"], Game.marketing_cost(id), int(float(m["boost"]) * 100.0)]
 		var b := _button(_side_box, text, func(): Game.set_marketing(id); _refresh_side())
 		b.toggle_mode = true
 		b.set_pressed_no_signal(Game.marketing == id)
@@ -1909,19 +1949,19 @@ func _goals_panel() -> void:
 
 
 func _shelf_section(shelf: Node) -> void:
-	_small(_sel_box, "Each slot sells one product and holds %d. Changing a slot sends its stock back to the stockroom." % shelf.capacity())
+	_small(_sel_box, "Each slot sells one product and holds %d. Changing a slot sends its stock back to the stockroom. Slots on Auto get whatever is needed: something in the stockroom that's on the fewest shelves." % shelf.capacity())
 	for i in shelf.slot_count():
 		_heading(_sel_box, "Slot %d" % (i + 1), 16)
 		var pick := OptionButton.new()
 		pick.focus_mode = Control.FOCUS_NONE
-		pick.add_item("Empty")
+		pick.add_item("Auto (now: %s)" % Data.PRODUCTS[shelf.product(i)]["name"] if shelf.is_auto(i) and shelf.product(i) != "" else "Auto (whatever's needed)")
 		pick.set_item_metadata(0, "")
 		var ids: Array = Data.PRODUCTS.keys()
 		for k in ids.size():
 			var id: String = ids[k]
 			pick.add_item("%s  (%d in stockroom)" % [Data.PRODUCTS[id]["name"], int(Game.stockroom.get(id, 0))])
 			pick.set_item_metadata(k + 1, id)
-			if shelf.product(i) == id:
+			if shelf.product(i) == id and not shelf.is_auto(i):
 				pick.select(k + 1)
 		pick.item_selected.connect(func(idx):
 			shelf.set_product(str(pick.get_item_metadata(idx)), i)
@@ -2032,7 +2072,7 @@ func _theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 15
 	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color(C_PANEL, 0.94)
+	panel.bg_color = C_PANEL  # solid: 3D signs behind used to show through
 	panel.set_corner_radius_all(12)
 	panel.set_content_margin_all(12)
 	panel.border_color = Color("#2f6b7f")

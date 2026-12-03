@@ -249,6 +249,8 @@ const UNHAPPY_TIPS := {
 	"till": "hire another Cashier",
 }
 var _unhappy_today := {}
+## Reputation at the start of the day (to say when it drops).
+var _rep_at_dawn := -1.0
 
 
 func note_unhappy(why: String, favourite: String = "") -> void:
@@ -266,7 +268,11 @@ func _unhappy_summary() -> void:
 	var n := 0
 	for k in _unhappy_today:
 		n += int(_unhappy_today[k])
-	if n < 2:  # one grumpy customer isn't news
+	var change := 0 if _rep_at_dawn < 0.0 else int(round(reputation - _rep_at_dawn))
+	_rep_at_dawn = reputation
+	# One grumpy customer isn't news, unless it cost a noticeable bit of reputation.
+	var rep_note := "Reputation down %d%%. " % -change if change <= -2 else ""
+	if n == 0 or (n < 2 and rep_note == ""):
 		_unhappy_today.clear()
 		return
 	var keys := _unhappy_today.keys()
@@ -276,7 +282,7 @@ func _unhappy_summary() -> void:
 	for k in keys:
 		total += int(_unhappy_today[k])
 		parts.append("%d %s" % [_unhappy_today[k], UNHAPPY_REASONS[k].to_lower()])
-	notify.emit("Yesterday %d customer%s left unhappy: %s. Tip: %s." % [total, "" if total == 1 else "s",
+	notify.emit(rep_note + "Yesterday %d customer%s left unhappy: %s. Tip: %s." % [total, "" if total == 1 else "s",
 		", ".join(parts), UNHAPPY_TIPS[keys[0]]])
 	_unhappy_today.clear()
 
@@ -709,10 +715,17 @@ func take_stock(product: String, units: int) -> int:
 
 # --- Month end -----------------------------------------------------------------------
 
+## Monthly cost of a marketing option: the base price, plus half again per expansion owned.
+func marketing_cost(id: String) -> int:
+	var base: int = int(Data.MARKETING[id]["cost"])
+	var plots: int = owned_plots.filter(func(p): return Data.PLOTS.has(p)).size()
+	return int(round(base * (1.0 + Data.MARKETING_PER_PLOT * plots)))
+
+
 func set_marketing(id: String) -> void:
 	if id == marketing:
 		return
-	var cost: int = Data.MARKETING[id]["cost"]
+	var cost: int = marketing_cost(id)
 	if cost > 0 and not spend(cost, "marketing"):
 		return
 	marketing = id
@@ -724,6 +737,26 @@ func set_marketing(id: String) -> void:
 var showcase_count := 0
 ## Monthly running costs of every tank (heating, filters, lights); the world keeps it current.
 var tank_upkeep := 0
+
+
+## Profit so far this month (borrowed money isn't income).
+func month_so_far() -> int:
+	var p := 0
+	for k in stats.get("income", {}):
+		if k != "loans":
+			p += int(stats["income"][k])
+	for v in stats.get("expenses", {}).values():
+		p -= int(v)
+	return p
+
+
+## Bills still to come at the end of this month: rent, wages, loans and running costs.
+func bills_due() -> Dictionary:
+	var loan := 0
+	for l in loans:
+		loan += mini(int(l["monthly"]), int(l["owed"]))
+	return {"rent": rent(), "wages": wage_bill(), "loans": loan,
+		"running costs": tank_upkeep + Data.SHOWCASE_UPKEEP * showcase_count}
 
 
 func _end_month() -> void:
@@ -770,7 +803,7 @@ func _end_month() -> void:
 	_reset_stats()
 	# Next month's marketing is paid up front.
 	if marketing != "":
-		var cost: int = Data.MARKETING[marketing]["cost"]
+		var cost: int = marketing_cost(marketing)
 		if money >= cost:
 			_force_spend(cost, "marketing")
 		else:

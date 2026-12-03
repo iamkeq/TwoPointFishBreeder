@@ -30,7 +30,17 @@ const PRODUCTS := {
 	"plants": {"name": "Aquarium Plants", "cost": 6, "price": 15, "box": 8, "model": "Products/SM_Prop_Product_31"},
 	"filter": {"name": "Tank Filter", "cost": 18, "price": 40, "box": 6, "model": "Products/SM_Prop_Product_40"},
 	"net": {"name": "Fish Net", "cost": 2, "price": 6, "box": 12, "model": "Products/SM_Prop_Product_08"},
+	# Gifts and novelties: shelf extras for a bit more cash (a bigger mark-up than supplies).
+	"plushie": {"name": "Fish Plushie", "cost": 7, "price": 20, "box": 8, "gift": true, "model": "Props/SM_Prop_Hunting_Fish_01",
+		"rot": Vector3(90, 0, 0), "tint": Color("#ff8a4c"), "width": 0.17},
+	"tshirt": {"name": "Fish Store T-Shirt", "cost": 9, "price": 25, "box": 6, "gift": true, "model": "Props/SM_Prop_Clothes_Folded_Shirt_02"},
+	"mug": {"name": "Fish Mug", "cost": 4, "price": 12, "box": 10, "gift": true, "model": "Props/SM_Prop_Cafe_CoffeeCup_01"},
+	"poster": {"name": "Fish Poster", "cost": 3, "price": 9, "box": 10, "gift": true, "model": "City/Props/SM_Prop_Poster_01"},
+	"keyring": {"name": "Lure Keyring", "cost": 1, "price": 5, "box": 12, "gift": true, "model": "Props/SM_Prop_Hunting_Fishing_Lure_01"},
 }
+
+## Products may also have "rot" (degrees, to turn a model on the shelf), "width" (metres, default
+## 0.14) and "tint" (one bright colour over the whole model).
 
 ## Things you can build. `size` is the footprint in metres (width along local X, depth
 ## along local Z) before rotation. `rooms`: where it may go ("show", "back", "hall").
@@ -82,23 +92,25 @@ const APPEAL_RADIUS := 4.0
 const SHOWCASE_MULT := 1.5
 const SHOWCASE_UPKEEP := 60
 
-## Monthly marketing: cost and how many more customers it brings.
+## Monthly marketing: cost for the starting shop and how many more customers it brings.
+## Each expansion you own adds MARKETING_PER_PLOT to the cost (a bigger shop pays more).
 const MARKETING := {
 	"": {"name": "No marketing", "cost": 0, "boost": 0.0},
-	"flyers": {"name": "Flyers", "cost": 300, "boost": 0.3},
-	"paper": {"name": "Newspaper Ad", "cost": 650, "boost": 0.6},
-	"radio": {"name": "Radio Spot", "cost": 1400, "boost": 1.1},
+	"flyers": {"name": "Flyers", "cost": 120, "boost": 0.3},
+	"paper": {"name": "Newspaper Ad", "cost": 300, "boost": 0.6},
+	"radio": {"name": "Radio Spot", "cost": 700, "boost": 1.1},
 }
+const MARKETING_PER_PLOT := 0.5
 
 ## Staff you can hire. Wages are paid at the end of each month.
 const STAFF := {
-	"cashier": {"name": "Cashier", "wage": 220, "color": Color("#ffd45c"),
+	"cashier": {"name": "Cashier", "wage": 180, "color": Color("#ffd45c"),
 		"desc": "Stands at a till counter and takes payment. Without one, customers give up and leave.",
 		"models": ["Characters/Characters/SM_Chr_Clerk_Female_01", "Characters/Characters/SM_Chr_Clerk_Male_01"]},
-	"stocker": {"name": "Stocker", "wage": 200, "color": Color("#7fd0ff"),
+	"stocker": {"name": "Stocker", "wage": 160, "color": Color("#7fd0ff"),
 		"desc": "Carries boxes from the back room to fill the shelves.",
 		"models": ["Characters/Characters/SM_Chr_Worker_Female_01", "Characters/Characters/SM_Chr_Worker_Male_01"]},
-	"keeper": {"name": "Fish Keeper", "wage": 250, "color": Color("#8dffb0"),
+	"keeper": {"name": "Fish Keeper", "wage": 200, "color": Color("#8dffb0"),
 		"desc": "Cleans tanks. Dirty water puts customers off and stops breeding.",
 		"models": ["Characters/Characters/SM_Chr_Attendant_Female_01", "Characters/Characters/SM_Chr_Attendant_Male_01"]},
 }

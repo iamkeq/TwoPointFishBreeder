@@ -22,6 +22,8 @@ const SaveGame := preload("res://scripts/save_game.gd")
 ## Seconds (game time at 1x) between customers with no reputation or marketing. Scales with
 ## the day length (0.75 x Game.DAY_SECONDS), so the number of customers per day stays the same.
 const BASE_SPAWN := 7.5
+## Next day the "empty showroom tank" reminder may show.
+var _next_empty_nudge := 0
 ## Most customers in the shop at once; more once the building has grown (any wing, the
 ## rear extension or the Hall of Fame).
 const MAX_CUSTOMERS := 36
@@ -242,7 +244,8 @@ func auto_stock(tank: Node) -> int:
 
 
 static func auto_stock_match(f: Dictionary, want: Dictionary) -> bool:
-	if f["species"] != want.get("species", "") or not Data.FishData.is_adult(f) or not Data.for_sale(f):
+	var sp: String = want.get("species", "")
+	if (sp != "*" and f["species"] != sp) or not Data.FishData.is_adult(f) or not Data.for_sale(f):
 		return false
 	if String(want.get("variety", "")) != "" and f["variety"] != want["variety"]:
 		return false
@@ -250,10 +253,24 @@ static func auto_stock_match(f: Dictionary, want: Dictionary) -> bool:
 
 
 ## Every morning (fry have grown up, fish have arrived) each auto-stock tank is topped up.
+## Then, every few days, a nudge if showroom tanks sit empty while grown fish wait in the back.
 func _auto_stock_all() -> void:
 	for o in objects():
 		if o is Tank and not o.auto_stock.is_empty():
 			auto_stock(o)
+	if Game.abs_day < _next_empty_nudge or Game.autoplay:
+		return
+	var empty := objects().filter(func(o): return o is Tank and o.room() == "show" and not o.is_breeding() and not o.is_holding() and not o.has_for_sale())
+	if empty.is_empty():
+		return
+	var waiting := Game.fish_storage.filter(func(f): return Data.FishData.is_adult(f) and Data.for_sale(f)).size()
+	for h in holding_tanks():
+		waiting += h.fish.filter(func(f): return Data.FishData.is_adult(f) and Data.for_sale(f)).size()
+	if waiting == 0:
+		return
+	_next_empty_nudge = Game.abs_day + 3
+	Game.notify.emit("⚠ %d showroom tank%s %s no fish for sale, and %d grown fish are waiting in the back. Select a tank to put them in, or turn on its Auto-stock." % [
+		empty.size(), "" if empty.size() == 1 else "s", "has" if empty.size() == 1 else "have", waiting])
 
 
 func holding_tanks() -> Array:
@@ -742,7 +759,7 @@ func _shoot(path: String) -> void:
 			Game.set_speed(3)
 			Game.autoplay = true
 			Game.day_passed.connect(_smart_player if arg == "--smart" else _test_player)
-			Game.notify.connect(func(t): if t.contains("old age") or t.contains("getting old") or t.contains("trophy"): print("NOTE day=", Game.abs_day, " ", t))
+			Game.notify.connect(func(t): if t.contains("old age") or t.contains("getting old") or t.contains("trophy") or t.contains("Reputation") or t.contains("stopped breeding"): print("NOTE day=", Game.abs_day, " ", t))
 			Game.month_ended.connect(func(r): print("REPORT ", r["title"], " cust=", r["customers"], " happy=", r["happy"], "/", r["unhappy"], " gaveup=", r["gave_up"], " fish=", r["fish_sold"], " items=", r["items_sold"], " income=", r["income"], " exp=", r["expenses"], " profit=", r["profit"], " bal=", r["balance"], " debt=", r["debt"], " bred=", r["fish_bred"], " book=", Game.discovered, " stars=", Game.stars_earned, " ach=", Game.achievements_done.size(), " shows=", Game.totals["shows_won"]))
 		elif arg.begins_with("--cam="):
 			var v := arg.substr(6).split(",")
@@ -886,6 +903,18 @@ func _shoot(path: String) -> void:
 			var av := arg.substr(11).split(",")
 			Game.auto_restock[av[0]] = int(av[1])
 			Game.notify.connect(func(t): if t.begins_with("Ordered") or t.begins_with("Auto-buy"): print("AUTOBUY day=", Game.abs_day, " stock=", Game.stockroom.get(av[0], 0), " ", t))
+		elif arg == "--auto-shelf":
+			# Test only: put every slot of the first shelf on Auto (with gifts in the stockroom)
+			# and print what it holds each day.
+			for id in Data.PRODUCTS:
+				if Data.PRODUCTS[id].get("gift", false):
+					Game.stockroom[id] = 30
+			for o in objects():
+				if o is Shelf:
+					for i in o.slot_count():
+						o.set_product("", i)
+					Game.day_passed.connect(func(): print("SHELF day=", Game.abs_day, " ", o.slots, " stockroom=", Game.stockroom))
+					break
 		elif arg.begins_with("--auto-stock="):
 			# Test only: --auto-stock=species[,variety[,stars]] on the first display tank.
 			var sv := arg.substr(13).split(",")
