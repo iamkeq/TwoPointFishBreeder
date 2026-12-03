@@ -79,6 +79,7 @@ func _ready() -> void:
 	Game.day_passed.connect(_auto_stock_all)
 	Game.kinds_probe = kinds_for_sale
 	Game.started.connect(_on_started)
+	Game.day_passed.connect(_owner_chores)
 	building.award_blockers = func():
 		if objects_root == null:
 			return []
@@ -254,8 +255,27 @@ func kinds_for_sale() -> int:
 	return kinds.size()
 
 
-## The game has started (start screen done): a one-time Spare Tank perk.
+## Challenge rule "owner_chores": after closing the owner fills every shelf from the
+## stockroom and cleans the two dirtiest tanks with fish in them.
+func _owner_chores() -> void:
+	if not Game.rule("owner_chores", false):
+		return
+	var tanks: Array = []
+	for o in objects():
+		if o is Shelf:
+			o.fill_now()
+		elif o is Tank and not o.fish.is_empty() and o.dirt > 15.0:
+			tanks.append(o)
+	tanks.sort_custom(func(a, b): return a.dirt > b.dirt)
+	for t in tanks.slice(0, 2):
+		t.clean()
+
+
+## The game has started (start screen done): a one-time Spare Tank perk, and any extra
+## breeding tanks a challenge starts you with.
 func _on_started() -> void:
+	for i in int(Game.rule("extra_breeders", 0)):
+		_build_free("tank_breeding", "back")
 	if Game.has_perk("free_breeder") and not Game.perks_used.has("free_breeder"):
 		Game.perks_used.append("free_breeder")
 		if _build_free("tank_breeding", "back") != null:

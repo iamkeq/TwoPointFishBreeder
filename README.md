@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.16.2** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.16.3** (Godot 4.7.2, Forward+). This is the base system.
 
 ## Controls
 
@@ -23,6 +23,14 @@ Version **0.16.2** (Godot 4.7.2, Forward+). This is the base system.
 | Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed (a day is 10 seconds at 1x) |
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
+
+## New in 0.16.3
+
+- Every challenge has a difficulty rating, from 1 to 5 stars.
+- Fast Breeder: breed 60 fish (was 100), and you start with a second breeding tank.
+- Skeleton Crew: after closing, you restock the shelves and clean the two dirtiest tanks yourself.
+- The top bar shows live progress on the challenge goal; the Goals panel updates every day.
+- Messages at the top of the screen queue up and stay long enough to read; repeats count up (x2).
 
 ## New in 0.16.2
 

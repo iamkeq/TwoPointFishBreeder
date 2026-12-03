@@ -180,6 +180,7 @@ func _process(delta: float) -> void:
 		_rep.text = "Reputation %d%%" % int(Game.reputation)
 		_update_month_est()
 		_update_show_btn()
+		_update_challenge_btn()
 		_update_steps()
 		if not _popup_queue.is_empty() and not _modal.visible and not _report.visible:
 			(_popup_queue.pop_front() as Callable).call()
@@ -281,6 +282,7 @@ func _alerts_panel(root: Control) -> void:
 	_alerts.add_child(_alerts_box)
 	_alerts.visible = false
 	Game.day_passed.connect(_update_alerts)
+	Game.day_passed.connect(_on_goals_changed)
 	Game.fish_changed.connect(_update_alerts)
 	Game.issues_changed.connect(_update_alerts)
 	Game.branches_changed.connect(_on_branches_changed)
@@ -576,8 +578,12 @@ func _update_challenge_btn() -> void:
 			_challenge_btn.set_meta("full", "%s: %s" % [ch["name"], "lost" if Game.challenge_fail != "" else "out of time"])
 			_challenge_btn.set_meta("short", "♛ lost" if Game.challenge_fail != "" else "♛ time up")
 		_:
-			_challenge_btn.set_meta("full", "♛ %s · %d days left" % [ch["name"], Game.challenge_days_left()])
-			_challenge_btn.set_meta("short", "♛ %dd left" % Game.challenge_days_left())
+			var prog := ""
+			if not ch["goals"].is_empty():
+				var g: Array = ch["goals"][0]
+				prog = "%s/%s" % [_commas(int(minf(Game.stat_value(g[0]), float(g[1])))), _commas(int(g[1]))]
+			_challenge_btn.set_meta("full", "♛ %s%s · %d days left" % [ch["name"], "  " + prog if prog != "" else "", Game.challenge_days_left()])
+			_challenge_btn.set_meta("short", "♛ %s%dd left" % [prog + " · " if prog != "" else "", Game.challenge_days_left()])
 	_fit_top()
 	_challenge_btn.add_theme_color_override("font_color", C_ACCENT if Game.challenge_state != "failed" else C_BAD)
 
@@ -1346,6 +1352,10 @@ func _challenge_cards(box: Control) -> void:
 		var ch: Dictionary = Challenges.LIST[id]
 		var c := _start_card(row)
 		_heading(c, ("✔ " if Profile.has_beaten(id) else "") + ch["name"], 20)
+		var diff := Label.new()
+		diff.text = Challenges.stars_text(ch)
+		diff.add_theme_color_override("font_color", C_ACCENT)
+		c.add_child(diff)
 		_small(c, ch["desc"])
 		var aims: Array = ch["goals"].map(func(g): return g[2])
 		if ch.get("survive", false):
@@ -2318,6 +2328,7 @@ func _goals_panel() -> void:
 	var ch: Dictionary = Game.challenge_def()
 	if not ch.is_empty():
 		_heading(_side_box, "Challenge: " + ch["name"])
+		_small(_side_box, "Difficulty: " + Challenges.stars_text(ch))
 		var lost: String = "Lost: %s. You can carry on playing this shop." % Challenges.FAIL_TEXT[Game.challenge_fail].to_lower() \
 			if Game.challenge_fail != "" else "Out of time. You can carry on playing this shop."
 		var state: String = {"won": "Complete! Unlocked: %s." % Challenges.reward_text(ch),
@@ -2373,7 +2384,8 @@ func _goals_panel() -> void:
 		var aims: Array = c["goals"].map(func(g): return g[2])
 		if c.get("survive", false):
 			aims.append("last %s" % Challenges.days_text(int(c["days"])))
-		l.text = "%s %s: %s  →  %s" % ["♛" if got else "▫", c["name"], " and ".join(PackedStringArray(aims)), Challenges.reward_text(c)]
+		l.text = "%s %s (%s): %s  →  %s" % ["♛" if got else "▫", c["name"], "★".repeat(int(c.get("stars", 3))),
+			" and ".join(PackedStringArray(aims)), Challenges.reward_text(c)]
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 200
 		l.add_theme_font_size_override("font_size", 13)
@@ -2507,8 +2519,53 @@ func _show_report(r: Dictionary) -> void:
 		Game.set_speed(0)
 
 
+const TOAST_MAX := 4
+const TOAST_TIME := 4.5
+var _toast_queue: Array[String] = []
+
+
+## A message at the top of the screen. At most TOAST_MAX at once, each up for TOAST_TIME
+## seconds (real time, whatever the game speed); more wait their turn, and the same
+## message again just counts up ("x2") on the one showing.
 func toast(text: String) -> void:
+	for p in _toasts.get_children():
+		if p.get_meta("text", "") == text and not p.is_queued_for_deletion():
+			var n: int = int(p.get_meta("count", 1)) + 1
+			p.set_meta("count", n)
+			(p.get_child(0) as Label).text = "%s  x%d" % [text, n]
+			_toast_timer(p)
+			return
+	if _toast_queue.has(text):
+		return
+	var live := _toasts.get_children().filter(func(p): return not p.is_queued_for_deletion()).size()
+	if live >= TOAST_MAX:
+		_toast_queue.append(text)
+		if _toast_queue.size() > 12:
+			_toast_queue.pop_front()
+		return
+	_show_toast(text)
+
+
+func _toast_timer(p: Control) -> void:
+	if p.has_meta("tween"):
+		var old: Tween = p.get_meta("tween")
+		if old != null and old.is_valid():
+			old.kill()
+	p.modulate.a = 1.0
+	var tw := p.create_tween()
+	tw.set_ignore_time_scale(true)
+	tw.tween_interval(TOAST_TIME)
+	tw.tween_property(p, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(func():
+		p.queue_free()
+		if not _toast_queue.is_empty():
+			_show_toast(_toast_queue.pop_front()))
+	p.set_meta("tween", tw)
+
+
+func _show_toast(text: String) -> void:
 	var p := PanelContainer.new()
+	p.set_meta("text", text)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(C_PANEL, 0.92)
 	sb.set_corner_radius_all(8)
@@ -2523,12 +2580,7 @@ func toast(text: String) -> void:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p.add_child(l)
 	_toasts.add_child(p)
-	while _toasts.get_child_count() > 4:
-		_toasts.get_child(0).free()
-	var tw := p.create_tween()
-	tw.tween_interval(3.0)
-	tw.tween_property(p, "modulate:a", 0.0, 0.6)
-	tw.tween_callback(p.queue_free)
+	_toast_timer(p)
 
 
 # --- Building blocks -----------------------------------------------------------------------

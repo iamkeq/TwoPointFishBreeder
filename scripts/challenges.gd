@@ -8,6 +8,7 @@ extends RefCounted
 ##
 ## Each challenge:
 ##   name, desc, days (time limit), unlock (item id, optional), perk (perk id, optional)
+##   stars    difficulty, 1 (easy) to 5 (very hard)
 ##   goals    [[stat, target, text], ...] read from Game.stat_value. Without "survive" you
 ##            win the moment they're all met; with it, at the deadline.
 ##   survive  true: win by lasting until the deadline (and meeting any goals by then)
@@ -25,97 +26,98 @@ const MAX_PERKS := 3
 
 const LIST := {
 	# --- Money and economy ---
-	"shoestring": {"name": "Shoestring Start", "days": 90, "survive": true, "fail": ["broke"],
+	"shoestring": {"stars": 3, "name": "Shoestring Start", "days": 90, "survive": true, "fail": ["broke"],
 		"rules": {"start_money": 1500}, "perk": "start_cash", "unlock": "gold_rug",
 		"desc": "Begin with no loan and $1,500, and stay above $0 for 3 months.", "goals": []},
-	"debt_free": {"name": "Debt Free", "days": 180, "rules": {"loan": "large"}, "perk": "low_interest", "unlock": "pedestal_coin",
+	"debt_free": {"stars": 3, "name": "Debt Free", "days": 180, "rules": {"loan": "large"}, "perk": "low_interest", "unlock": "pedestal_coin",
 		"desc": "Take the large loan, then pay it all off within 6 months.",
 		"goals": [["debt_free", 1, "Pay off every loan"]]},
-	"no_marketing": {"name": "No Marketing", "days": 180, "rules": {"no_marketing": true}, "perk": "word_of_mouth", "unlock": "gold_flowers",
+	"no_marketing": {"stars": 3, "name": "No Marketing", "days": 180, "rules": {"no_marketing": true}, "perk": "word_of_mouth", "unlock": "gold_flowers",
 		"desc": "No flyers, no ads: reputation has to come from happy customers.",
 		"goals": [["reputation", 70, "Reach 70% reputation"]]},
-	"tax_season": {"name": "Tax Season", "days": 120, "survive": true, "fail": ["month_loss"],
+	"tax_season": {"stars": 3, "name": "Tax Season", "days": 120, "survive": true, "fail": ["month_loss"],
 		"rules": {"tax_mult": 2.0}, "perk": "tax_forecast", "unlock": "gold_desk",
 		"desc": "Business tax is doubled. Finish 4 months, every one in profit.", "goals": []},
-	"inflation": {"name": "Inflation", "days": 180, "survive": true, "fail": ["broke_month"],
+	"inflation": {"stars": 3, "name": "Inflation", "days": 180, "survive": true, "fail": ["broke_month"],
 		"rules": {"rent_rise": 50}, "perk": "expansion_25", "unlock": "pedestal_rainbow",
 		"desc": "Rent goes up $50 every month. Survive 6 months without ending a month in the red.", "goals": []},
-	"fire_sale": {"name": "Fire Sale", "days": 180, "rules": {"fish_price_mult": 0.7}, "unlock": "bargain_tank",
+	"fire_sale": {"stars": 3, "name": "Fire Sale", "days": 180, "rules": {"fish_price_mult": 0.7}, "unlock": "bargain_tank",
 		"desc": "Fish sell for 30% less. Have one month with $500 operating profit.",
 		"goals": [["best_month", 500, "A month with $500 operating profit"]]},
 	# --- Breeding ---
-	"mono_species": {"name": "Mono-Species", "days": 180, "rules": {"only_species": "guppy"}, "unlock": "royal_guppy",
+	"mono_species": {"stars": 3, "name": "Mono-Species", "days": 180, "rules": {"only_species": "guppy"}, "unlock": "royal_guppy",
 		"desc": "Only guppies: customers won't buy anything else here.",
 		"goals": [["fish_income", 5000, "Sell $5,000 of guppies"]]},
-	"rainbow_shop": {"name": "Rainbow Shop", "days": 180, "unlock": "rainbow_tank",
+	"rainbow_shop": {"stars": 3, "name": "Rainbow Shop", "days": 180, "unlock": "rainbow_tank",
 		"desc": "A showroom with something for everyone.",
 		"goals": [["kinds_for_sale", 8, "Have 8 different kinds of fish (species and variety) for sale at once"]]},
-	"lucky_genes": {"name": "Lucky Genes", "days": 360, "perk": "lucky", "unlock": "pedestal_mutant",
+	"lucky_genes": {"stars": 3, "name": "Lucky Genes", "days": 360, "perk": "lucky", "unlock": "pedestal_mutant",
 		"desc": "Mutations are rare. Breed lots of fish and get lucky.",
 		"goals": [["mutations", 3, "Breed 3 different mutations"]]},
-	"fast_breeder": {"name": "Fast Breeder", "days": 30, "perk": "free_breeder", "unlock": "gold_breeding",
-		"desc": "Fill the back room with fry, fast.",
-		"goals": [["fish_bred", 100, "Breed 100 fish"]]},
-	"purebred": {"name": "Purebred", "days": 240, "perk": "name_tags", "unlock": "pedestal_star",
+	"fast_breeder": {"stars": 4, "name": "Fast Breeder", "days": 30, "perk": "free_breeder", "unlock": "gold_breeding",
+		"rules": {"extra_breeders": 1},
+		"desc": "Fill the back room with fry, fast. You start with a second breeding tank.",
+		"goals": [["fish_bred", 60, "Breed 60 fish"]]},
+	"purebred": {"stars": 4, "name": "Purebred", "days": 240, "perk": "name_tags", "unlock": "pedestal_star",
 		"desc": "Breed a perfect fish: the best of the best.",
 		"goals": [["perfect_fish", 1, "Breed a perfect fish (every trait 90 or more)"]]},
-	"no_imports": {"name": "No Imports", "days": 90, "survive": true, "rules": {"no_market": true}, "perk": "import_discount", "unlock": "pedestal_green",
+	"no_imports": {"stars": 2, "name": "No Imports", "days": 90, "survive": true, "rules": {"no_market": true}, "perk": "import_discount", "unlock": "pedestal_green",
 		"desc": "The fish market won't sell to you for 3 months. Breed what you sell.",
 		"goals": [["fish_sold", 150, "Sell 150 fish"]]},
 	# --- Customers and reputation ---
-	"perfect_month": {"name": "Perfect Month", "days": 360, "perk": "rep_gain", "unlock": "pedestal_cup",
+	"perfect_month": {"stars": 5, "name": "Perfect Month", "days": 360, "perk": "rep_gain", "unlock": "pedestal_cup",
 		"desc": "A whole month with hardly a disappointed customer: 3 at most, out of at least 40.",
 		"goals": [["perfect_months", 1, "A month with 3 or fewer disappointed customers"]]},
-	"rush_hour": {"name": "Rush Hour", "days": 60, "survive": true, "fail": ["rep_60"],
+	"rush_hour": {"stars": 4, "name": "Rush Hour", "days": 60, "survive": true, "fail": ["rep_60"],
 		"rules": {"traffic_mult": 3.0}, "unlock": "express_counter",
 		"desc": "Three times the customers. Keep reputation above 60% for 2 months.", "goals": []},
-	"picky_clientele": {"name": "Picky Clientele", "days": 150, "rules": {"picky": true}, "unlock": "wishlist_board",
+	"picky_clientele": {"stars": 3, "name": "Picky Clientele", "days": 150, "rules": {"picky": true}, "unlock": "wishlist_board",
 		"desc": "Every customer wants one particular species and won't buy anything else.",
 		"goals": [["fish_sold", 100, "Sell fish to 100 picky customers"]]},
-	"comeback": {"name": "Comeback", "days": 180, "rules": {"start_rep": 20}, "perk": "thick_skin", "unlock": "gold_tank",
+	"comeback": {"stars": 3, "name": "Comeback", "days": 180, "rules": {"start_rep": 20}, "perk": "thick_skin", "unlock": "gold_tank",
 		"desc": "The last owner ruined the shop's name. Start at 20% reputation.",
 		"goals": [["reputation", 70, "Reach 70% reputation"]]},
 	# --- Staff and operations ---
-	"solo_owner": {"name": "Solo Owner", "days": 60, "survive": true, "fail": ["broke"],
+	"solo_owner": {"stars": 3, "name": "Solo Owner", "days": 60, "survive": true, "fail": ["broke"],
 		"rules": {"max_staff": 0, "owner_till": true}, "unlock": "gold_counter",
 		"desc": "No staff for 2 months: you work the till yourself, nobody cleans or stocks.", "goals": []},
-	"skeleton_crew": {"name": "Skeleton Crew", "days": 240, "rules": {"max_staff": 1}, "perk": "first_hire", "unlock": "pedestal_goldfish",
-		"desc": "Only one person on the payroll, ever.",
+	"skeleton_crew": {"stars": 4, "name": "Skeleton Crew", "days": 240, "rules": {"max_staff": 1, "owner_chores": true}, "perk": "first_hire", "unlock": "pedestal_goldfish",
+		"desc": "Only one person on the payroll, ever. After closing you restock the shelves and clean the two dirtiest tanks yourself.",
 		"goals": [["money", 10000, "Have $10,000 in the bank"]]},
-	"clean_machine": {"name": "Clean Machine", "days": 90, "survive": true, "fail": ["dirty"], "perk": "slow_dirt", "unlock": "pedestal_betta",
+	"clean_machine": {"stars": 2, "name": "Clean Machine", "days": 90, "survive": true, "fail": ["dirty"], "perk": "slow_dirt", "unlock": "pedestal_betta",
 		"desc": "Never let a tank with fish in it get dirty (50%) for 3 months.", "goals": []},
-	"power_outage": {"name": "Power Outage", "days": 120, "survive": true, "fail": ["broke_month"],
+	"power_outage": {"stars": 3, "name": "Power Outage", "days": 120, "survive": true, "fail": ["broke_month"],
 		"rules": {"upkeep_mult": 2.0, "blackouts": true}, "unlock": "eco_tank",
 		"desc": "Running costs are doubled and some days the power goes out. Survive 4 months.", "goals": []},
 	# --- Shows and goals ---
-	"show_champion": {"name": "Show Champion", "days": 180, "perk": "show_prizes", "unlock": "gold_trophy_case",
+	"show_champion": {"stars": 4, "name": "Show Champion", "days": 180, "perk": "show_prizes", "unlock": "gold_trophy_case",
 		"desc": "Become the name to beat at the fish shows.",
 		"goals": [["shows_won", 3, "Win 3 fish shows"]]},
-	"underdog": {"name": "Underdog Entry", "days": 240, "unlock": "pedestal_silver",
+	"underdog": {"stars": 4, "name": "Underdog Entry", "days": 240, "unlock": "pedestal_silver",
 		"desc": "Beat the fancy breeders with an ordinary fish.",
 		"goals": [["underdog_wins", 1, "Win a show with a common-variety fish"]]},
-	"speedrun": {"name": "Speedrun", "days": 90, "perk": "expansion_10", "unlock": "gold_plant",
+	"speedrun": {"stars": 2, "name": "Speedrun", "days": 90, "perk": "expansion_10", "unlock": "gold_plant",
 		"desc": "Grow fast: buy a $9,000 wing within 3 months.",
 		"goals": [["plots", 1, "Buy a plot of land (Expand)"]]},
-	"ironman": {"name": "Ironman", "days": 360, "survive": true, "rules": {"speed_lock": true}, "unlock": "gilded_goldfish",
+	"ironman": {"stars": 2, "name": "Ironman", "days": 360, "survive": true, "rules": {"speed_lock": true}, "unlock": "gilded_goldfish",
 		"desc": "One full year at normal speed: no pausing, no fast-forward.", "goals": []},
 	# --- Big goals ---
-	"grand_champion": {"name": "Grand Champion", "days": 240, "unlock": "gold_bowls",
+	"grand_champion": {"stars": 4, "name": "Grand Champion", "days": 240, "unlock": "gold_bowls",
 		"desc": "Take the top prize at a Grand Show.",
 		"goals": [["grand_won", 1, "Win a Grand Show"]]},
-	"crowd_pleaser": {"name": "Crowd Pleaser", "days": 150, "unlock": "gold_bench",
+	"crowd_pleaser": {"stars": 2, "name": "Crowd Pleaser", "days": 150, "unlock": "gold_bench",
 		"desc": "Pack the shop with shoppers.",
 		"goals": [["customers", 750, "Serve 750 customers"]]},
-	"supply_store": {"name": "Supply Store", "days": 120, "unlock": "gold_shelf",
+	"supply_store": {"stars": 2, "name": "Supply Store", "days": 120, "unlock": "gold_shelf",
 		"desc": "Fish food, filters, plushies: sell, sell, sell.",
 		"goals": [["items_sold", 600, "Sell 600 supplies and gifts"]]},
-	"empire": {"name": "Empire Builder", "days": 360, "unlock": "gold_statue",
+	"empire": {"stars": 4, "name": "Empire Builder", "days": 360, "unlock": "gold_statue",
 		"desc": "Grow the shop into something big.",
 		"goals": [["plots", 3, "Own 3 plots of land (Expand)"]]},
-	"hall_famer": {"name": "Hall of Famer", "days": 360, "unlock": "gold_tank_medium",
+	"hall_famer": {"stars": 4, "name": "Hall of Famer", "days": 360, "unlock": "gold_tank_medium",
 		"desc": "Win ribbons and retire the winners in style.",
 		"goals": [["retired", 3, "Retire 3 show winners to the Hall of Fame"]]},
-	"tycoon": {"name": "Tycoon", "days": 720, "unlock": "pedestal_tycoon",
+	"tycoon": {"stars": 5, "name": "Tycoon", "days": 720, "unlock": "pedestal_tycoon",
 		"desc": "The long game: get rich.",
 		"goals": [["money", 100000, "Have $100,000 in the bank"]]},
 }
@@ -190,6 +192,12 @@ static func _shuffle(rng: RandomNumberGenerator, a: Array) -> void:
 
 
 ## "30 days", "4 months", "1 year", "2 years".
+## "★★★☆☆ Hard": the difficulty rating.
+static func stars_text(c: Dictionary) -> String:
+	var n: int = clampi(int(c.get("stars", 3)), 1, 5)
+	return "★".repeat(n) + "☆".repeat(5 - n) + "  " + ["Easy", "Fair", "Tricky", "Hard", "Very hard"][n - 1]
+
+
 static func days_text(days: int) -> String:
 	if days < 60:
 		return "%d days" % days
@@ -211,6 +219,10 @@ static func rules_text(c: Dictionary) -> Array:
 		out.append("No staff at all" if int(r["max_staff"]) == 0 else "At most %d staff" % int(r["max_staff"]))
 	if r.get("owner_till", false):
 		out.append("You serve at the till yourself")
+	if r.get("owner_chores", false):
+		out.append("After closing you restock the shelves and clean the two dirtiest tanks")
+	if r.has("extra_breeders"):
+		out.append("Start with %d extra breeding tank%s" % [int(r["extra_breeders"]), "" if int(r["extra_breeders"]) == 1 else "s"])
 	if r.get("no_market", false):
 		out.append("No fish from the market")
 	if r.get("no_marketing", false):
