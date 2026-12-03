@@ -29,8 +29,8 @@ const LIST := {
 	"shoestring": {"stars": 3, "name": "Shoestring Start", "days": 90, "survive": true, "fail": ["broke"],
 		"rules": {"start_money": 1500}, "perk": "start_cash", "unlock": "gold_rug",
 		"desc": "Begin with no loan and $1,500, and stay above $0 for 3 months.", "goals": []},
-	"debt_free": {"stars": 3, "name": "Debt Free", "days": 180, "rules": {"loan": "large"}, "perk": "low_interest", "unlock": "pedestal_coin",
-		"desc": "Take the large loan, then pay it all off within 6 months.",
+	"debt_free": {"stars": 1, "name": "Debt Free", "days": 180, "rules": {"loan": "large", "start_money": 0, "payoff_lock_days": 60}, "perk": "low_interest", "unlock": "pedestal_coin",
+		"desc": "Start on the large loan with no savings of your own, then pay it all off within 6 months. The bank won't take an early payoff for the first 2 months.",
 		"goals": [["debt_free", 1, "Pay off every loan"]]},
 	"no_marketing": {"stars": 3, "name": "No Marketing", "days": 180, "rules": {"no_marketing": true}, "perk": "word_of_mouth", "unlock": "gold_flowers",
 		"desc": "No flyers, no ads: reputation has to come from happy customers.",
@@ -93,8 +93,8 @@ const LIST := {
 	"show_champion": {"stars": 4, "name": "Show Champion", "days": 180, "perk": "show_prizes", "unlock": "gold_trophy_case",
 		"desc": "Become the name to beat at the fish shows.",
 		"goals": [["shows_won", 3, "Win 3 fish shows"]]},
-	"underdog": {"stars": 4, "name": "Underdog Entry", "days": 240, "unlock": "pedestal_silver",
-		"desc": "Beat the fancy breeders with an ordinary fish.",
+	"underdog": {"stars": 2, "name": "Underdog Entry", "days": 240, "rules": {"rival_bonus": 12}, "unlock": "pedestal_silver",
+		"desc": "Beat the fancy breeders with an ordinary fish. The rivals at these shows are a lot better than usual.",
 		"goals": [["underdog_wins", 1, "Win a show with a common-variety fish"]]},
 	"speedrun": {"stars": 2, "name": "Speedrun", "days": 90, "perk": "expansion_10", "unlock": "gold_plant",
 		"desc": "Grow fast: buy a $9,000 wing within 3 months.",
@@ -221,6 +221,10 @@ static func rules_text(c: Dictionary) -> Array:
 		out.append("You serve at the till yourself")
 	if r.get("owner_chores", false):
 		out.append("After closing you restock the shelves and clean the two dirtiest tanks")
+	if r.has("payoff_lock_days"):
+		out.append("No early loan payoff for the first %s" % days_text(int(r["payoff_lock_days"])))
+	if r.has("rival_bonus"):
+		out.append("Show rivals score +%d" % int(r["rival_bonus"]))
 	if r.has("extra_breeders"):
 		out.append("Start with %d extra breeding tank%s" % [int(r["extra_breeders"]), "" if int(r["extra_breeders"]) == 1 else "s"])
 	if r.get("no_market", false):

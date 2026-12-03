@@ -333,12 +333,21 @@ func _update_alerts() -> void:
 		var keys := missed.keys()
 		keys.sort_custom(func(a, b): return missed[a] > missed[b])
 		_alert_line("Wanted this month: " + ", ".join(PackedStringArray(keys.slice(0, 3).map(func(k): return "%s x%d" % [Data.SPECIES[k]["name"], missed[k]]))), C_ACCENT)
+	var show_left: int = Game.next_show_day() - Game.abs_day
+	if Game.show_entry.is_empty() and show_left <= 3:
+		any = true
+		var when := "today" if show_left <= 0 else ("tomorrow" if show_left == 1 else "in %d days" % show_left)
+		var pick := Game.show_pick()
+		var what := "nothing in storage can enter (Show)"
+		if not pick.is_empty():
+			what = ("auto-enter will send %s" % Data.fish_label(pick)) if Game.auto_enter_shows else "enter a fish (Show)"
+		_alert_line("♛ Show %s, no entry: %s" % [when, what], C_BAD if pick.is_empty() or not Game.auto_enter_shows else C_ACCENT)
 	var finds: Array = Game.fish_storage.filter(func(f): return f.get("new_find", false))
 	for h in world.holding_tanks():
 		finds.append_array(h.fish.filter(func(f): return f.get("new_find", false)))
 	if not finds.is_empty():
 		any = true
-		_alert_line("✦ %d new-variety fish waiting in the back: put them out yourself (Fish)" % finds.size(), C_GOOD)
+		_alert_line("✦ %d new-variety fish waiting in the back: put them out yourself (Fish), or auto-stock takes them after %d days" % [finds.size(), world.NEW_FIND_DAYS], C_GOOD)
 	_alerts.visible = any and not _side.visible and not _start.visible
 	_alerts.reset_size()
 
@@ -633,10 +642,18 @@ func _open(mode: String) -> void:
 	_refresh_side()
 
 
+var _side_scroll_mode := ""
+
+
 func _refresh_side() -> void:
 	if not _side.visible:
 		return
+	# Rebuilding the list mustn't jump it back to the top (buttons moving under the mouse).
+	var scroll := _side_box.get_parent() as ScrollContainer
+	var keep_at := scroll.scroll_vertical if _side_scroll_mode == _side_mode else 0
+	_side_scroll_mode = _side_mode
 	_clear(_side_box)
+	_restore_scroll.call_deferred(scroll, keep_at)
 	match _side_mode:
 		"build":
 			_build_panel()
@@ -751,7 +768,11 @@ func _order_panel() -> void:
 			var auto := OptionButton.new()
 			auto.tooltip_text = "Auto-buy: each morning, order boxes when the stockroom (plus what's coming) drops below this"
 			var cur := int(Game.auto_restock.get(id, 0))
-			for lvl in [0, 10, 20, 40, 60]:
+			var levels := [0, 10, 20, 40, 60]
+			if not levels.has(cur):
+				levels.append(cur)
+				levels.sort()
+			for lvl in levels:
 				auto.add_item("Auto-buy off" if lvl == 0 else "Keep %d+" % lvl)
 				auto.set_item_metadata(auto.item_count - 1, lvl)
 				if lvl == cur:
@@ -1297,6 +1318,12 @@ func _fill_start() -> void:
 			Game.choose_start(id))
 		b.custom_minimum_size.y = 40
 	_perk_picker(_start_body)
+	var prizes: Array = Profile.unlocked_items()
+	if prizes.is_empty():
+		_small(_start_body, "Prizes: beat challenges to win prize items (pedestals, golden tanks and more) to build in any game.")
+	else:
+		_small(_start_body, "Prizes won (%d): %s. Build them from Build > Prizes in this game." % [prizes.size(),
+			", ".join(PackedStringArray(prizes.map(func(id): return Data.ITEMS[id]["name"] if Data.ITEMS.has(id) else Challenges.prize_variety_name(id))))])
 	_small(_start_body, "Whichever you pick, the bank will consider lending you more (up to %d more loans) once you've traded for %d months." % [Data.EXTRA_LOANS, Data.LOAN_WAIT_MONTHS])
 
 
@@ -1387,6 +1414,19 @@ func _challenge_cards(box: Control) -> void:
 		rng.randomize()
 		_dealt = Challenges.deal(rng, Profile.beaten(), _dealt)
 		_fill_start())
+	var any := OptionButton.new()
+	any.add_item("Pick any challenge...")
+	any.set_item_metadata(0, "")
+	for cid in Challenges.LIST:
+		var cc: Dictionary = Challenges.LIST[cid]
+		any.add_item("%s%s  %s" % ["✔ " if Profile.has_beaten(cid) else "", cc["name"], "★".repeat(int(cc.get("stars", 3)))])
+		any.set_item_metadata(any.item_count - 1, cid)
+	any.item_selected.connect(func(i):
+		var cid: String = any.get_item_metadata(i)
+		if cid != "":
+			_dealt = [cid] + _dealt.filter(func(x): return x != cid).slice(0, 2)
+			_fill_start())
+	h.add_child(any)
 	var beaten := Profile.beaten().size()
 	var l := Label.new()
 	l.text = "Challenges beaten: %d / %d" % [beaten, Challenges.LIST.size()]
@@ -2217,8 +2257,16 @@ func _show_panel() -> void:
 	var cls: String = Game.show_class()
 	_heading(_side_box, "%s  (day %d, in %d days)" % [Game.show_title(), Game.next_show_day(), maxi(0, Game.next_show_day() - Game.abs_day)], 16)
 	_small(_side_box, "Entry: " + Game.SHOW_CLASSES[cls]["desc"] + ". Judges score stars first, then how rare the variety is.")
+	var auto := CheckButton.new()
+	auto.text = "Auto-enter my best stored fish if I haven't entered one"
+	auto.button_pressed = Game.auto_enter_shows
+	auto.toggled.connect(func(on):
+		Game.auto_enter_shows = on
+		_update_alerts())
+	_side_box.add_child(auto)
 	if Game.show_entry.is_empty():
-		_small(_side_box, "You haven't entered a fish yet.")
+		var pick := Game.show_pick()
+		_small(_side_box, "You haven't entered a fish yet." + ((" On show day %s goes in (it's kept out of auto-stock until then)." % Data.fish_label(pick)) if Game.auto_enter_shows and not pick.is_empty() else ""))
 	else:
 		var r := _card(_side_box)
 		r.add_child(FishIcon.make(Game.show_entry))
@@ -2578,6 +2626,9 @@ func _show_toast(text: String) -> void:
 	var l := Label.new()
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if text.length() > 70:  # long ones wrap instead of running off the screen
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 500
 	p.add_child(l)
 	_toasts.add_child(p)
 	_toast_timer(p)
@@ -2637,6 +2688,12 @@ func _panel(parent: Control, preset: int) -> PanelContainer:
 	p.set_anchors_preset(preset)
 	parent.add_child(p)
 	return p
+
+
+func _restore_scroll(scroll: ScrollContainer, at: int) -> void:
+	await get_tree().process_frame  # let the new list get its size first
+	if is_instance_valid(scroll):
+		scroll.scroll_vertical = at
 
 
 func _scroll_box(panel: PanelContainer) -> VBoxContainer:

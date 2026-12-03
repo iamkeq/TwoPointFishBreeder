@@ -49,6 +49,8 @@ var abs_day := 1
 var speed := 0
 ## True while the start screen or the game menu is up: time stands still, whatever the speed.
 var hold := false
+## On show day with nothing entered, enter your best eligible fish from storage.
+var auto_enter_shows := true
 ## 0..100, rises with happy customers, falls with disappointed ones.
 var reputation := 50.0
 var marketing := ""
@@ -188,7 +190,8 @@ const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marke
 	"start_choice", "_next_loan_id", "stats", "last_report", "history", "totals", "discovered", "unlocked",
 	"achievements_done", "stars_earned", "show_entry", "show_number", "last_show", "_day_t", "_next_fish_id",
 	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock",
-	"challenge", "challenge_start", "challenge_state", "challenge_fail", "perks", "perks_used", "blackout", "branches"]
+	"challenge", "challenge_start", "challenge_state", "challenge_fail", "perks", "perks_used", "blackout", "branches",
+	"auto_enter_shows"]
 
 
 func time_scale() -> float:
@@ -411,6 +414,7 @@ func add_bred(fry: Array) -> void:
 			for g in fry:
 				if g["species"] + ":" + g["variety"] == key:
 					g["new_find"] = true
+					g["found_day"] = abs_day
 	add_stat("fish_bred", fry.size())
 	for f in fry:
 		if Genetics.is_perfect(f):
@@ -519,7 +523,8 @@ func sell_to_market(id: int) -> int:
 ## one female of each variety (the best).
 func market_surplus(max_stars: int, exact: bool = false) -> Array:
 	var keep := {}
-	var by_best := fish_storage.filter(func(f): return FishData.is_adult(f))
+	var reserved := show_reserved_id()
+	var by_best := fish_storage.filter(func(f): return FishData.is_adult(f) and int(f["id"]) != reserved)
 	by_best.sort_custom(func(a, b): return int(a["stars"]) > int(b["stars"]))
 	var out: Array = []
 	for f in by_best:
@@ -782,6 +787,10 @@ func total_debt() -> int:
 
 ## Pay the rest of a loan off now (if you have the money).
 func pay_off(loan_id: int) -> bool:
+	var lock := int(rule("payoff_lock_days", 0))
+	if lock > 0 and abs_day - challenge_start < lock:
+		notify.emit("Challenge rule: the bank won't take an early payoff until day %d" % (challenge_start + lock))
+		return false
 	for l in loans:
 		if int(l["id"]) == loan_id:
 			if not spend(int(l["owed"]), "loan_repayments"):
@@ -1160,6 +1169,24 @@ func can_enter(f: Dictionary, cls: String = "") -> bool:
 	return true
 
 
+## Your best fish in storage for a show class ({} if none). While nothing is entered it's
+## kept back from auto-stock and branch deliveries, so it's still there on show day.
+func show_pick(cls: String = "") -> Dictionary:
+	var best: Dictionary = {}
+	for f in fish_storage:
+		if can_enter(f, cls) and (best.is_empty() or show_score(f) > show_score(best)):
+			best = f
+	return best
+
+
+## The id of the fish being kept for the next show, or -1.
+func show_reserved_id() -> int:
+	if not show_entry.is_empty() or not auto_enter_shows:
+		return -1
+	var f := show_pick()
+	return int(f["id"]) if not f.is_empty() else -1
+
+
 func show_score(f: Dictionary) -> float:
 	var v := FishData.variety(f["species"], f["variety"])
 	return Genetics.quality(f) + float(v["mult"]) * 9.0
@@ -1187,13 +1214,19 @@ func _run_show() -> void:
 	show_number += 1
 	var grand := is_grand(n)
 	var result := {"title": show_title(n), "grand": grand, "placings": [], "prize": "", "place": 0}
+	if show_entry.is_empty() and auto_enter_shows:
+		var pick := show_pick(show_class(n))
+		if not pick.is_empty():
+			show_entry = take_stored_fish(int(pick["id"]))
+			notify.emit("Auto-entered %s in the %s" % [fish_label(show_entry), show_title(n)])
 	if show_entry.is_empty():
 		notify.emit("The %s went ahead without you" % show_title(n))
 		return
 	# Rivals improve every show but top out where your best fish (5 stars, a rare variety)
 	# can still win a Grand Show.
 	# Slow at first (+1.5 a show for the first six), then +2.5.
-	var strength := minf(98.0, 60.0 + 1.5 * mini(n - 1, 5) + 2.5 * maxi(n - 6, 0)) + (6.0 if grand else 0.0)
+	var strength := minf(98.0, 60.0 + 1.5 * mini(n - 1, 5) + 2.5 * maxi(n - 6, 0)) + (6.0 if grand else 0.0) \
+		+ float(rule("rival_bonus", 0))
 	var entries: Array = []
 	var rivals := ["Mabel's Guppies", "Aqua Bros", "Finley Farms", "The Koi Club", "Reef & Co"]
 	for r in rivals:

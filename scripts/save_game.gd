@@ -20,13 +20,14 @@ static func describe(path: String) -> String:
 	var d := read(path)
 	if d.is_empty():
 		return ""
-	return "%s · $%s" % [d.get("date", "?"), str(d.get("money", "?"))]
+	return "%s · $%s%s" % [d.get("date", "?"), str(d.get("money", "?")), (" · " + String(d["kind"])) if d.has("kind") else ""]
 
 
 static func save(path: String, world: Node) -> bool:
 	var data := {
 		"version": VERSION,
 		"date": Game.date_text(),
+		"kind": Game.challenge_def().get("name", "free play") if Game.challenge != "" else "free play",
 		"money": Game.money,
 		"game": Game.to_dict(),
 		"world": world.to_save(),

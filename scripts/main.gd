@@ -124,6 +124,8 @@ func _ready() -> void:
 	# Test runs (--screenshot) never touch your autosave.
 	if not Array(OS.get_cmdline_user_args()).any(func(x): return String(x).begins_with("--screenshot")):
 		Game.autosave_wanted.connect(func(): SaveGame.save(SaveGame.AUTO, self))
+		# A new game is autosaved straight away, so "Load autosave" is always this game.
+		Game.started.connect(func(): Game.autosave_wanted.emit.call_deferred())
 	Game.staff_changed.connect(_sync_staff)
 	_sync_staff()
 	Game.month_ended.connect(func(_r): _count_showcases())
@@ -325,8 +327,9 @@ func auto_stock(tank: Node) -> int:
 		return 0
 	var want: Dictionary = tank.auto_stock
 	var pool: Array = []
+	var reserved := Game.show_reserved_id()
 	for f in Game.fish_storage:
-		if auto_stock_match(f, want):
+		if int(f["id"]) != reserved and auto_stock_match(f, want):
 			pool.append([f, null])
 	for h in holding_tanks():
 		for f in h.fish:
@@ -353,12 +356,16 @@ func auto_stock(tank: Node) -> int:
 	return moved
 
 
+## Days a newly bred variety is held back from auto-stock (for you to decide first).
+const NEW_FIND_DAYS := 3
+
+
 static func auto_stock_match(f: Dictionary, want: Dictionary) -> bool:
 	var sp: String = want.get("species", "")
 	if (sp != "*" and f["species"] != sp) or not Data.FishData.is_adult(f) or not Data.for_sale(f):
 		return false
-	if f.get("new_find", false):
-		return false  # a new variety waits for you to put it out yourself
+	if f.get("new_find", false) and Game.abs_day - int(f.get("found_day", -99)) < NEW_FIND_DAYS:
+		return false  # a new variety waits a few days for you to put it out yourself
 	var vs: Array = auto_varieties(want)
 	if not vs.is_empty() and not vs.has(f["variety"]):
 		return false

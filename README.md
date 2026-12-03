@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.16.3** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.16.4** (Godot 4.7.2, Forward+). This is the base system.
 
 ## Controls
 
@@ -23,6 +23,16 @@ Version **0.16.3** (Godot 4.7.2, Forward+). This is the base system.
 | Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed (a day is 10 seconds at 1x) |
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
+
+## New in 0.16.4
+
+- Debt Free: no savings of your own and no early payoff for 2 months (no more day-1 win).
+- Underdog Entry: show rivals score 12 points higher.
+- New varieties wait 3 days for you, then auto-stock can put them on display.
+- Shows: auto-enter your best stored fish (on by default; that fish is kept back from auto-stock), and a warning from 3 days out.
+- Pick any challenge from a list on the challenge screen.
+- The free-play screen lists the prizes you've won.
+- Fixes: auto-buy showing "off" while ordering, lists jumping back to the top, the autosave label (new games autosave at once and saves say which game), long messages wrapping.
 
 ## New in 0.16.3
 
