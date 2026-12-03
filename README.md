@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.16.5** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.16.6** (Godot 4.7.2, Forward+). This is the base system.
 
 ## Controls
 
@@ -23,6 +23,15 @@ Version **0.16.5** (Godot 4.7.2, Forward+). This is the base system.
 | Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed (a day is 10 seconds at 1x) |
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
+
+## New in 0.16.6
+
+- Solo Owner: sell 40 fish as well as surviving.
+- Rainbow Shop: 12 kinds of fish on sale in the showroom for 7 days in a row, with a live count.
+- Speedrun: land a third cheaper; the goal is a new wing (the Hall of Fame doesn't count).
+- Challenge cards always show a rules line, and money goals show the monthly pace needed.
+- An alert (with a button) when customers leave empty-handed while grown fish wait in the back.
+- A new game starts at the speed you last played at; the challenge screen no longer jumps after a re-deal.
 
 ## New in 0.16.5
 

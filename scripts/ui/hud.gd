@@ -361,12 +361,30 @@ func _update_alerts() -> void:
 			world.rig.look_at_point(list[_alert_i].global_position)
 			world.tool.select(list[_alert_i]))
 	var missed: Dictionary = Game.stats.get("missed_species", {})
+	if not missed.is_empty() and empty.is_empty():
+		var waiting := 0
+		for f in Game.fish_storage:
+			if FishData.is_adult(f) and Data.for_sale(f) and not f.get("new_find", false):
+				waiting += 1
+		for h in world.holding_tanks():
+			waiting += h.fish.filter(func(f): return FishData.is_adult(f) and Data.for_sale(f)).size()
+		var room := 0
+		for o in world.objects():
+			if o is Tank and o.room() == "show" and o.def["kind"] == "tank":
+				room += o.capacity() - o.fish.size()
+		if waiting > 0 and room > 0:
+			any = true
+			_alert_line("⚠ %d grown fish waiting in the back while customers leave empty-handed" % waiting, C_BAD)
+			_button(_alerts_box, "Stock the showroom tanks", func():
+				var n: int = world.fill_all_showroom()
+				toast("Put %d fish in the showroom tanks" % n if n > 0 else "No room in the showroom tanks")
+				_update_alerts())
 	if not missed.is_empty():
 		any = true
 		var keys := missed.keys()
 		keys.sort_custom(func(a, b): return missed[a] > missed[b])
 		_alert_line("Wanted this month: " + ", ".join(PackedStringArray(keys.slice(0, 3).map(func(k): return "%s x%d" % [Data.SPECIES[k]["name"], missed[k]]))), C_ACCENT)
-	if Game.staff_count("keeper") == 0:
+	if Game.staff_count("keeper") == 0 and Game.max_staff() != 0:
 		var grubby: Array = world.objects().filter(func(o): return o is Tank and not o.fish.is_empty() and not o.in_hall() and o.dirt >= 25.0)
 		if not grubby.is_empty():
 			any = true
@@ -1416,6 +1434,7 @@ func _challenge_cards(box: Control) -> void:
 	_small(box, "A fresh shop with a goal, a time limit and sometimes a twist in the rules. Beat it to unlock its reward for every game: a prize to build (Build > Prizes) or a perk to pick when you start a free-play game. Pick one:")
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
+	row.custom_minimum_size.y = 360  # the same height whichever three are dealt, so nothing below jumps
 	box.add_child(row)
 	for id in _dealt:
 		var ch: Dictionary = Challenges.LIST[id]
@@ -1440,8 +1459,16 @@ func _challenge_cards(box: Control) -> void:
 		lim.text = "Time limit: " + Challenges.days_text(int(ch["days"]))
 		lim.add_theme_color_override("font_color", C_ACCENT)
 		c.add_child(lim)
-		for r in Challenges.rules_text(ch):
+		var rules: Array = Challenges.rules_text(ch)
+		if rules.is_empty():
+			_small(c, "Rules: none, a normal shop")
+		for r in rules:
 			_small(c, "Rule: " + r)
+		for g in ch["goals"]:
+			if g[0] == "money":
+				var start := int(ch.get("rules", {}).get("start_money", Data.START_MONEY))
+				var months := maxf(1.0, float(ch["days"]) / float(Game.DAYS_PER_MONTH))
+				_small(c, "Pace: about $%s profit a month, every month" % _commas(int(round((float(g[1]) - start) / months / 100.0) * 100)))
 		_small(c, "Reward: %s%s" % [Challenges.reward_text(ch), " (unlocked, best %d days)" % Profile.best_days(id) if Profile.has_beaten(id) else ""])
 		var gap := Control.new()
 		gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2429,6 +2456,12 @@ func _goals_panel() -> void:
 			_small(_side_box, "Rule: " + r)
 		for g in ch["goals"]:
 			_goal_bar(g)
+			if g[0] == "rainbow_days" and Game.challenge_state == "active":
+				var k: int = world.kinds_for_sale()
+				var need := int(Game.rule("rainbow_kinds", 12))
+				var rl := _small(_side_box, "On sale now: %d kinds (%d needed). This run: %d day%s." % [k, need,
+					int(Game.totals.get("rainbow_streak", 0)), "" if int(Game.totals.get("rainbow_streak", 0)) == 1 else "s"])
+				rl.add_theme_color_override("font_color", C_GOOD if k >= need else C_ACCENT)
 			if g[0] == "perfect_months" and Game.challenge_state == "active":
 				var n := int(Game.stats.get("unhappy", 0))
 				var l := _small(_side_box, "This month: %d disappointed (%d allowed), %d customers (%d needed)." % [n,

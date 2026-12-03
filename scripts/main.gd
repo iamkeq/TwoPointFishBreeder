@@ -250,7 +250,7 @@ func has_bench() -> bool:
 func kinds_for_sale() -> int:
 	var kinds := {}
 	for o in objects():
-		if o is Tank and o.room() == "show" and not o.is_breeding() and not o.is_holding():
+		if o is Tank and o.room() == "show" and not o.is_breeding() and not o.is_holding() and not o.in_hall() and o.issue != "sick":
 			for f in o.fish:
 				if FishData.is_adult(f) and Data.for_sale(f):
 					kinds[String(f["species"]) + ":" + String(f["variety"])] = true

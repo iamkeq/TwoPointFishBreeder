@@ -48,10 +48,11 @@ const LIST := {
 	"mono_species": {"stars": 3, "name": "Mono-Species", "days": 180, "rules": {"only_species": "guppy"}, "unlock": "royal_guppy",
 		"desc": "Only guppies: customers won't buy anything else here.",
 		"goals": [["fish_income", 5000, "Sell $5,000 of guppies"]]},
-	"rainbow_shop": {"stars": 3, "name": "Rainbow Shop", "days": 180, "unlock": "rainbow_tank",
-		"desc": "A showroom with something for everyone.",
-		"goals": [["kinds_for_sale", 8, "Have 8 different kinds of fish (species and variety) for sale at once"]]},
-	"lucky_genes": {"stars": 3, "name": "Lucky Genes", "days": 360, "perk": "lucky", "unlock": "pedestal_mutant",
+	"rainbow_shop": {"stars": 1, "name": "Rainbow Shop", "days": 180, "unlock": "rainbow_tank",
+		"rules": {"rainbow_kinds": 12},
+		"desc": "A showroom with something for everyone, every day: 12 kinds of fish on sale for a whole week.",
+		"goals": [["rainbow_days", 7, "Keep 12 different kinds of fish (species and variety) on sale in the showroom for 7 days in a row"]]},
+	"lucky_genes": {"stars": 4, "name": "Lucky Genes", "days": 360, "perk": "lucky", "unlock": "pedestal_mutant",
 		"desc": "Mutations are rare. Breed lots of fish and get lucky.",
 		"goals": [["mutations", 3, "Breed 3 different mutations"]]},
 	"fast_breeder": {"stars": 4, "name": "Fast Breeder", "days": 30, "perk": "free_breeder", "unlock": "gold_breeding",
@@ -78,9 +79,10 @@ const LIST := {
 		"desc": "The last owner ruined the shop's name. Start at 20% reputation.",
 		"goals": [["reputation", 70, "Reach 70% reputation"]]},
 	# --- Staff and operations ---
-	"solo_owner": {"stars": 3, "name": "Solo Owner", "days": 60, "survive": true, "fail": ["broke"],
+	"solo_owner": {"stars": 1, "name": "Solo Owner", "days": 60, "survive": true, "fail": ["broke"],
 		"rules": {"max_staff": 0, "owner_till": true}, "unlock": "gold_counter",
-		"desc": "No staff for 2 months: you work the till yourself, nobody cleans or stocks.", "goals": []},
+		"desc": "No staff for 2 months: you work the till yourself, nobody cleans or stocks. And the shop has to keep selling.",
+		"goals": [["fish_sold", 40, "Sell 40 fish"]]},
 	"skeleton_crew": {"stars": 4, "name": "Skeleton Crew", "days": 240, "rules": {"max_staff": 1, "owner_chores": true}, "perk": "first_hire", "unlock": "pedestal_goldfish",
 		"desc": "Only one person on the payroll, ever. After closing you restock the shelves and clean the two dirtiest tanks yourself.",
 		"goals": [["money", 10000, "Have $10,000 in the bank"]]},
@@ -96,9 +98,10 @@ const LIST := {
 	"underdog": {"stars": 2, "name": "Underdog Entry", "days": 240, "rules": {"rival_bonus": 12}, "unlock": "pedestal_silver",
 		"desc": "Beat the fancy breeders with an ordinary fish. The rivals at these shows are a lot better than usual.",
 		"goals": [["underdog_wins", 1, "Win a show with a common-variety fish"]]},
-	"speedrun": {"stars": 2, "name": "Speedrun", "days": 90, "perk": "expansion_10", "unlock": "gold_plant",
-		"desc": "Grow fast: buy a $9,000 wing within 3 months.",
-		"goals": [["plots", 1, "Buy a plot of land (Expand)"]]},
+	"speedrun": {"stars": 5, "name": "Speedrun", "days": 90, "perk": "expansion_10", "unlock": "gold_plant",
+		"rules": {"plot_price_mult": 0.67},
+		"desc": "Grow fast: buy a new wing within 3 months. Land is a third cheaper (a side wing is about $6,000).",
+		"goals": [["wings", 1, "Buy a wing or rear extension (Expand; the Hall of Fame doesn't count)"]]},
 	"ironman": {"stars": 2, "name": "Ironman", "days": 360, "survive": true, "rules": {"speed_lock": true}, "unlock": "gilded_goldfish",
 		"desc": "One full year at normal speed: no pausing, no fast-forward.", "goals": []},
 	# --- Big goals ---
@@ -222,6 +225,8 @@ static func rules_text(c: Dictionary) -> Array:
 		out.append("You serve at the till yourself")
 	if r.get("owner_chores", false):
 		out.append("After closing you restock the shelves and clean the two dirtiest tanks")
+	if r.has("rainbow_kinds"):
+		out.append("Only fish on sale in showroom display tanks count")
 	if r.has("plot_price_mult"):
 		out.append("Plots cost %d%% less" % int(round((1.0 - float(r["plot_price_mult"])) * 100.0)))
 	if r.has("payoff_lock_days"):

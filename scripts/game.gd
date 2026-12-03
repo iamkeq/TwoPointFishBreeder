@@ -49,6 +49,8 @@ var abs_day := 1
 var speed := 0
 ## True while the start screen or the game menu is up: time stands still, whatever the speed.
 var hold := false
+## The last speed you played at (not saved, kept across new games): a new game starts at it.
+var preferred_speed := 1
 ## On show day with nothing entered, enter your best eligible fish from storage.
 var auto_enter_shows := true
 ## 0..100, rises with happy customers, falls with disappointed ones.
@@ -204,6 +206,8 @@ func set_speed(s: int) -> void:
 		speed_changed.emit()
 		return
 	speed = clampi(s, 0, SPEEDS.size() - 1)
+	if speed > 0 and not autoplay:
+		preferred_speed = speed
 	speed_changed.emit()
 
 
@@ -230,6 +234,20 @@ func _process(delta: float) -> void:
 		_next_day()
 
 
+## Rainbow Shop: days in a row with enough kinds of fish on sale (best run in "rainbow_days").
+func _rainbow_day() -> void:
+	var need := int(rule("rainbow_kinds", 0))
+	if need <= 0 or not kinds_probe.is_valid():
+		return
+	var streak := int(totals.get("rainbow_streak", 0))
+	var now := int(kinds_probe.call())
+	streak = streak + 1 if now >= need else 0
+	if streak == 0 and int(totals.get("rainbow_streak", 0)) > 0:
+		notify.emit("Rainbow Shop: only %d kinds on sale today, the run starts again" % now)
+	totals["rainbow_streak"] = streak
+	totals["rainbow_days"] = maxi(int(totals.get("rainbow_days", 0)), streak)
+
+
 func _next_day() -> void:
 	day += 1
 	abs_day += 1
@@ -237,6 +255,7 @@ func _next_day() -> void:
 	if blackout:
 		notify.emit("⚡ Power cut! No customers today, and the tanks are running on batteries.")
 	_unhappy_summary()
+	_rainbow_day()
 	_deliver_orders()
 	_auto_restock()
 	_age_storage()
@@ -727,6 +746,12 @@ func _branch_day() -> void:
 
 # --- Start and loans ---------------------------------------------------------------------
 
+## Unpause a new game at the speed you last played at (normal speed if the rules say so).
+func _start_speed() -> void:
+	speed = 0
+	set_speed(1 if rule("speed_lock", false) else preferred_speed)
+
+
 ## Pick how the shop starts (see Data.STARTS). Unpauses the game.
 func choose_start(id: String) -> void:
 	start_choice = id
@@ -736,7 +761,7 @@ func choose_start(id: String) -> void:
 	if loan != "":
 		_add_loan(loan)
 	started.emit()
-	set_speed(1)
+	_start_speed()
 
 
 func loan_total_owed(id: String) -> int:
@@ -1323,6 +1348,8 @@ func stat_value(key: String) -> float:
 			return discovered.size()
 		"plots":
 			return owned_plots.size()
+		"wings":
+			return owned_plots.filter(func(p): return p != "hall").size()
 		"staff":
 			return staff.size()
 		"showcases":
@@ -1432,7 +1459,7 @@ func choose_challenge(id: String) -> void:
 	money_changed.emit()
 	notify.emit("Challenge: %s. %s Time limit: %s." % [c["name"], c["desc"], Challenges.days_text(int(c["days"]))])
 	started.emit()
-	set_speed(1)
+	_start_speed()
 
 
 func challenge_deadline() -> int:
