@@ -73,6 +73,7 @@ func _ready() -> void:
 	building = Building.new()
 	building.name = "Building"
 	nav.add_child(building)
+	Game.day_passed.connect(_auto_stock_all)
 	building.award_blockers = func():
 		if objects_root == null:
 			return []
@@ -202,6 +203,57 @@ func _on_fish_delivered(list: Array) -> void:
 			"the holding tanks are full" if not holding_tanks().is_empty() else "build a Holding Tank in the back room for them"])
 	else:
 		Game.notify.emit("%d fish delivered to the holding tank, %d to storage (it's full)" % [held, over])
+
+
+## Display tanks set to auto-stock take grown fish of the chosen kind from storage and the
+## holding tanks (never breeding tanks) until they're full, best stars first. Show winners
+## and fish marked "keep" are left where they are. Returns how many went in.
+func auto_stock(tank: Node) -> int:
+	if not (tank is Tank) or tank.auto_stock.is_empty() or tank.is_breeding() or tank.is_holding() or tank.in_hall():
+		return 0
+	var want: Dictionary = tank.auto_stock
+	var pool: Array = []
+	for f in Game.fish_storage:
+		if auto_stock_match(f, want):
+			pool.append([f, null])
+	for h in holding_tanks():
+		for f in h.fish:
+			if auto_stock_match(f, want):
+				pool.append([f, h])
+	pool.sort_custom(func(a, b): return int(a[0]["stars"]) > int(b[0]["stars"]))
+	var moved := 0
+	for p in pool:
+		if tank.fish.size() >= tank.capacity():
+			break
+		var id := int(p[0]["id"])
+		var got: Dictionary = Game.take_stored_fish(id) if p[1] == null else p[1].remove_fish(id)
+		if got.is_empty():
+			continue
+		if tank.add_fish(got):
+			moved += 1
+		elif p[1] == null:
+			Game.store_fish(got)
+		else:
+			p[1].add_fish(got)
+	if moved > 0:
+		objects_changed()
+		Game.fish_changed.emit()
+	return moved
+
+
+static func auto_stock_match(f: Dictionary, want: Dictionary) -> bool:
+	if f["species"] != want.get("species", "") or not Data.FishData.is_adult(f) or not Data.for_sale(f):
+		return false
+	if String(want.get("variety", "")) != "" and f["variety"] != want["variety"]:
+		return false
+	return int(want.get("stars", 0)) == 0 or int(f["stars"]) == int(want["stars"])
+
+
+## Every morning (fry have grown up, fish have arrived) each auto-stock tank is topped up.
+func _auto_stock_all() -> void:
+	for o in objects():
+		if o is Tank and not o.auto_stock.is_empty():
+			auto_stock(o)
 
 
 func holding_tanks() -> Array:
@@ -829,6 +881,20 @@ func _shoot(path: String) -> void:
 			hud._flt.species = fv[0]
 			if fv.size() > 1:
 				hud._flt.stars = int(fv[1])
+		elif arg.begins_with("--auto-buy="):
+			# Test only: --auto-buy=product,level turns on auto-buy (and prints what it does).
+			var av := arg.substr(11).split(",")
+			Game.auto_restock[av[0]] = int(av[1])
+			Game.notify.connect(func(t): if t.begins_with("Ordered") or t.begins_with("Auto-buy"): print("AUTOBUY day=", Game.abs_day, " stock=", Game.stockroom.get(av[0], 0), " ", t))
+		elif arg.begins_with("--auto-stock="):
+			# Test only: --auto-stock=species[,variety[,stars]] on the first display tank.
+			var sv := arg.substr(13).split(",")
+			for o in objects():
+				if o is Tank and o.def.get("kind", "") == "tank":
+					o.auto_stock = {"species": sv[0], "variety": sv[1] if sv.size() > 1 else "", "stars": int(sv[2]) if sv.size() > 2 else 0}
+					print("AUTOSTOCK set ", o.auto_stock, " fish=", o.fish.size(), "/", o.capacity())
+					Game.day_passed.connect(func(): print("AUTOSTOCK day=", Game.abs_day, " fish=", o.fish.size(), "/", o.capacity(), " ", o.fish.map(func(f): return "%s%d" % [f["variety"], int(f["stars"])])))
+					break
 		elif arg.begins_with("--select-tank="):
 			# Test only: select the first tank of this kind (tank, breeding, holding).
 			for o in objects():
@@ -843,6 +909,21 @@ func _shoot(path: String) -> void:
 	await get_tree().create_timer(wait).timeout
 	if args.has("--save"):
 		save_game()
+	if args.has("--fill-holding") and not holding_tanks().is_empty():
+		# Test only: move every stored fish into the first holding tank, then select it.
+		var ht: Node = holding_tanks()[0]
+		for f in Game.fish_storage.duplicate():
+			if ht.fish.size() < ht.capacity():
+				ht.add_fish(Game.take_stored_fish(int(f["id"])))
+		tool.select(ht)
+		await get_tree().process_frame
+	if args.has("--show-popup"):
+		# Test only: the new-show pop-up (skipped while the bot plays).
+		Game.autoplay = false
+		hud._modal.visible = false
+		hud._next_show_popup()
+		await get_tree().process_frame
+		await get_tree().process_frame
 	if args.has("--last-report") and not Game.history.is_empty():
 		# Test only: show the latest monthly report for the screenshot.
 		hud._modal.visible = false
@@ -1054,9 +1135,18 @@ func _smart_player() -> void:
 					if f["species"] == sp and f.get("sex", "m") == sex and Data.FishData.is_adult(f) and Data.FishData.days_left(f) > 30:
 						if pick.is_empty() or int(f["stars"]) > int(pick["stars"]):
 							pick = f
+				# None in storage? Take a young one back out of a showroom tank.
+				var from_tank: Node = null
+				if pick.is_empty():
+					for o in objects().filter(func(x): return x is Tank and x.room() == "show"):
+						for f in o.fish:
+							if f["species"] == sp and f.get("sex", "m") == sex and Data.FishData.is_adult(f) and Data.FishData.days_left(f) > 30 and Data.for_sale(f):
+								if pick.is_empty() or int(f["stars"]) > int(pick["stars"]):
+									pick = f
+									from_tank = o
 				if pick.is_empty():
 					break
-				b.add_fish(Game.take_stored_fish(int(pick["id"])))
+				b.add_fish(Game.take_stored_fish(int(pick["id"])) if from_tank == null else from_tank.remove_fish(int(pick["id"])))
 				have += 1
 	# Supplies: same as the plain test player.
 	for id in Data.PRODUCTS:
@@ -1106,6 +1196,13 @@ func _smart_player() -> void:
 		var t := _build_free("tank_medium", "show")
 		if t != null:
 			_build_free("plant", "show", t.position)
+	var brd: Array = []
+	for b in objects().filter(func(o): return o is Tank and o.is_breeding()):
+		var bits: Array = []
+		for f in b.fish:
+			bits.append("%s%s%d" % [String(f["species"]).left(2), f.get("sex", "?"), Data.FishData.days_left(f)])
+		brd.append("/".join(bits) + ("|ok" if b.breeding_plan()["ok"] else "|NO") + "|d%d" % int(b.dirt))
+	print("BREED ", d, " ", brd)
 	print("DAY ", d, " cust_in_shop=", customers_root.get_child_count(), " hall=", hall_prestige(), " awards=", Game.awards.size(), " wins=", Game.totals["shows_won"], " grand=", Game.totals["grand_won"], " unlocked=", Game.unlocked.size(), " retired=", objects().filter(func(o): return o is BowlShelf).reduce(func(a, o): return a + o.retired.size(), 0), " died=", Game.stats.get("fish_died", 0), " money=", Game.money, " storage=", Game.fish_storage.size(), " waiting_adults=", adults_waiting,
 		" show_tanks=", shows.size(), " show_fish=", shows.reduce(func(a, o): return a + o.fish.size(), 0),
 		" appeal=", int(showroom_appeal()), " rate=", snappedf(customer_rate(), 0.01), " rep=", int(Game.reputation),
@@ -1216,6 +1313,8 @@ func to_save() -> Dictionary:
 		if o is Tank:
 			e["fish"] = o.fish.duplicate(true)
 			e["showcase"] = o.showcase
+			if not o.auto_stock.is_empty():
+				e["auto_stock"] = o.auto_stock.duplicate()
 			e["dirt"] = o.dirt
 			e["breed_days"] = o.breed_days
 		elif o is Shelf:
@@ -1239,6 +1338,9 @@ func _restore(w: Dictionary) -> void:
 			o._update_water()
 			if e.get("showcase", false):
 				o.set_showcase(true)
+			var want: Dictionary = e.get("auto_stock", {})
+			if Data.SPECIES.has(want.get("species", "")):
+				o.auto_stock = want
 		elif o is Shelf:
 			o.restore(e.get("slots"), str(e.get("product", "")), int(e.get("units", 0)))
 		elif o is BowlShelf:

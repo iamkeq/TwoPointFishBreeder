@@ -39,6 +39,8 @@ var _side_mode := ""
 var _build_cat := "Tanks"
 var _order_tab := "Supplies"
 var _fish_tab := "Storage"
+## Piles of identical fish the player has opened up to see one by one (by pile key).
+var _open_piles := {}
 ## Fish market picks per species: {"variety", "sex", "stars"}.
 var _market := {}
 var _modal: PanelContainer
@@ -112,7 +114,9 @@ func _ready() -> void:
 	_modal = _panel(root, Control.PRESET_CENTER)
 	_modal.custom_minimum_size = Vector2(560, 0)
 	_modal.visible = false
-	Game.show_result.connect(func(r): _auto_pop(_show_show_result.bind(r)))
+	Game.show_result.connect(func(r):
+		_auto_pop(_show_show_result.bind(r))
+		_auto_pop(_next_show_popup))
 	Game.goals_changed.connect(_on_goals_changed)
 	Game.money_changed.connect(_update_top)
 	Game.speed_changed.connect(_update_top)
@@ -500,7 +504,7 @@ func _order_panel() -> void:
 		b.toggle_mode = true
 		b.set_pressed_no_signal(tab == _order_tab)
 	if _order_tab == "Supplies":
-		_small(_side_box, "Boxes arrive in the back room tomorrow; shelves fill themselves from there.")
+		_small(_side_box, "Boxes arrive in the back room tomorrow; your Stocker fills the shelves from there. Auto-buy reorders a product each morning when the stockroom runs low.")
 		for id in Data.PRODUCTS:
 			var p: Dictionary = Data.PRODUCTS[id]
 			var box := _card(_side_box)
@@ -516,6 +520,19 @@ func _order_panel() -> void:
 			var cost: int = int(p["cost"]) * int(p["box"])
 			var b := _button(box, "Box of %d\n$%d" % [p["box"], cost], func(): Game.order_supplies(id))
 			b.disabled = not Game.can_afford(cost)
+			var auto := OptionButton.new()
+			auto.tooltip_text = "Auto-buy: each morning, order boxes when the stockroom (plus what's coming) drops below this"
+			var cur := int(Game.auto_restock.get(id, 0))
+			for lvl in [0, 10, 20, 40, 60]:
+				auto.add_item("Auto-buy off" if lvl == 0 else "Keep %d+" % lvl)
+				auto.set_item_metadata(auto.item_count - 1, lvl)
+				if lvl == cur:
+					auto.select(auto.item_count - 1)
+			auto.item_selected.connect(func(i):
+				Game.auto_restock[id] = int(auto.get_item_metadata(i))
+				Game._auto_restock()
+				_refresh_side())
+			_side_box.add_child(auto)
 	else:
 		_small(_side_box, "The fish market delivers adults tomorrow, into your holding tank in the back room. Market fish cost more than customers pay: the money is in breeding them.")
 		var space: int = world.holding_space()
@@ -599,36 +616,42 @@ func _fish_panel() -> void:
 	var sorted := _filtered_storage(_side_box)
 	if not sorted.is_empty():
 		_bulk_fish_actions(sorted)
-	for f in sorted:
+	var one_st := func(f):
 		var r := _card(_side_box)
 		r.add_child(_fish_pic(f))
-		var l := Label.new()
-		l.text = Data.fish_label(f) + ("" if not FishData.is_adult(f) else "\n$%d" % Data.fish_price(f))
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		r.add_child(l)
+		var price: String = "" if not FishData.is_adult(f) else "\n$%d" % Data.fish_price(f)
+		_wrap_label(r, Data.fish_label(f) + price)
 		if Game.can_enter(f):
 			_button(r, "Enter\nshow", func():
 				Game.enter_show(Game.take_stored_fish(int(f["id"])))
 				_refresh_side())
+	var pile_st := func(r, fs):
+		var ok: Array = fs.filter(func(x): return Game.can_enter(x))
+		if not ok.is_empty():
+			ok.sort_custom(func(a, b): return Game.show_score(a) > Game.show_score(b))
+			_button(r, "Enter best in show", func():
+				Game.enter_show(Game.take_stored_fish(int(ok[0]["id"])))
+				_refresh_side())
+	_pile_rows(_side_box, sorted, null, _refresh_side, one_st, pile_st)
 
 
-## Bulk-sell surplus grown fish to the market by quality (never 4-5 stars; the best
-## male and female of each variety and anything with a ribbon stay).
+## Bulk-sell surplus grown fish to the market, one star level per button (the best
+## male and female of each variety and anything with a ribbon or marked Keep stay).
 func _market_sell_row() -> void:
 	var any := false
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	for max_stars in [1, 2, 3]:
-		var fish: Array = Game.market_surplus(max_stars)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 6)
+	for stars in [1, 2, 3, 4, 5]:
+		var fish: Array = Game.market_surplus(stars, true)
 		if fish.is_empty():
 			continue
 		any = true
 		var total := 0
 		for f in fish:
 			total += Data.market_buy_price(f)
-		var b := _button(row, "%s
-%d fish, $%d" % ["1★" if max_stars == 1 else "1–%d★" % max_stars, fish.size(), total], func():
+		var b := _button(row, "%d★
+%d fish, $%d" % [stars, fish.size(), total], func():
 			var got := 0
 			for f in fish:
 				got += Game.sell_to_market(int(f["id"]))
@@ -639,8 +662,134 @@ func _market_sell_row() -> void:
 		row.queue_free()
 		return
 	_heading(_side_box, "Too many fish? Sell to the market", 15)
-	_small(_side_box, "The market pays %d%% of the shop price. It keeps back your best ♂ and ♀ of each variety and any show winners." % int(Data.MARKET_BUY_MULT * 100))
+	_small(_side_box, "The market pays %d%% of the shop price. Each button sells one star level. Your best ♂ and ♀ of each variety, show winners and fish marked Keep stay." % int(Data.MARKET_BUY_MULT * 100))
 	_side_box.add_child(row)
+
+
+## Groups fish of the same species, variety and stars into piles (fry by age, as they grow
+## up on different days). Show winners and kept fish always get their own row. Each pile is
+## [key, fish], youngest first, in the order the list had them.
+func _piles(list: Array) -> Array:
+	var order: Array = []
+	var by := {}
+	for f in list:
+		var k := _pile_key(f)
+		if not by.has(k):
+			by[k] = []
+			order.append(k)
+		by[k].append(f)
+	var out: Array = []
+	for k in order:
+		var fs: Array = by[k]
+		fs.sort_custom(func(a, b): return FishData.days_left(a) > FishData.days_left(b))
+		out.append([k, fs])
+	return out
+
+
+func _pile_key(f: Dictionary) -> String:
+	if not Data.for_sale(f):
+		return "id%d" % int(f["id"])
+	var stage := "a" if FishData.is_adult(f) else "f%d" % int(f.get("age", 0))
+	return "%s|%s|%d|%s" % [f["species"], f["variety"], int(f["stars"]), stage]
+
+
+## Lists fish as piles: one row per kind with a count and the pile's buttons (`many` gets the
+## row and the pile's fish); a pile of one, or one opened with "List", uses `single` per fish.
+func _pile_rows(box: Control, list: Array, for_tank: Node, refresh: Callable, single: Callable, many: Callable) -> void:
+	for p in _piles(list):
+		var key: String = p[0]
+		var fs: Array = p[1]
+		if fs.size() == 1:
+			single.call(fs[0])
+			continue
+		var f: Dictionary = fs[0]
+		var r := _card(box)
+		r.add_child(_fish_pic(f, for_tank))
+		var m: int = fs.filter(func(x): return x.get("sex", "m") == "m").size()
+		var text := "%s  x%d\n%d ♂   %d ♀" % [Data.fish_label(f), fs.size(), m, fs.size() - m]
+		if FishData.is_adult(f):
+			text += "   $%d each" % Data.fish_price(f)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(col)
+		_wrap_label(col, text)
+		var btns := HFlowContainer.new()
+		btns.add_theme_constant_override("h_separation", 4)
+		btns.add_theme_constant_override("v_separation", 4)
+		col.add_child(btns)
+		many.call(btns, fs)
+		var open := _open_piles.has(key)
+		var lb := _button(btns, "Hide" if open else "List", func():
+			if _open_piles.has(key):
+				_open_piles.erase(key)
+			else:
+				_open_piles[key] = true
+			refresh.call())
+		lb.tooltip_text = "Show these fish one by one" if not open else "Fold them back into a pile"
+		if open:
+			for g in fs:
+				single.call(g)
+
+
+func _wrap_label(parent: Control, text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(l)
+	return l
+
+
+## A display tank's auto-stock choice: the species (or Off), variety and stars to keep it
+## topped up with from storage and the holding tanks.
+func _auto_stock_ui(tank: Node) -> void:
+	var want: Dictionary = tank.auto_stock
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 6)
+	_sel_box.add_child(row)
+	var cap := Label.new()
+	cap.text = "Auto-stock:"
+	row.add_child(cap)
+	var sp_opts: Array = [["Off", ""]]
+	for s in Data.SPECIES:
+		sp_opts.append([Data.SPECIES[s]["name"], s])
+	_auto_pick(row, sp_opts, String(want.get("species", "")), func(v):
+		tank.auto_stock = {} if v == "" else {"species": v, "variety": "", "stars": 0}
+		_auto_stock_now(tank))
+	if want.is_empty():
+		return
+	var sp: String = want["species"]
+	var v_opts: Array = [["Any variety", ""]]
+	for v in FishData.VARIETIES.get(sp, {}):
+		var info: Dictionary = FishData.VARIETIES[sp][v]
+		if info["kind"] == "common" or Game.discovered.has(sp + ":" + v) or v == want.get("variety", ""):
+			v_opts.append([info["name"], v])
+	_auto_pick(row, v_opts, String(want.get("variety", "")), func(v):
+		tank.auto_stock["variety"] = v
+		_auto_stock_now(tank))
+	_auto_pick(row, [["Any stars", 0], ["1★", 1], ["2★", 2], ["3★", 3], ["4★", 4], ["5★", 5]], int(want.get("stars", 0)), func(v):
+		tank.auto_stock["stars"] = v
+		_auto_stock_now(tank))
+	_small(_sel_box, "Keeps this tank full of grown fish of this kind from storage and the holding tanks (never breeding tanks), best stars first: right after each sale and every morning. Pick a star level to keep your best fish back. Show winners and fish marked Keep stay put.")
+
+
+func _auto_pick(parent: Control, opts: Array, current: Variant, on_pick: Callable) -> void:
+	var ob := OptionButton.new()
+	ob.fit_to_longest_item = false
+	for o in opts:
+		ob.add_item(o[0])
+		ob.set_item_metadata(ob.item_count - 1, o[1])
+		if o[1] == current:
+			ob.select(ob.item_count - 1)
+	ob.item_selected.connect(func(i): on_pick.call(ob.get_item_metadata(i)))
+	parent.add_child(ob)
+
+
+func _auto_stock_now(tank: Node) -> void:
+	var n: int = world.auto_stock(tank)
+	if n > 0:
+		toast("Auto-stocked %d fish into the %s" % [n, _tank_name(tank)])
+	_refresh_selection()
 
 
 func _fish_sort(f: Dictionary) -> String:
@@ -956,13 +1105,22 @@ func _tank_section(tank: Node) -> void:
 			world.objects_changed()
 			_refresh_selection())
 		_sel_box.add_child(sc)
+		_auto_stock_ui(tank)
 	if tank.is_breeding():
 		_button(_sel_box, "Breeding forecast", func(): _breeding_forecast(tank))
-	_heading(_sel_box, "Add from storage", 16)
-	if Game.fish_storage.is_empty():
-		_small(_sel_box, "Storage is empty. Order fish or breed them.")
+	if tank.is_holding() and not tank.fish.is_empty():
+		_heading(_sel_box, "Move fish from this tank", 16)
+		var mine := _filtered_storage(_sel_box, tank.fish)
+		if not mine.is_empty():
+			_bulk_fish_actions(mine, _sel_box, tank)
+	# A holding tank sends fish on (above) rather than taking them in.
+	var pool := [] if tank.is_holding() else _fish_pool(tank)
+	if not tank.is_holding():
+		_heading(_sel_box, "Add from storage and holding tanks", 16)
+	if pool.is_empty() and not tank.is_holding():
+		_small(_sel_box, "No fish in storage or holding tanks. Order fish or breed them.")
 	var full: bool = tank.fish.size() >= tank.capacity()
-	var sorted := _filtered_storage(_sel_box)
+	var sorted := _filtered_storage(_sel_box, pool)
 	if not sorted.is_empty():
 		var room: int = tank.capacity() - tank.fish.size()
 		var n := mini(room, sorted.size())
@@ -974,42 +1132,56 @@ func _tank_section(tank: Node) -> void:
 		all_btn.disabled = full
 	_heading(_sel_box, "In this tank (%d/%d)" % [tank.fish.size(), tank.capacity()], 16)
 	_small(_sel_box, "Click a fish's picture for a closer look.")
-	for f in tank.fish:
+	var priced: bool = not (tank.is_breeding() or tank.is_holding() or tank.in_hall())
+	var one_in := func(f):
 		var r := _card(_sel_box)
 		r.add_child(_fish_pic(f))
-		var l := Label.new()
-		var price := "" if tank.is_breeding() or tank.is_holding() or tank.in_hall() or not FishData.is_adult(f) else "\n$%d" % tank.price_of(f)
-		l.text = Data.fish_label(f) + price
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		r.add_child(l)
+		var price: String = "\n$%d" % tank.price_of(f) if priced and FishData.is_adult(f) else ""
+		_wrap_label(r, Data.fish_label(f) + price)
 		_button(r, "Take\nout", func():
 			Game.store_fish(tank.remove_fish(int(f["id"])))
 			_refresh_selection())
+	var pile_in := func(r, fs):
+		_button(r, "Take out 1", func():
+			Game.store_fish(tank.remove_fish(int(fs[0]["id"])))
+			_refresh_selection())
+		_button(r, "Take out all", func():
+			for g in fs:
+				Game.store_fish(tank.remove_fish(int(g["id"])))
+			_refresh_selection())
+	_pile_rows(_sel_box, tank.fish.duplicate(), null, _refresh_selection, one_in, pile_in)
 	if not sorted.is_empty():
-		_heading(_sel_box, "Matching fish in storage", 16)
-	for f in sorted:
+		_heading(_sel_box, "Matching fish", 16)
+	var put_in := func(list: Array):
+		_move_to_tank(list, tank)
+		_refresh_selection()
+		if tank.is_breeding():
+			_breeding_forecast(tank)
+	var one_match := func(f):
 		var r := _card(_sel_box)
 		r.add_child(_fish_pic(f, tank))
-		var l := Label.new()
-		l.text = Data.fish_label(f)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		r.add_child(l)
-		var b := _button(r, "Put\nin", func():
-			var got := Game.take_stored_fish(int(f["id"]))
-			if not got.is_empty() and not tank.add_fish(got):
-				Game.store_fish(got)
-			_refresh_selection()
-			if tank.is_breeding():
-				_breeding_forecast(tank))
+		var where: String = "\n(holding tank)" if _holder_of(f) != null else ""
+		_wrap_label(r, Data.fish_label(f) + where)
+		var b := _button(r, "Put\nin", func(): put_in.call([f]))
 		b.disabled = full
+	var pile_match := func(r, fs):
+		var males: Array = fs.filter(func(x): return x.get("sex", "m") == "m")
+		var females: Array = fs.filter(func(x): return x.get("sex", "m") != "m")
+		if not males.is_empty() and not females.is_empty():
+			_button(r, "Put in 1 ♂", func(): put_in.call([males[0]])).disabled = full
+			_button(r, "Put in 1 ♀", func(): put_in.call([females[0]])).disabled = full
+		else:
+			_button(r, "Put in 1", func(): put_in.call([fs[0]])).disabled = full
+		_button(r, "Put in all", func(): put_in.call(fs)).disabled = full
+	_pile_rows(_sel_box, sorted, tank, _refresh_selection, one_match, pile_match)
 
 
 ## Filter drop-downs (species, variety, stars, sex, age) above a storage list, shared by
 ## the Fish panel and a selected tank. Returns the matching stored fish, sorted.
-func _filtered_storage(box: Control) -> Array:
-	if Game.fish_storage.is_empty():
+func _filtered_storage(box: Control, source: Array = []) -> Array:
+	if source.is_empty():
+		source = Game.fish_storage
+	if source.is_empty():
 		return []
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 6)
@@ -1017,12 +1189,12 @@ func _filtered_storage(box: Control) -> Array:
 	box.add_child(flow)
 	var species: Array = []
 	var varieties: Array = []
-	for f in Game.fish_storage:
+	for f in source:
 		if not species.has(f["species"]):
 			species.append(f["species"])
 	if not species.has(_flt.species):
 		_flt.species = ""
-	for f in Game.fish_storage:
+	for f in source:
 		if f["species"] == _flt.species and not varieties.has(f["variety"]):
 			varieties.append(f["variety"])
 	if not varieties.has(_flt.variety):
@@ -1039,15 +1211,16 @@ func _filtered_storage(box: Control) -> Array:
 	_filter_pick(flow, "stars", [["Any stars", 0], ["1★", 1], ["2★", 2], ["3★", 3], ["4★", 4], ["5★", 5]])
 	_filter_pick(flow, "sex", [["♂ and ♀", ""], ["♂ only", "m"], ["♀ only", "f"]])
 	_filter_pick(flow, "age", [["Any age", ""], ["Adults", "adult"], ["Fry", "fry"]])
-	var out := Game.fish_storage.filter(_passes_filter)
+	var out := source.filter(_passes_filter)
 	out.sort_custom(func(a, b): return _fish_sort(a) < _fish_sort(b))
 	if out.is_empty():
-		_small(box, "No fish in storage match these filters.")
+		_small(box, "No fish match these filters.")
 	return out
 
 
 func _filter_pick(parent: Control, key: String, opts: Array) -> void:
 	var ob := OptionButton.new()
+	ob.fit_to_longest_item = false
 	for o in opts:
 		ob.add_item(o[0])
 		ob.set_item_metadata(ob.item_count - 1, o[1])
@@ -1084,21 +1257,50 @@ func _move_to_tank(list: Array, tank: Node) -> int:
 	for f in list:
 		if tank.fish.size() >= tank.capacity():
 			break
-		var got := Game.take_stored_fish(int(f["id"]))
+		var holder: Node = _holder_of(f)
+		if holder == tank:
+			continue
+		var got: Dictionary = holder.remove_fish(int(f["id"])) if holder != null else Game.take_stored_fish(int(f["id"]))
 		if got.is_empty():
 			continue
 		if tank.add_fish(got):
 			moved += 1
+		elif holder != null:
+			holder.add_fish(got)
 		else:
 			Game.store_fish(got)
+	if moved > 0:
+		world.objects_changed()
+		Game.fish_changed.emit()
 	return moved
 
 
+## Fish that can be moved into `target`: everything in storage plus the fish in holding tanks
+## (never breeding tanks, display tanks or the Hall of Fame), leaving out the target itself.
+func _fish_pool(target: Node = null) -> Array:
+	var pool: Array = Game.fish_storage.duplicate()
+	for o in world.holding_tanks():
+		if o != target:
+			pool.append_array(o.fish)
+	return pool
+
+
+## The holding tank a fish is swimming in, or null if it's in storage.
+func _holder_of(f: Dictionary) -> Node:
+	var id := int(f["id"])
+	for o in world.holding_tanks():
+		if o.fish.any(func(x): return int(x["id"]) == id):
+			return o
+	return null
+
+
 ## Fish panel: move the filtered fish into a chosen tank, or sell them to the market.
-func _bulk_fish_actions(list: Array) -> void:
+func _bulk_fish_actions(list: Array, box: Control = null, from: Node = null) -> void:
+	if box == null:
+		box = _side_box
 	var tanks: Array = []
 	for o in world.objects():
-		if o is Tank and not o.in_hall() and o.fish.size() < o.capacity():
+		if o is Tank and o != from and not o.in_hall() and o.fish.size() < o.capacity():
 			# Display tanks first, then breeding and holding tanks.
 			if o.is_breeding() or o.is_holding():
 				tanks.append(o)
@@ -1106,13 +1308,15 @@ func _bulk_fish_actions(list: Array) -> void:
 				tanks.push_front(o)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	_side_box.add_child(row)
+	box.add_child(row)
 	if tanks.is_empty():
 		_small(row, "Every tank is full.")
 	else:
 		var pick := OptionButton.new()
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pick.clip_text = true
+		pick.fit_to_longest_item = false
+		pick.custom_minimum_size.x = 120
 		for tk in tanks:
 			pick.add_item("%s (room for %d)" % [_tank_name(tk), tk.capacity() - tk.fish.size()])
 		row.add_child(pick)
@@ -1120,15 +1324,17 @@ func _bulk_fish_actions(list: Array) -> void:
 			var tk: Node = tanks[pick.selected]
 			var moved := _move_to_tank(list, tk)
 			toast("Moved %d fish into the %s" % [moved, _tank_name(tk)])
-			world.objects_changed()
-			_refresh_side())
+			_refresh_side()
+			_refresh_selection())
+	if from != null:
+		return  # selling to the market is from storage only
 	var adults := list.filter(func(f): return FishData.is_adult(f) and int(f.get("ribbon", 0)) == 0)
 	if adults.is_empty():
 		return
 	var total := 0
 	for f in adults:
 		total += Data.market_buy_price(f)
-	var sell := _button(_side_box, "Sell %d matching adults to the market ($%s)" % [adults.size(), _commas(total)], func(): pass)
+	var sell := _button(box, "Sell %d matching adults to the market ($%s)" % [adults.size(), _commas(total)], func(): pass)
 	sell.tooltip_text = "Fry and show winners are never sold. Click twice to confirm."
 	sell.pressed.connect(func():
 		if not sell.has_meta("armed"):
@@ -1625,6 +1831,45 @@ func _show_show_result(r: Dictionary) -> void:
 	_small(v, "Prize: " + r["prize"])
 	var ok := _button(v, "Close", func(): _modal.visible = false)
 	ok.custom_minimum_size.y = 36
+	_pop(_modal)
+
+
+## Pop-up when a new show is announced: its class, the best fish you could enter (from
+## storage), and Enter / Decide later.
+func _next_show_popup() -> void:
+	if Game.autoplay or _start.visible:
+		return
+	_clear(_modal)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	_modal.add_child(v)
+	var left: int = Game.next_show_day() - Game.abs_day
+	_heading(v, "Next show: %s" % Game.show_title(), 22)
+	var cls: Dictionary = Game.SHOW_CLASSES[Game.show_class()]
+	_small(v, "In %d days (day %d). %s. Prizes $%d / $%d / $%d%s." % [left, Game.next_show_day(), cls["desc"],
+		Game.SHOW_PRIZES[0] * (3 if Game.is_grand() else 1), Game.SHOW_PRIZES[1] * (3 if Game.is_grand() else 1),
+		Game.SHOW_PRIZES[2] * (3 if Game.is_grand() else 1), "; a win unlocks a new variety" if Game.is_grand() else ""])
+	var ok := Game.fish_storage.filter(func(f): return Game.can_enter(f))
+	ok.sort_custom(func(a, b): return Game.show_score(a) > Game.show_score(b))
+	if not Game.show_entry.is_empty():
+		_small(v, "Entered now: " + Data.fish_label(Game.show_entry))
+	if ok.is_empty():
+		_small(v, "Nothing in storage can enter yet. Take a fish that fits out of a tank (into storage) and enter it from the Show panel.")
+	else:
+		_small(v, "Your best fish in storage for this class:")
+		for f in ok.slice(0, 5):
+			var r := _card(v)
+			r.add_child(_fish_pic(f))
+			var l := Label.new()
+			l.text = Data.fish_label(f)
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			r.add_child(l)
+			_button(r, "Enter", func():
+				Game.enter_show(Game.take_stored_fish(int(f["id"])))
+				_modal.visible = false
+				_refresh_side())
+	var later := _button(v, "Decide later", func(): _modal.visible = false)
+	later.custom_minimum_size.y = 36
 	_pop(_modal)
 
 

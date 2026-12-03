@@ -40,10 +40,18 @@ Version **0.13.0** (Godot 4.7.2, Forward+). This is the base system.
   ribbons), and put it straight into any tank from there.
 - **Selling surplus**: the fish market buys grown fish from storage at 40% of the shop
   price (far below what it charges, so it's only for clearing extras). Sell one from its
-  close-up, or in bulk from Fish storage (1★, 1–2★ or 1–3★). Bulk selling keeps your
-  best male and female of each variety and any show winners.
-- **Filters**: Fish storage and a selected tank's "Add from storage" list have drop-downs for
-  species, variety, stars, sex and age. On a tank, **Put in all matching** moves every fish that
+  close-up, or in bulk from Fish storage, one star level per button (1★ to 5★). Bulk selling
+  keeps your best male and female of each variety, show winners and fish marked Keep.
+- **Filters**: Fish storage and a selected tank's "Add from storage and holding tanks" list have
+  drop-downs for species, variety, stars, sex and age. Fish in holding tanks can go to any other
+  tank; fish in breeding tanks are never pulled out by these bulk moves.
+- **Piles**: fish lists group identical fish (same species, variety and stars; fry by age) into
+  one row with a count and the ♂/♀ split. Put in or take out one (of each sex) or the whole
+  pile, or click **List** to see them one by one. Show winners and kept fish get their own row.
+- **Auto-stock**: pick a species (and optionally a variety and star level) on a display tank
+  and it keeps itself full of grown fish of that kind from storage and the holding tanks
+  (never breeding tanks), best stars first, right after each sale and every morning. Pick a
+  star level if you want to keep your best fish back for breeding and shows. On a tank, **Put in all matching** moves every fish that
   matches (e.g. all 2★ Red Guppies) until the tank is full. In the Fish panel, **Move** sends the
   matching fish to a tank you pick, and **Sell matching adults** sells them to the market
   (click twice to confirm; fry and show winners are never sold).
@@ -103,12 +111,16 @@ Version **0.13.0** (Godot 4.7.2, Forward+). This is the base system.
   variety earns a bonus. The **Breeding book** (Fish panel) shows them all, with recipe hints.
 - **Fish market** (Order > Fish): adults of the common varieties (and a few first-generation
   ones), your choice of sex and 1-3 stars. Market fish cost more than customers pay.
+- **Breeding tanks** warn you once when they stop breeding (a breeder died or was taken out,
+  leaving no male/female pair), so replace old breeders before they go.
 - **Holding tanks** (back room, 200 gallons, 20 fish, $500): fish you buy arrive in them the
-  next day. Nothing breeds in a holding tank; move the fish on to a breeding or display tank.
+  next day. Nothing breeds in a holding tank; move the fish on to a breeding or display tank
+  (select the holding tank and use **Move fish from this tank**, with the same filters).
   The Order panel shows the space left; fish that don't fit wait in storage.
 - **Fish shows** (Show): the top bar counts down to the next one (its class, and whether you've
   entered a fish; orange in the last 3 days with no entry; click it to open the Show panel), with
-  reminders 7, 3 and 1 days before. Every 14 days, every 4th is a Grand Show, with rotating classes
+  reminders 7, 3 and 1 days before. When a show ends, a pop-up announces the next one and lists
+  your best eligible fish so you can enter one right away, or **Decide later**. Every 14 days, every 4th is a Grand Show, with rotating classes
   (Open, Guppy, Quality 3★+, Betta, Goldfish, Open, Tetra, Rare varieties, Angelfish; nine long, so
   the Grand Show lands on each class in turn). Enter one fish from storage; rival breeders get
   better over time. Prizes: $500 / $250 / $100 for the top 3 (x3 at Grand Shows); a win can bring a
@@ -122,7 +134,9 @@ Version **0.13.0** (Godot 4.7.2, Forward+). This is the base system.
   back any display fish.
 - **Shelves** have limited room: a supply shelf has 3 slots of 6, a small shelf 2 slots of 4.
   Pick a product for each slot; a stocker fills them from the stockroom.
-  **Order** boxes of supplies (they arrive the next day). Wholesale fish cost more than
+  **Order** boxes of supplies (they arrive the next day). **Auto-buy** (Order > Supplies) keeps
+  a product topped up: pick Keep 10+, 20+, 40+ or 60+ and each morning enough boxes are ordered
+  to bring the stockroom (plus what's on order) back up to that, if you can afford it. Wholesale fish cost more than
   customers pay, so profit comes from breeding.
 - **Staff** (H): hire and fire from the Staff panel; wages are paid at the end of the month.
   - **Cashier** stands behind the till. Without one, customers wait, then give up, put
@@ -226,4 +240,6 @@ godot --path . --resolution 1600x900 -- --screenshot=res://screenshots/layout.pn
 Extra options: `--cam=x,z,distance,yaw`, `--fast` (4x speed), `--select=x,z`, `--place=item_id`,
 `--select-tank=tank|breeding|holding`, `--open=panel` (build, fish, show, reports, ...),
 `--filter=species[,stars]`, `--last-report` (show the latest monthly report), `--input-test`
-(empty click closes windows; middle and Alt+left drags turn and tilt; prints INPUT lines).
+(empty click closes windows; middle and Alt+left drags turn and tilt; prints INPUT lines),
+`--fill-holding` (put stored fish in the holding tank), `--show-popup` (the next-show pop-up,
+which `--fast` otherwise skips), `--auto-buy=product,level`, `--auto-stock=species[,variety[,stars]]` (first display tank).

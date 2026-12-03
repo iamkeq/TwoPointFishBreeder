@@ -45,6 +45,8 @@ var marketing := ""
 
 ## Product id -> units waiting in the back room for the shelves.
 var stockroom := {}
+## Auto-buy: product id -> keep at least this many units (stockroom + on order). 0/missing = off.
+var auto_restock := {}
 ## [{"product" or "species", "units"/"stars", "arrives": abs_day}]
 var pending_orders: Array = []
 ## Fish waiting in the back room (not in any tank): {"id", "species", "stars"}.
@@ -152,7 +154,7 @@ const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marke
 	"pending_orders", "fish_storage", "staff", "_next_staff_id", "loans", "extra_loans_taken", "owned_plots",
 	"start_choice", "_next_loan_id", "stats", "last_report", "history", "totals", "discovered", "unlocked",
 	"achievements_done", "stars_earned", "show_entry", "show_number", "last_show", "_day_t", "_next_fish_id",
-	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive"]
+	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock"]
 
 
 func time_scale() -> float:
@@ -192,6 +194,7 @@ func _next_day() -> void:
 	abs_day += 1
 	_unhappy_summary()
 	_deliver_orders()
+	_auto_restock()
 	_age_storage()
 	if abs_day >= next_show_day():
 		_run_show()
@@ -438,9 +441,10 @@ func sell_to_market(id: int) -> int:
 	return 0
 
 
-## Stored grown fish of `max_stars` or fewer that can go to the market in bulk. Keeps
-## any fish with a show ribbon, and one male and one female of each variety (the best).
-func market_surplus(max_stars: int) -> Array:
+## Stored grown fish of `max_stars` or fewer (or exactly `max_stars` if `exact`) that can go
+## to the market in bulk. Keeps any fish with a show ribbon or marked Keep, and one male and
+## one female of each variety (the best).
+func market_surplus(max_stars: int, exact: bool = false) -> Array:
 	var keep := {}
 	var by_best := fish_storage.filter(func(f): return FishData.is_adult(f))
 	by_best.sort_custom(func(a, b): return int(a["stars"]) > int(b["stars"]))
@@ -450,7 +454,8 @@ func market_surplus(max_stars: int) -> Array:
 		if not keep.has(key):
 			keep[key] = true
 			continue
-		if int(f["stars"]) <= max_stars and int(f.get("ribbon", 0)) == 0:
+		var s := int(f["stars"])
+		if (s == max_stars if exact else s <= max_stars) and int(f.get("ribbon", 0)) == 0 and not f.get("keep", false):
 			out.append(f)
 	return out
 
@@ -626,6 +631,27 @@ func order_fish(species: String, variety: String, sex: String, stars: int) -> bo
 	var f := {"species": species, "variety": variety}
 	notify.emit("Ordered a %s %s, arriving tomorrow" % [FishData.full_name(f, Data.SPECIES[species]["name"]), "♂" if sex == "m" else "♀"])
 	return true
+
+
+## Each morning: any product with auto-buy on whose stockroom count (plus what's coming)
+## is below its level gets enough boxes ordered to reach it, if there's money for them.
+func _auto_restock() -> void:
+	for id in auto_restock:
+		var want := int(auto_restock[id])
+		if want <= 0 or not Data.PRODUCTS.has(id):
+			continue
+		var have := int(stockroom.get(id, 0)) + units_ordered(id)
+		if have >= want:
+			continue
+		var p: Dictionary = Data.PRODUCTS[id]
+		var boxes := int(ceil(float(want - have) / float(p["box"])))
+		var cost := int(p["cost"]) * int(p["box"]) * boxes
+		if not can_afford(cost):
+			boxes = int(money / (int(p["cost"]) * int(p["box"])))
+			if boxes <= 0:
+				notify.emit("Auto-buy: not enough money for %s" % p["name"])
+				continue
+		order_supplies(id, boxes)
 
 
 func units_ordered(product: String) -> int:

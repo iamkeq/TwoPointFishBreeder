@@ -234,6 +234,7 @@ func _decide() -> void:
 		if not got.is_empty():
 			basket.append(got)
 			_say("♥", Color("#ff8fb0"))
+			world.auto_stock(_target_obj)
 	elif kind == "shelf" and wants_supplies:
 		_saw_shelf = true
 		if not _target_obj.has_stock():

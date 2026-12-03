@@ -16,6 +16,9 @@ const INSIDE_MAX := Vector3(0.575, 1.24, 0.282)
 
 var fish: Array = []
 var showcase := false
+## Display tanks only: {species, variety, stars} to keep the tank topped up with
+## (variety "" and stars 0 mean any). Empty = off. See main.gd auto_stock().
+var auto_stock := {}
 var breed_days := 0
 ## 0 clean .. 100 filthy. Rises daily, a fish keeper brings it back to 0.
 var dirt := 0.0
@@ -23,6 +26,8 @@ var dirt := 0.0
 var claimed_by: Node
 ## Already told the player breeding has stopped for dirty water (until it's cleaned).
 var _warned_dirty := false
+## Whether this breeding tank had a working pair yesterday (to say when it stops).
+var _was_breeding := false
 var _water: MeshInstance3D
 var _water_mat: StandardMaterial3D
 var _inside := AABB()
@@ -285,7 +290,11 @@ func _on_day() -> void:
 	var p := breeding_plan()
 	if not p["ok"]:
 		breed_days = 0
+		if _was_breeding:
+			_was_breeding = false
+			Game.notify.emit("⚠ %s has stopped breeding: %s" % [display_name(), String(p["note"]).to_lower().trim_suffix(".")])
 		return
+	_was_breeding = true
 	if dirt > Data.BREED_DIRT_LIMIT:
 		if not _warned_dirty:
 			_warned_dirty = true
