@@ -26,9 +26,10 @@ const MAX_PERKS := 3
 
 const LIST := {
 	# --- Money and economy ---
-	"shoestring": {"stars": 3, "name": "Shoestring Start", "days": 90, "survive": true, "fail": ["broke"],
+	"shoestring": {"stars": 2, "name": "Shoestring Start", "days": 90, "survive": true, "fail": ["broke"],
 		"rules": {"start_money": 1500}, "perk": "start_cash", "unlock": "gold_rug",
-		"desc": "Begin with no loan and $1,500, and stay above $0 for 3 months.", "goals": []},
+		"desc": "Begin with no loan and $1,500, never drop below $0, and grow it to $5,000 in 3 months.",
+		"goals": [["money", 5000, "Have $5,000 in the bank"]]},
 	"debt_free": {"stars": 1, "name": "Debt Free", "days": 180, "rules": {"loan": "large", "start_money": 0, "payoff_lock_days": 60}, "perk": "low_interest", "unlock": "pedestal_coin",
 		"desc": "Start on the large loan with no savings of your own, then pay it all off within 6 months. The bank won't take an early payoff for the first 2 months.",
 		"goals": [["debt_free", 1, "Pay off every loan"]]},
@@ -38,9 +39,9 @@ const LIST := {
 	"tax_season": {"stars": 2, "name": "Tax Season", "days": 120, "survive": true, "fail": ["month_loss"],
 		"rules": {"tax_mult": 2.0}, "perk": "tax_forecast", "unlock": "gold_desk",
 		"desc": "Business tax is doubled. Finish 4 months, every one in profit from running the shop (show prizes and goal rewards don't count).", "goals": []},
-	"inflation": {"stars": 3, "name": "Inflation", "days": 180, "survive": true, "fail": ["broke_month"],
-		"rules": {"rent_rise": 50}, "perk": "expansion_25", "unlock": "pedestal_rainbow",
-		"desc": "Rent goes up $50 every month. Survive 6 months without ending a month in the red.", "goals": []},
+	"inflation": {"stars": 2, "name": "Inflation", "days": 180, "survive": true, "fail": ["broke_month"],
+		"rules": {"rent_rise": 150}, "perk": "expansion_25", "unlock": "pedestal_rainbow",
+		"desc": "Rent goes up $150 every month ($750 more by the last month). Survive 6 months without ending a month in the red.", "goals": []},
 	"fire_sale": {"stars": 3, "name": "Fire Sale", "days": 180, "rules": {"fish_price_mult": 0.7}, "unlock": "bargain_tank",
 		"desc": "Fish sell for 30% less. Have one month with $500 operating profit.",
 		"goals": [["best_month", 500, "A month with $500 operating profit"]]},
@@ -88,9 +89,10 @@ const LIST := {
 		"goals": [["money", 10000, "Have $10,000 in the bank"]]},
 	"clean_machine": {"stars": 2, "name": "Clean Machine", "days": 90, "survive": true, "fail": ["dirty"], "perk": "slow_dirt", "unlock": "pedestal_betta",
 		"desc": "Never let a tank with fish in it get dirty (50%) for 3 months.", "goals": []},
-	"power_outage": {"stars": 3, "name": "Power Outage", "days": 120, "survive": true, "fail": ["broke_month"],
+	"power_outage": {"stars": 2, "name": "Power Outage", "days": 120, "survive": true, "fail": ["broke_month"],
 		"rules": {"upkeep_mult": 2.0, "blackouts": true}, "unlock": "eco_tank",
-		"desc": "Running costs are doubled and some days the power goes out. Survive 4 months.", "goals": []},
+		"desc": "Running costs are doubled and the power goes out about one day in four. Survive 4 months and finish with $10,000 of your own.",
+		"goals": [["cash_clear", 10000, "Have $10,000 in the bank, not counting money you owe the bank"]]},
 	# --- Shows and goals ---
 	"show_champion": {"stars": 4, "name": "Show Champion", "days": 180, "perk": "show_prizes", "unlock": "gold_trophy_case",
 		"desc": "Become the name to beat at the fish shows.",
@@ -256,7 +258,7 @@ static func rules_text(c: Dictionary) -> Array:
 	if r.has("upkeep_mult"):
 		out.append("Tank running costs x%d" % int(r["upkeep_mult"]))
 	if r.get("blackouts", false):
-		out.append("Power cuts: no customers on those days")
+		out.append("Power cuts about 1 day in 4: no customers on those days")
 	if r.get("speed_lock", false):
 		out.append("Normal speed only: no pause, no fast-forward")
 	for f in c.get("fail", []):

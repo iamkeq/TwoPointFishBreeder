@@ -703,6 +703,10 @@ func _open(mode: String) -> void:
 		return
 	_side_mode = mode
 	_side.visible = true
+	_side.move_to_front()
+	for p in [_modal, _report]:
+		if p.visible:
+			_place_popup.call_deferred(p)
 	_alerts.visible = false
 	_steps.visible = false  # don't wait for the next refresh: it would cover the panel
 	# A window you open goes on top: the monthly report steps aside (the game stays paused).
@@ -1473,7 +1477,7 @@ func _challenge_cards(box: Control) -> void:
 		for r in rules:
 			_small(c, "Rule: " + r)
 		for g in ch["goals"]:
-			if g[0] == "money":
+			if g[0] == "money" or g[0] == "cash_clear":
 				var start := int(ch.get("rules", {}).get("start_money", Data.START_MONEY))
 				var months := maxf(1.0, float(ch["days"]) / float(Game.DAYS_PER_MONTH))
 				_small(c, "Pace: about $%s profit a month, every month" % _commas(int(round((float(g[1]) - start) / months / 100.0) * 100)))
@@ -2328,12 +2332,27 @@ func show_award(a: Dictionary) -> void:
 ## width, so size it again after a couple of frames.
 func _pop(p: Control) -> void:
 	p.visible = true
+	p.move_to_front()
 	for i in 3:
 		p.reset_size()
 		p.size = Vector2(p.custom_minimum_size.x, 0)
 		p.reset_size()
-		p.position = ((p.get_parent_area_size() - p.size) * 0.5).max(Vector2(0, 70))
+		_place_popup(p)
 		await get_tree().process_frame
+
+
+## Centre a pop-up in the space the side panel leaves free, so it never covers the panel's
+## buttons (Hire, Build...). On a narrow screen the side panel goes on top instead.
+func _place_popup(p: Control) -> void:
+	var area := p.get_parent_area_size()
+	var left := 0.0
+	if _side.visible:
+		left = _side.position.x + _side.size.x + 12.0
+	var x := left + (area.x - left - p.size.x) * 0.5
+	x = clampf(x, 0.0, maxf(0.0, area.x - p.size.x))
+	p.position = Vector2(x, maxf(70.0, (area.y - p.size.y) * 0.5))
+	if _side.visible and x < left:
+		_side.move_to_front()
 
 
 # --- Fish shows ---------------------------------------------------------------------------

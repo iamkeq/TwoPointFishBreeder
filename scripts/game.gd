@@ -251,7 +251,7 @@ func _rainbow_day() -> void:
 func _next_day() -> void:
 	day += 1
 	abs_day += 1
-	blackout = rule("blackouts", false) and randf() < 0.12
+	blackout = rule("blackouts", false) and randf() < 0.25
 	if blackout:
 		notify.emit("⚡ Power cut! No customers today, and the tanks are running on batteries.")
 	_unhappy_summary()
@@ -1359,6 +1359,8 @@ func stat_value(key: String) -> float:
 			return reputation
 		"money":
 			return money
+		"cash_clear":
+			return money - total_debt()
 		"debt_free":
 			return 1.0 if loans.is_empty() and int(totals.get("loans_paid", 0)) > 0 else 0.0
 		"showcases_now":

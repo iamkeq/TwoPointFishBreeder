@@ -24,6 +24,14 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.16.8
+
+- Shoestring Start: also grow your $1,500 to $5,000 in the 3 months.
+- Power Outage: power cuts about 1 day in 4 (was 1 in 8), and finish with $10,000 of your own (loans don't count).
+- Inflation: rent goes up $150 a month (was $50).
+- New difficulty ratings from play-testing.
+- Pop-ups no longer cover the side panel's buttons (a Hire click could be lost behind the show pop-up).
+
 ## New in 0.16.7
 
 - No Imports: sell 90 fish (was 150). Crowd Pleaser: serve 400 customers (was 750). Comeback: 75 days (was 180).
