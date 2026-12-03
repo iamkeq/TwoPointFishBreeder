@@ -90,8 +90,6 @@ static func place_text(place: int) -> String:
 
 
 func info_text() -> String:
-	if room() != "hall":
-		return "Trophy cabinets only work in the Hall of Fame."
 	if awards.is_empty():
 		return "No trophies in here yet. Finish in the top 3 at a fish show to win one.\n(%d trophies fit in each cabinet.)" % PER_CASE
 	var lines: Array[String] = ["Prestige +%d" % prestige()]

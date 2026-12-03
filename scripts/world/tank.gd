@@ -202,13 +202,32 @@ func price_of(f: Dictionary) -> int:
 
 ## A customer decides whether to buy here. Returns the fish (taken out of the tank) and
 ## its price, or {} if they don't. Fry aren't for sale.
-func try_sell(rng: RandomNumberGenerator) -> Dictionary:
+## Whether a customer could buy anything here (a display tank with a grown fish for sale).
+func has_for_sale() -> bool:
+	if is_breeding() or is_holding() or in_hall():
+		return false
+	return fish.any(func(f): return FishData.is_adult(f) and Data.for_sale(f))
+
+
+## Whether there's a grown fish of this species for sale here.
+func has_species_for_sale(species: String) -> bool:
+	if is_breeding() or is_holding() or in_hall():
+		return false
+	return fish.any(func(f): return f["species"] == species and FishData.is_adult(f) and Data.for_sale(f))
+
+
+## A customer looks for a fish to buy. Their favourite species (if here) is likelier to sell.
+func try_sell(rng: RandomNumberGenerator, favourite: String = "") -> Dictionary:
 	if is_breeding() or is_holding() or in_hall():
 		return {}
 	var adults := fish.filter(func(f): return FishData.is_adult(f) and Data.for_sale(f))
 	if adults.is_empty():
 		return {}
+	var faves := adults.filter(func(f): return f["species"] == favourite)
 	var chance := 0.18 + minf(appeal(), 120.0) / 200.0
+	if not faves.is_empty():
+		chance += 0.25
+		adults = faves
 	if rng.randf() > chance:
 		return {}
 	var f: Dictionary = adults[rng.randi() % adults.size()]

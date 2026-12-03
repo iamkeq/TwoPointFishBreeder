@@ -5,21 +5,22 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.12.4** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.13.0** (Godot 4.7.2, Forward+). This is the base system.
 
 ## Controls
 
 | | |
 |---|---|
 | WASD / arrow keys, or right-drag | Pan the camera |
-| Q / E, or middle-drag | Turn the camera |
+| Q / E | Turn the camera |
+| Middle-drag, or Option/Alt + left-drag | Turn (left/right) and tilt (up/down) the camera |
 | Mouse wheel, + / - | Zoom |
-| Left click | Select something (or place what you're building) |
+| Left click | Select something (or place what you're building); clicking empty floor also closes any open windows |
 | R | Turn what you're placing |
 | Right click / Esc | Stop placing |
 | Delete | Sell the selected thing (in edit mode: what's under the mouse) |
 | M | Edit mode: click anything to pick it up and move it, R turns what's under the mouse, M or Esc to finish |
-| Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed |
+| Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed (a day is 10 seconds at 1x) |
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
@@ -41,6 +42,11 @@ Version **0.12.4** (Godot 4.7.2, Forward+). This is the base system.
   price (far below what it charges, so it's only for clearing extras). Sell one from its
   close-up, or in bulk from Fish storage (1★, 1–2★ or 1–3★). Bulk selling keeps your
   best male and female of each variety and any show winners.
+- **Filters**: Fish storage and a selected tank's "Add from storage" list have drop-downs for
+  species, variety, stars, sex and age. On a tank, **Put in all matching** moves every fish that
+  matches (e.g. all 2★ Red Guppies) until the tank is full. In the Fish panel, **Move** sends the
+  matching fish to a tank you pick, and **Sell matching adults** sells them to the market
+  (click twice to confirm; fry and show winners are never sold).
 - **Tanks**: select one to put fish in from back-room storage or take them out.
   A tank's **appeal** comes from its size, decor within 4 m, the stars of its fish and
   whether it is **showcased** (spotlight, appeal x1.5, $60/month). Higher appeal means
@@ -48,19 +54,21 @@ Version **0.12.4** (Godot 4.7.2, Forward+). This is the base system.
 - **Fish** have a species, a variety, a sex (♂/♀) and 1-5 stars. Fry grow up in 3 days
   (stars show once they're adults) and can't be sold until then.
 - **Old age**: fish live about 4 months (guppies), 8 months (goldfish), each give or take 15%.
-  The close-up shows the days left and old fish get a ⏳. A fish with 4+ stars, a show ribbon,
+  The close-up shows the days left and old fish get a ⚠. A fish with 4+ stars, a show ribbon,
   or in a breeding tank gets a warning 10 days before the end, so you can breed a replacement
   or move it to the Hall of Fame.
 - **Hall of Fame** (Expand, $6,000, +$80 rent): a small room built onto the east side of the
   showroom, with a door from it (it moves out with you if you buy the east wing). Fish in its
-  tanks never grow old and the water never gets dirty; they aren't for sale. **Trophy
-  Cabinets** (Build > Hall of Fame) show your show trophies (gold, silver and bronze for 1st-3rd,
+  tanks never grow old and the water never gets dirty; they aren't for sale. You don't need
+  it to show off: **Trophy Cabinets** and **Fish Bowl Shelves** (Build > Displays) work in the
+  showroom too. Every trophy or retired fish on display, wherever it is, makes more customers
+  want that species (a Hall of Fame tank's fish count half). **Trophy Cabinets** show your show trophies (gold, silver and bronze for 1st-3rd,
   bigger from Grand Shows, best first, 9 per cabinet). The hall's **prestige** (each fish's
   stars, +4 per show ribbon, plus 8/5/3 per trophy, doubled for Grand Shows) brings up to +50%
   more customers, and some customers stop by to admire it.
 - **Retiring winners**: a fish with a show ribbon (top 3 at any show) can be retired from its
-  close-up (Retire 🏆, then confirm). It can breed right up until then. It moves into a bowl
-  on a **Fish Bowl Shelf** (Build > Hall of Fame, $250, 6 bowls; move it like anything else)
+  close-up (Retire ♛, then confirm). It can breed right up until then. It moves into a bowl
+  on a **Fish Bowl Shelf** (Build > Displays, $250, 6 bowls, showroom or Hall of Fame; move it like anything else)
   for good: it never grows old, never needs feeding and the bowl never needs cleaning. Retired
   fish can't be sold, bred or taken out, but you can **archive** one to free its bowl (Fish >
   Retired lists the bowls and the archive). Each retired fish adds its stars, 4 per ribbon and
@@ -98,7 +106,9 @@ Version **0.12.4** (Godot 4.7.2, Forward+). This is the base system.
 - **Holding tanks** (back room, 200 gallons, 20 fish, $500): fish you buy arrive in them the
   next day. Nothing breeds in a holding tank; move the fish on to a breeding or display tank.
   The Order panel shows the space left; fish that don't fit wait in storage.
-- **Fish shows** (Show): every 14 days, every 4th is a Grand Show, with rotating classes
+- **Fish shows** (Show): the top bar counts down to the next one (its class, and whether you've
+  entered a fish; orange in the last 3 days with no entry; click it to open the Show panel), with
+  reminders 7, 3 and 1 days before. Every 14 days, every 4th is a Grand Show, with rotating classes
   (Open, Guppy, Quality 3★+, Betta, Goldfish, Open, Tetra, Rare varieties, Angelfish; nine long, so
   the Grand Show lands on each class in turn). Enter one fish from storage; rival breeders get
   better over time. Prizes: $500 / $250 / $100 for the top 3 (x3 at Grand Shows); a win can bring a
@@ -107,7 +117,7 @@ Version **0.12.4** (Godot 4.7.2, Forward+). This is the base system.
   you a pair (guppy: Galaxy, Dragon; goldfish: Lionhead, Pearlscale, Celestial; betta: Galaxy;
   tetra: Bleeding Heart; angelfish: Ghost). Once a species has none left, the win unlocks the
   next locked variety of any species.
-- **Keeping fish back**: show winners (🎀) are not for sale (🔒) so customers can't buy your
+- **Keeping fish back**: show winners (✿) are not for sale (⚑) so customers can't buy your
   champions; use **Put up for sale** in a fish's close-up to sell one, or **Keep** to hold
   back any display fish.
 - **Shelves** have limited room: a supply shelf has 3 slots of 6, a small shelf 2 slots of 4.
@@ -130,7 +140,14 @@ Version **0.12.4** (Godot 4.7.2, Forward+). This is the base system.
   $250 for each of: hire a Fish Keeper, put a bred fish on display, breed the goldfish,
   build a second display tank. Its – button folds it down to a title bar.
 - **Marketing** (flyers, newspaper, radio) brings in more customers for a monthly fee.
-- **Monthly report**: customers, happy/disappointed, sales, costs and profit. Costs: rent ($350
+- **Customers** who want fish each have a favourite species (more likely ones you show off in
+  trophy cabinets and bowls). They're likelier to buy it if a showroom tank has it, but will
+  buy others. Anyone who leaves empty-handed says why over their head (no fish for sale, couldn't
+  find the kind they wanted, didn't like the fish, no tanks, shelves empty or no shelf, no one
+  at the till); a daily message sums it up with a tip when two or more leave unhappy, and the
+  Reports panel tallies the month.
+- **Monthly report**: customers, happy/disappointed, sales, costs and profit, plus which
+  species customers looked for but couldn't find and why customers left disappointed. Costs: rent ($350
   plus $80-220 per plot bought), staff wages, **tank running costs** ($10-35 a month each, by
   size), showcases, marketing and **business tax** (25% of the month's operating profit; nothing
   in a losing month). **Staff get a pay rise** of 4% of their starting wage for every month they
@@ -206,4 +223,7 @@ as a fallback in `Game._ready()`. Use only symbols DejaVu has; no colour emoji.
 godot --path . --resolution 1600x900 -- --screenshot=res://screenshots/layout.png --wait=16
 ```
 
-Extra options: `--cam=x,z,distance,yaw`, `--fast` (4x speed), `--select=x,z`, `--place=item_id`.
+Extra options: `--cam=x,z,distance,yaw`, `--fast` (4x speed), `--select=x,z`, `--place=item_id`,
+`--select-tank=tank|breeding|holding`, `--open=panel` (build, fish, show, reports, ...),
+`--filter=species[,stars]`, `--last-report` (show the latest monthly report), `--input-test`
+(empty click closes windows; middle and Alt+left drags turn and tilt; prints INPUT lines).

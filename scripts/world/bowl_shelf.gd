@@ -125,8 +125,6 @@ func take_retired(id: int) -> Dictionary:
 
 ## What its fish add to the Hall of Fame's prestige: stars, 4 per ribbon, 5 for retiring.
 func prestige() -> int:
-	if room() != "hall":
-		return 0
 	var p := 0
 	for f in retired:
 		p += int(f["stars"]) + 4 * int(f.get("ribbon", 0)) + 5

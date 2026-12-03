@@ -1,7 +1,8 @@
 extends Node3D
 ## Management-sim camera: looks down at the shop from an angle.
 ##   WASD / arrow keys or dragging with the right mouse button: pan
-##   Q / E or dragging with the middle mouse button: turn
+##   Q / E: turn. Dragging with the middle mouse button (or Option/Alt + left button, for
+##   Mac trackpads and mice without one): turn left/right and tilt up/down
 ##   Mouse wheel / + -: zoom
 
 const PAN_SPEED := 12.0
@@ -19,6 +20,11 @@ var _yaw_goal := 30.0
 var _dist_goal := 24.0
 var _pivot_goal := Vector3.ZERO
 var _turning := false
+## Extra tilt (degrees) on top of the zoom-based angle, set by dragging up and down.
+var tilt := 0.0
+var _tilt_goal := 0.0
+const TILT_MIN := -20.0
+const TILT_MAX := 24.0
 var _panning := false
 
 
@@ -58,12 +64,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_dist_goal = clampf(_dist_goal / 0.88, ZOOM_MIN, ZOOM_MAX)
 		elif mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_turning = mb.pressed
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			_turning = mb.pressed and mb.alt_pressed
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and not mb.pressed:
 			_panning = false
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if _turning:
 			_yaw_goal -= mm.relative.x * 0.3
+			_tilt_goal = clampf(_tilt_goal + mm.relative.y * 0.2, TILT_MIN, TILT_MAX)
 		elif _panning:
 			var scale := distance * 0.0018
 			_pivot_goal -= _right() * mm.relative.x * scale + _forward() * -mm.relative.y * scale
@@ -111,6 +120,7 @@ func _process(delta: float) -> void:
 	position = position.lerp(_pivot_goal, k)
 	yaw = lerpf(yaw, _yaw_goal, k)
 	distance = lerpf(distance, _dist_goal, k)
+	tilt = lerpf(tilt, _tilt_goal, k)
 	_apply()
 
 
@@ -121,7 +131,7 @@ func _clamp_goal() -> void:
 
 func _apply() -> void:
 	var t := inverse_lerp(ZOOM_MIN, ZOOM_MAX, distance)
-	var pitch := deg_to_rad(lerpf(PITCH_NEAR, PITCH_FAR, t))
+	var pitch := deg_to_rad(clampf(lerpf(PITCH_NEAR, PITCH_FAR, t) + tilt, 22.0, 80.0))
 	var dir := view_dir()
 	camera.position = dir * cos(pitch) * distance + Vector3.UP * sin(pitch) * distance
 	camera.look_at(global_position, Vector3.UP)

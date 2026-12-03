@@ -68,13 +68,13 @@ const ITEMS := {
 		"kind": "decor", "appeal": 0.0, "model": "Props/SM_Prop_Warehouse_Pallet_Stacked_01", "rooms": ["back"]},
 	"desk": {"name": "Office Desk", "cat": "Back Room", "cost": 150, "size": Vector2(1.5, 1.0),
 		"kind": "decor", "appeal": 0.0, "model": "Props/SM_Prop_Shop_Desk_03", "rooms": ["back"]},
-	"bowl_shelf": {"name": "Fish Bowl Shelf", "cat": "Hall of Fame", "cost": 250, "size": Vector2(1.5, 0.5),
-		"kind": "bowls", "capacity": 6, "height": 1.5, "rooms": ["hall"]},
-	"trophy_case": {"name": "Trophy Cabinet", "cat": "Hall of Fame", "cost": 300, "size": Vector2(1.5, 0.6),
-		"kind": "trophies", "height": 1.9, "rooms": ["hall"]},
+	"bowl_shelf": {"name": "Fish Bowl Shelf", "cat": "Displays", "cost": 250, "size": Vector2(1.5, 0.5),
+		"kind": "bowls", "capacity": 6, "height": 1.5, "rooms": ["show", "hall"]},
+	"trophy_case": {"name": "Trophy Cabinet", "cat": "Displays", "cost": 300, "size": Vector2(1.5, 0.6),
+		"kind": "trophies", "height": 1.9, "rooms": ["show", "hall"]},
 }
 
-const CATEGORIES := ["Tanks", "Shelves", "Shop", "Decor", "Back Room", "Hall of Fame"]
+const CATEGORIES := ["Tanks", "Shelves", "Shop", "Decor", "Displays", "Back Room"]
 
 ## Decor within this many metres of a tank adds its appeal to that tank.
 const APPEAL_RADIUS := 4.0
@@ -143,7 +143,7 @@ const PLOTS := {
 	"west2": {"name": "Far west wing", "cost": 16000, "rent": 180, "needs": "west", "desc": "3 more bays on the left, past the west wing."},
 	"east2": {"name": "Far east wing", "cost": 16000, "rent": 180, "needs": "east", "desc": "3 more bays on the right, past the east wing (the Hall of Fame moves out with it)."},
 	"back2": {"name": "Second rear extension", "cost": 20000, "rent": 220, "needs": "back", "desc": "3 more bays of back room behind the rear extension."},
-	"hall": {"name": "Hall of Fame", "cost": 6000, "rent": 80, "desc": "A small room off the showroom for your best fish and your show trophies. Fish in it never grow old and its tanks never get dirty. Customers come to see it."},
+	"hall": {"name": "Hall of Fame", "cost": 6000, "rent": 80, "desc": "A room off the showroom for your best fish and your show trophies (trophy cabinets and fish bowls also work in the showroom). Fish in it never grow old and its tanks never get dirty. Customers come to see it."},
 }
 
 ## After this many months of trading the bank will lend again, up to EXTRA_LOANS more times.

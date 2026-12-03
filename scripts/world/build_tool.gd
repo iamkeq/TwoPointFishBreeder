@@ -132,12 +132,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				var obj := _pick(mb.position)
 				if obj != null:
 					start_move(obj)
+			elif mb.alt_pressed:
+				return  # Option/Alt + drag turns the camera (camera_rig), no selecting
 			else:
 				var award := _pick_award(mb.position)
 				if not award.is_empty():
 					world.hud.show_award(award)
 				else:
-					select(_pick(mb.position))
+					var obj := _pick(mb.position)
+					if obj == null:
+						# Clicked empty space: close any open windows too.
+						world.hud.close_windows()
+					select(obj)
 			get_viewport().set_input_as_handled()
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			if _ghost != null:

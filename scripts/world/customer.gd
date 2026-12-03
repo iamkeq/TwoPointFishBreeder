@@ -16,6 +16,9 @@ const PEOPLE := [
 ]
 
 var wants_fish := false
+## The kind of fish they'd most like (a species id), if they want fish.
+var favourite := ""
+var _saw_favourite := false
 var wants_supplies := false
 ## [{"kind": "fish"/"item", "name", "price", "fish": {...} or "product": id}]
 var basket: Array = []
@@ -28,6 +31,12 @@ var _plan: Array = []
 var _target_obj: Node3D
 var _timer := 0.0
 var _patience := PATIENCE
+# What they found, to say why they left empty-handed (see _unhappy_reason).
+var _saw_tank := false
+var _tank_had_fish := false
+var _saw_shelf := false
+var _shelf_had_stock := false
+var _till_fail := false
 
 
 func setup(p_world: Node, seed_value: int) -> void:
@@ -37,12 +46,29 @@ func setup(p_world: Node, seed_value: int) -> void:
 	var roll := _rng.randf()
 	wants_fish = roll < 0.75
 	wants_supplies = roll > 0.45
+	if wants_fish:
+		favourite = _pick_favourite()
 	_make_body(PEOPLE[_rng.randi() % PEOPLE.size()])
 	_plan_visits()
 
 
 func _ready() -> void:
 	_next_stop()
+
+
+## Every species is liked, but ones shown off in trophy cabinets, Hall of Fame tanks and
+## retired-fish bowls draw more fans.
+func _pick_favourite() -> String:
+	var weights: Dictionary = world.species_interest()
+	var total := 0.0
+	for s in weights:
+		total += float(weights[s])
+	var r := _rng.randf() * total
+	for s in weights:
+		r -= float(weights[s])
+		if r <= 0.0:
+			return s
+	return weights.keys()[0]
 
 
 func _plan_visits() -> void:
@@ -101,12 +127,37 @@ func _leave() -> void:
 		if basket.is_empty() and wanted:
 			Game.add_stat("unhappy")
 			Game.rate_visit(false)
-			_say("☹", Color("#ff8a7a"))
+			var why := _unhappy_reason()
+			Game.note_unhappy(why, favourite)
+			var text: String = Game.UNHAPPY_REASONS[why]
+			if why == "no_species":
+				text = "No %s for sale" % String(Data.SPECIES[favourite]["name"]).to_lower()
+			_say("☹ " + text, Color("#ff8a7a"))
 		else:
 			Game.add_stat("happy")
 			Game.rate_visit(true)
 	state = "leave"
 	_go(L.STREET_SPOT + Vector3(_rng.randf_range(-6.0, 6.0), 0, 0))
+
+
+## Why they're leaving with nothing (a key of Game.UNHAPPY_REASONS).
+func _unhappy_reason() -> String:
+	if _till_fail:
+		return "till"
+	if wants_fish:
+		if not _saw_tank:
+			return "no_tank"
+		if not _tank_had_fish:
+			return "no_fish"
+		if not _saw_favourite:
+			return "no_species"
+		if not wants_supplies or _shelf_had_stock:
+			return "not_tempted"
+	if not _saw_shelf:
+		return "no_shelf"
+	if not _shelf_had_stock:
+		return "empty_shelf"
+	return "not_tempted"
 
 
 ## The till queue shuffled forward.
@@ -171,14 +222,23 @@ func _decide() -> void:
 	if _target_obj == null or not is_instance_valid(_target_obj):
 		return
 	var kind: String = _target_obj.def["kind"]
-	if _target_obj.room() == "hall":
+	if _target_obj.room() == "hall" or kind == "trophies" or kind == "bowls":
 		_say("★", Color("#ffd45c"))
 	elif kind == "tank" and wants_fish and _count("fish") < 2:
-		var got: Dictionary = _target_obj.try_sell(_rng)
+		_saw_tank = true
+		if _target_obj.has_for_sale():
+			_tank_had_fish = true
+		if _target_obj.has_species_for_sale(favourite):
+			_saw_favourite = true
+		var got: Dictionary = _target_obj.try_sell(_rng, favourite)
 		if not got.is_empty():
 			basket.append(got)
 			_say("♥", Color("#ff8fb0"))
-	elif kind == "shelf" and wants_supplies and _target_obj.has_stock():
+	elif kind == "shelf" and wants_supplies:
+		_saw_shelf = true
+		if not _target_obj.has_stock():
+			return
+		_shelf_had_stock = true
 		var got: Array = _target_obj.take_any(_rng, _rng.randi_range(1, 3))
 		var n: int = got[1]
 		if n > 0:
@@ -224,5 +284,5 @@ func _give_up() -> void:
 	Game.stock_changed.emit()
 	Game.add_stat("gave_up")
 	world.left_till(self)
+	_till_fail = true
 	_leave()
-	_say("☹ No one at the till!", Color("#ff8a7a"))

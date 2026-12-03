@@ -26,7 +26,7 @@ signal awards_changed
 signal fish_delivered(fish: Array)
 
 ## Real seconds per game day at 1x speed.
-const DAY_SECONDS := 6.0
+const DAY_SECONDS := 10.0
 const DAYS_PER_MONTH := 30
 const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August",
 	"September", "October", "November", "December"]
@@ -190,10 +190,13 @@ func _process(delta: float) -> void:
 func _next_day() -> void:
 	day += 1
 	abs_day += 1
+	_unhappy_summary()
 	_deliver_orders()
 	_age_storage()
 	if abs_day >= next_show_day():
 		_run_show()
+	else:
+		_show_reminder()
 	check_goals()
 	if day > DAYS_PER_MONTH:
 		_end_month()
@@ -221,6 +224,58 @@ func earn(amount: int, category: String) -> void:
 	money += amount
 	stats["income"][category] = int(stats["income"].get(category, 0)) + amount
 	money_changed.emit()
+
+
+## Why customers left empty-handed (shown over their heads, daily and in Reports).
+const UNHAPPY_REASONS := {
+	"no_fish": "No fish for sale",
+	"no_species": "Couldn't find the fish they wanted",
+	"not_tempted": "Didn't like the fish",
+	"no_tank": "No fish tanks to look at",
+	"empty_shelf": "Supply shelves empty",
+	"no_shelf": "No supplies shelf",
+	"till": "No one at the till",
+}
+const UNHAPPY_TIPS := {
+	"no_fish": "put grown fish in the showroom tanks",
+	"no_species": "stock the kinds people ask for (see the monthly report)",
+	"not_tempted": "cleaner, fuller, better-looking tanks sell more",
+	"no_tank": "add display tanks to the showroom",
+	"empty_shelf": "a Stocker keeps the shelves full (and order supplies)",
+	"no_shelf": "build a supplies shelf in the showroom",
+	"till": "hire another Cashier",
+}
+var _unhappy_today := {}
+
+
+func note_unhappy(why: String, favourite: String = "") -> void:
+	add_stat("why_" + why)
+	# Fish shoppers who never found the kind they wanted, by species (for the monthly report).
+	if favourite != "" and why in ["no_species", "no_fish", "no_tank"]:
+		var missed: Dictionary = stats.get("missed_species", {})
+		missed[favourite] = int(missed.get(favourite, 0)) + 1
+		stats["missed_species"] = missed
+	_unhappy_today[why] = int(_unhappy_today.get(why, 0)) + 1
+
+
+## "Yesterday 4 customers left unhappy: 3 no fish for sale, 1 ..." plus a tip for the top reason.
+func _unhappy_summary() -> void:
+	var n := 0
+	for k in _unhappy_today:
+		n += int(_unhappy_today[k])
+	if n < 2:  # one grumpy customer isn't news
+		_unhappy_today.clear()
+		return
+	var keys := _unhappy_today.keys()
+	keys.sort_custom(func(a, b): return _unhappy_today[a] > _unhappy_today[b])
+	var total := 0
+	var parts: Array = []
+	for k in keys:
+		total += int(_unhappy_today[k])
+		parts.append("%d %s" % [_unhappy_today[k], UNHAPPY_REASONS[k].to_lower()])
+	notify.emit("Yesterday %d customer%s left unhappy: %s. Tip: %s." % [total, "" if total == 1 else "s",
+		", ".join(parts), UNHAPPY_TIPS[keys[0]]])
+	_unhappy_today.clear()
 
 
 func add_stat(key: String, amount: int = 1) -> void:
@@ -757,6 +812,16 @@ const SHOW_CLASSES := {
 ## 9 long (Open twice) so the Grand Show (every 4th) lands on every class in turn.
 const SHOW_ORDER := ["open", "guppy", "quality", "betta", "goldfish", "open", "neon", "rare", "angelfish"]
 const SHOW_PRIZES := [500, 250, 100]
+
+
+## A heads-up a week, three days and one day before each show.
+func _show_reminder() -> void:
+	var left := next_show_day() - abs_day
+	if not left in [7, 3, 1]:
+		return
+	var when := "tomorrow" if left == 1 else "in %d days" % left
+	var what := "you've entered %s" % FishData.full_name(show_entry, Data.SPECIES[show_entry["species"]]["name"]) 		if not show_entry.is_empty() else "no fish entered yet"
+	notify.emit("%s %s (%s): %s" % [show_title(), when, SHOW_CLASSES[show_class()]["desc"], what])
 
 
 func next_show_day() -> int:

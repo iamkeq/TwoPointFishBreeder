@@ -19,8 +19,9 @@ const Hud := preload("res://scripts/ui/hud.gd")
 const BuildUtil := preload("res://scripts/lib/build_util.gd")
 const SaveGame := preload("res://scripts/save_game.gd")
 
-## Seconds (game time at 1x) between customers with no reputation or marketing.
-const BASE_SPAWN := 4.5
+## Seconds (game time at 1x) between customers with no reputation or marketing. Scales with
+## the day length (0.75 x Game.DAY_SECONDS), so the number of customers per day stays the same.
+const BASE_SPAWN := 7.5
 ## Most customers in the shop at once; more once the building has grown (any wing, the
 ## rear extension or the Hall of Fame).
 const MAX_CUSTOMERS := 36
@@ -219,20 +220,39 @@ func holding_space() -> int:
 func hall_prestige() -> int:
 	var p := 0
 	for o in objects():
-		if o.room() != "hall":
-			continue
-		if o is Tank:
+		if o is Tank and o.room() == "hall":
 			p += o.hall_prestige()
 		elif o is TrophyCase or o is BowlShelf:
+			# Trophy cabinets and bowl shelves count in the showroom as well as the Hall.
 			p += o.prestige()
 	return p
+
+
+## How keen customers are on each species: 1 each, plus 1 per trophy or retired fish of that
+## species on display, and 0.5 per fish in a Hall of Fame tank.
+func species_interest() -> Dictionary:
+	var w := {}
+	for s in Data.SPECIES:
+		w[s] = 1.0
+	for o in objects():
+		if o is TrophyCase:
+			for a in o.awards:
+				if w.has(a.get("species", "")):
+					w[a["species"]] += 1.0
+		elif o is BowlShelf:
+			for f in o.retired:
+				w[f["species"]] += 1.0
+		elif o is Tank and o.in_hall():
+			for f in o.fish:
+				w[f["species"]] += 0.5
+	return w
 
 
 ## Bowl shelves in the Hall of Fame with a free bowl.
 func free_bowls() -> int:
 	var n := 0
 	for o in objects():
-		if o is BowlShelf and o.room() == "hall":
+		if o is BowlShelf:
 			n += o.capacity() - o.retired.size()
 	return n
 
@@ -242,7 +262,7 @@ func free_bowls() -> int:
 func retire_fish(id: int) -> bool:
 	var shelf: Node = null
 	for o in objects():
-		if o is BowlShelf and o.room() == "hall" and o.has_room():
+		if o is BowlShelf and o.has_room():
 			shelf = o
 			break
 	if shelf == null:
@@ -292,9 +312,7 @@ func hall_bonus() -> float:
 
 ## Things in the Hall of Fame worth a look (tanks with fish, cabinets with trophies).
 func hall_sights() -> Array:
-	return objects().filter(func(o): return o.room() == "hall" and (
-		(o is Tank and not o.fish.is_empty()) or (o is TrophyCase and not o.awards.is_empty())
-		or (o is BowlShelf and not o.retired.is_empty())))
+	return objects().filter(func(o): return (o.room() == "hall" and o is Tank and not o.fish.is_empty()) or (o is TrophyCase and not o.awards.is_empty()) or (o is BowlShelf and not o.retired.is_empty()))
 
 
 ## Hand out the trophies to the cabinets, best first (Grand Show golds, then golds, ...).
@@ -304,11 +322,8 @@ func _refresh_trophies() -> void:
 	var i := 0
 	for o in objects():
 		if o is TrophyCase:
-			if o.room() == "hall":
-				o.show_awards(list.slice(i, i + TrophyCase.PER_CASE))
-				i += TrophyCase.PER_CASE
-			else:
-				o.show_awards([])
+			o.show_awards(list.slice(i, i + TrophyCase.PER_CASE))
+			i += TrophyCase.PER_CASE
 
 
 ## Sum of tank appeal in the showroom, which word of mouth carries down the street.
@@ -782,6 +797,8 @@ func _shoot(path: String) -> void:
 			_clip_test()
 		elif arg == "--people-test":
 			_people_test.call_deferred()
+		elif arg == "--input-test":
+			_input_test.call_deferred()
 		elif arg == "--steps-min":
 			Game.steps_minimized = true
 		elif arg == "--edit":
@@ -804,6 +821,20 @@ func _shoot(path: String) -> void:
 				Game.hire(role)
 		elif arg.begins_with("--place="):
 			_side_demo_place.call_deferred(arg.substr(8))
+		elif arg.begins_with("--open="):
+			hud._open(arg.substr(7))
+		elif arg.begins_with("--filter="):
+			# Test only: --filter=species[,stars], e.g. --filter=guppy,3
+			var fv := arg.substr(9).split(",")
+			hud._flt.species = fv[0]
+			if fv.size() > 1:
+				hud._flt.stars = int(fv[1])
+		elif arg.begins_with("--select-tank="):
+			# Test only: select the first tank of this kind (tank, breeding, holding).
+			for o in objects():
+				if o is Tank and o.def.get("kind", "") == arg.substr(14):
+					tool.select(o)
+					break
 		elif arg.begins_with("--select="):
 			var v := arg.substr(9).split(",")
 			for o in objects():
@@ -812,6 +843,12 @@ func _shoot(path: String) -> void:
 	await get_tree().create_timer(wait).timeout
 	if args.has("--save"):
 		save_game()
+	if args.has("--last-report") and not Game.history.is_empty():
+		# Test only: show the latest monthly report for the screenshot.
+		hud._modal.visible = false
+		hud._show_report(Game.history.back())
+		await get_tree().process_frame
+		await get_tree().process_frame
 	print("STATE day=", Game.abs_day, " money=", Game.money, " objects=", objects().size(), " storage=", Game.fish_storage.size(),
 		" tankfish=", objects().filter(func(o): return o is Tank).reduce(func(a, o): return a + o.fish.size(), 0),
 		" staff=", Game.staff.size(), " loans=", Game.loans.size(), " book=", Game.discovered.size(), " rep=", Game.reputation)
@@ -868,6 +905,44 @@ func _clip_test() -> void:
 		var rect := Rect2(Vector2(rr.position.x, 0.0), sz)
 		print("CLIP front tank_small rot %d against west wall: %s" % [r, can_place("tank_small", rect, null, r)])
 	print("CLIP done")
+
+
+## Test only (--input-test): opens a side panel, clicks empty ground (should close it), then
+## turns/tilts the camera with a middle-button drag and an Alt + left drag. Prints INPUT lines.
+func _input_test() -> void:
+	await get_tree().create_timer(1.0).timeout
+	hud._open("goals")
+	await get_tree().process_frame
+	var floor_pt: Vector2 = rig.camera.unproject_position(Vector3(2, 0, 4))
+	_click(MOUSE_BUTTON_LEFT, floor_pt, true, false)
+	_click(MOUSE_BUTTON_LEFT, floor_pt, false, false)
+	await get_tree().process_frame
+	print("INPUT side panel open after empty click: ", hud._side.visible)
+	for alt in [false, true]:
+		var y0: float = rig._yaw_goal
+		var t0: float = rig._tilt_goal
+		var btn := MOUSE_BUTTON_LEFT if alt else MOUSE_BUTTON_MIDDLE
+		_click(btn, floor_pt, true, alt)
+		for i in 20:
+			var mm := InputEventMouseMotion.new()
+			mm.position = floor_pt + Vector2(i * 6, i * 3)
+			mm.relative = Vector2(6, 3)
+			mm.alt_pressed = alt
+			Input.parse_input_event(mm)
+			await get_tree().process_frame
+		_click(btn, floor_pt, false, alt)
+		await get_tree().process_frame
+		print("INPUT %s drag: yaw %+.1f, tilt %+.1f, selected %s" % ["alt+left" if alt else "middle",
+			rig._yaw_goal - y0, rig._tilt_goal - t0, tool.selected])
+
+
+func _click(btn: MouseButton, at: Vector2, down: bool, alt: bool) -> void:
+	var mb := InputEventMouseButton.new()
+	mb.button_index = btn
+	mb.pressed = down
+	mb.position = at
+	mb.alt_pressed = alt
+	Input.parse_input_event(mb)
 
 
 ## Test only (--people-test): drops small tanks on people standing in the shop, then
