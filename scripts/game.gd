@@ -1063,7 +1063,8 @@ func _end_month() -> void:
 		totals["perfect_months"] = int(totals.get("perfect_months", 0)) + 1
 	if challenge_state == "active":
 		var fails: Array = challenge_def().get("fail", [])
-		if fails.has("month_loss") and op < 0:
+		var trading := op - int(report["income"].get("show_prizes", 0)) - int(report["income"].get("goal_rewards", 0))
+		if fails.has("month_loss") and trading < 0:
 			challenge_fail = "month_loss"
 		elif fails.has("broke_month") and money < 0:
 			challenge_fail = "broke_month"

@@ -13,7 +13,7 @@ extends RefCounted
 ##            win the moment they're all met; with it, at the deadline.
 ##   survive  true: win by lasting until the deadline (and meeting any goals by then)
 ##   fail     ways to lose early: "broke" (money below $0 at any time), "broke_month"
-##            (below $0 at a month end), "month_loss" (a month with an operating loss),
+##            (below $0 at a month end), "month_loss" (a month with an operating loss, not counting show prizes or goal rewards),
 ##            "rep_60" (reputation under 60% after the first 10 days), "dirty" (a tank with
 ##            fish gets dirty: 50% or more), "wrong_species" (selling anything else)
 ##   rules    twists, see RULE_TEXT: start_money, loan, max_staff, no_market, no_marketing,
@@ -35,9 +35,9 @@ const LIST := {
 	"no_marketing": {"stars": 3, "name": "No Marketing", "days": 180, "rules": {"no_marketing": true}, "perk": "word_of_mouth", "unlock": "gold_flowers",
 		"desc": "No flyers, no ads: reputation has to come from happy customers.",
 		"goals": [["reputation", 70, "Reach 70% reputation"]]},
-	"tax_season": {"stars": 3, "name": "Tax Season", "days": 120, "survive": true, "fail": ["month_loss"],
+	"tax_season": {"stars": 2, "name": "Tax Season", "days": 120, "survive": true, "fail": ["month_loss"],
 		"rules": {"tax_mult": 2.0}, "perk": "tax_forecast", "unlock": "gold_desk",
-		"desc": "Business tax is doubled. Finish 4 months, every one in profit.", "goals": []},
+		"desc": "Business tax is doubled. Finish 4 months, every one in profit from running the shop (show prizes and goal rewards don't count).", "goals": []},
 	"inflation": {"stars": 3, "name": "Inflation", "days": 180, "survive": true, "fail": ["broke_month"],
 		"rules": {"rent_rise": 50}, "perk": "expansion_25", "unlock": "pedestal_rainbow",
 		"desc": "Rent goes up $50 every month. Survive 6 months without ending a month in the red.", "goals": []},
@@ -45,7 +45,7 @@ const LIST := {
 		"desc": "Fish sell for 30% less. Have one month with $500 operating profit.",
 		"goals": [["best_month", 500, "A month with $500 operating profit"]]},
 	# --- Breeding ---
-	"mono_species": {"stars": 3, "name": "Mono-Species", "days": 180, "rules": {"only_species": "guppy"}, "unlock": "royal_guppy",
+	"mono_species": {"stars": 4, "name": "Mono-Species", "days": 180, "rules": {"only_species": "guppy"}, "unlock": "royal_guppy",
 		"desc": "Only guppies: customers won't buy anything else here.",
 		"goals": [["fish_income", 5000, "Sell $5,000 of guppies"]]},
 	"rainbow_shop": {"stars": 1, "name": "Rainbow Shop", "days": 180, "unlock": "rainbow_tank",
@@ -62,9 +62,9 @@ const LIST := {
 	"purebred": {"stars": 4, "name": "Purebred", "days": 240, "perk": "name_tags", "unlock": "pedestal_star",
 		"desc": "Breed a perfect fish: the best of the best.",
 		"goals": [["perfect_fish", 1, "Breed a perfect fish (every trait 90 or more)"]]},
-	"no_imports": {"stars": 2, "name": "No Imports", "days": 90, "survive": true, "rules": {"no_market": true}, "perk": "import_discount", "unlock": "pedestal_green",
+	"no_imports": {"stars": 3, "name": "No Imports", "days": 90, "survive": true, "rules": {"no_market": true}, "perk": "import_discount", "unlock": "pedestal_green",
 		"desc": "The fish market won't sell to you for 3 months. Breed what you sell.",
-		"goals": [["fish_sold", 150, "Sell 150 fish"]]},
+		"goals": [["fish_sold", 90, "Sell 90 fish"]]},
 	# --- Customers and reputation ---
 	"perfect_month": {"stars": 5, "name": "Perfect Month", "days": 360, "perk": "rep_gain", "unlock": "pedestal_cup",
 		"desc": "A whole month with hardly a disappointed customer: 3 at most, out of at least 40.",
@@ -75,8 +75,8 @@ const LIST := {
 	"picky_clientele": {"stars": 3, "name": "Picky Clientele", "days": 150, "rules": {"picky": true}, "unlock": "wishlist_board",
 		"desc": "Every customer wants one particular species and won't buy anything else.",
 		"goals": [["fish_sold", 100, "Sell fish to 100 picky customers"]]},
-	"comeback": {"stars": 3, "name": "Comeback", "days": 180, "rules": {"start_rep": 20}, "perk": "thick_skin", "unlock": "gold_tank",
-		"desc": "The last owner ruined the shop's name. Start at 20% reputation.",
+	"comeback": {"stars": 2, "name": "Comeback", "days": 75, "rules": {"start_rep": 20}, "perk": "thick_skin", "unlock": "gold_tank",
+		"desc": "The last owner ruined the shop's name. Start at 20% reputation and win the town back fast.",
 		"goals": [["reputation", 70, "Reach 70% reputation"]]},
 	# --- Staff and operations ---
 	"solo_owner": {"stars": 1, "name": "Solo Owner", "days": 60, "survive": true, "fail": ["broke"],
@@ -105,12 +105,12 @@ const LIST := {
 	"ironman": {"stars": 2, "name": "Ironman", "days": 360, "survive": true, "rules": {"speed_lock": true}, "unlock": "gilded_goldfish",
 		"desc": "One full year at normal speed: no pausing, no fast-forward.", "goals": []},
 	# --- Big goals ---
-	"grand_champion": {"stars": 4, "name": "Grand Champion", "days": 240, "unlock": "gold_bowls",
+	"grand_champion": {"stars": 2, "name": "Grand Champion", "days": 240, "unlock": "gold_bowls",
 		"desc": "Take the top prize at a Grand Show.",
 		"goals": [["grand_won", 1, "Win a Grand Show"]]},
-	"crowd_pleaser": {"stars": 2, "name": "Crowd Pleaser", "days": 150, "unlock": "gold_bench",
+	"crowd_pleaser": {"stars": 4, "name": "Crowd Pleaser", "days": 150, "unlock": "gold_bench",
 		"desc": "Pack the shop with shoppers.",
-		"goals": [["customers", 750, "Serve 750 customers"]]},
+		"goals": [["customers", 400, "Serve 400 customers"]]},
 	"supply_store": {"stars": 2, "name": "Supply Store", "days": 120, "unlock": "gold_shelf",
 		"desc": "Fish food, filters, plushies: sell, sell, sell.",
 		"goals": [["items_sold", 600, "Sell 600 supplies and gifts"]]},

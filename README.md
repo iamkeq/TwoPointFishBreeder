@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.16.6** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 
 ## Controls
 
@@ -23,6 +23,15 @@ Version **0.16.6** (Godot 4.7.2, Forward+). This is the base system.
 | Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed (a day is 10 seconds at 1x) |
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
+
+## New in 0.16.7
+
+- No Imports: sell 90 fish (was 150). Crowd Pleaser: serve 400 customers (was 750). Comeback: 75 days (was 180).
+- Tax Season: show prizes and goal rewards don't count toward each month's profit.
+- New difficulty ratings from play-testing.
+- Tutorial: the goldfish pair waiting in storage is the one to breed.
+- A warning before a breeding tank gets too dirty to breed, and when it stops.
+- The move menu lists full tanks (greyed out); auto-stock says when it moves fish.
 
 ## New in 0.16.6
 

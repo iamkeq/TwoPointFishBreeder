@@ -411,9 +411,17 @@ func fill_all_showroom() -> int:
 ## Every morning (fry have grown up, fish have arrived) each auto-stock tank is topped up.
 ## Then, every few days, a nudge if showroom tanks sit empty while grown fish wait in the back.
 func _auto_stock_all() -> void:
+	var moved := 0
+	var into: Array = []
 	for o in objects():
 		if o is Tank and not o.auto_stock.is_empty():
-			auto_stock(o)
+			var n := auto_stock(o)
+			if n > 0:
+				moved += n
+				into.append(o.display_name())
+	if moved > 0 and not Game.autoplay:
+		Game.notify.emit("Auto-stock moved %d fish from the back into %s" % [moved,
+			into[0] if into.size() == 1 else "%d display tanks" % into.size()])
 	# Empty showroom tanks now show on screen all the time (the alerts box, see hud.gd).
 
 

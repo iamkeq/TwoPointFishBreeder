@@ -84,7 +84,7 @@ var _steps_box: VBoxContainer
 const FIRST_STEPS := [
 	["keeper", "Hire a Fish Keeper (Staff) so your breeding tank stays clean", 250],
 	["bred_on_show", "Put a fish you bred into a display tank (Fish, then click its picture)", 250],
-	["goldfish", "Breed your goldfish pair: build a second Breeding Tank and put them in", 250],
+	["goldfish", "Breed the goldfish pair waiting in storage (Fish): build a second Breeding Tank and move them in", 250],
 	["second_tank", "Build a second display tank in the showroom", 250],
 ]
 
@@ -384,6 +384,14 @@ func _update_alerts() -> void:
 		var keys := missed.keys()
 		keys.sort_custom(func(a, b): return missed[a] > missed[b])
 		_alert_line("Wanted this month: " + ", ".join(PackedStringArray(keys.slice(0, 3).map(func(k): return "%s x%d" % [Data.SPECIES[k]["name"], missed[k]]))), C_ACCENT)
+	for o in world.objects():
+		if o is Tank and o.is_breeding() and not o.fish.is_empty() and o.dirt >= Data.BREED_DIRT_LIMIT - 20.0:
+			any = true
+			var stopped: bool = o.dirt > Data.BREED_DIRT_LIMIT
+			var bl := _alert_line(("♥ %s: breeding has STOPPED, the water's too dirty (%d%%)" if stopped else
+				"♥ %s is %d%% dirty: breeding stops at " + str(int(Data.BREED_DIRT_LIMIT)) + "%%") % [_tank_name(o), int(o.dirt)],
+				C_BAD if stopped else C_ACCENT)
+			bl.tooltip_text = "A Fish Keeper (Staff) cleans tanks, dirtiest breeding tanks first."
 	if Game.staff_count("keeper") == 0 and Game.max_staff() != 0:
 		var grubby: Array = world.objects().filter(func(o): return o is Tank and not o.fish.is_empty() and not o.in_hall() and o.dirt >= 25.0)
 		if not grubby.is_empty():
@@ -1819,8 +1827,8 @@ func _bulk_fish_actions(list: Array, box: Control = null, from: Node = null) -> 
 		box = _side_box
 	var tanks: Array = []
 	for o in world.objects():
-		if o is Tank and o != from and not o.in_hall() and o.fish.size() < o.capacity():
-			# Display tanks first, then breeding and holding tanks.
+		if o is Tank and o != from and not o.in_hall():
+			# Display tanks first, then breeding and holding tanks. Full ones are listed, greyed out.
 			if o.is_breeding() or o.is_holding():
 				tanks.append(o)
 			else:
@@ -1836,15 +1844,25 @@ func _bulk_fish_actions(list: Array, box: Control = null, from: Node = null) -> 
 		pick.clip_text = true
 		pick.fit_to_longest_item = false
 		pick.custom_minimum_size.x = 120
+		var first_free := -1
 		for tk in tanks:
-			pick.add_item("%s (room for %d)" % [_tank_name(tk), tk.capacity() - tk.fish.size()])
+			var room: int = tk.capacity() - tk.fish.size()
+			pick.add_item("%s (%s)" % [_tank_name(tk), "full" if room <= 0 else "room for %d" % room])
+			pick.set_item_disabled(pick.item_count - 1, room <= 0)
+			if room > 0 and first_free < 0:
+				first_free = pick.item_count - 1
+		if first_free >= 0:
+			pick.select(first_free)
 		row.add_child(pick)
-		_button(row, "Move %d" % list.size(), func():
+		var mv := _button(row, "Move %d" % list.size(), func():
 			var tk: Node = tanks[pick.selected]
 			var moved := _move_to_tank(list, tk)
 			toast("Moved %d fish into the %s" % [moved, _tank_name(tk)])
 			_refresh_side()
 			_refresh_selection())
+		mv.disabled = first_free < 0
+		if first_free < 0:
+			mv.tooltip_text = "Every tank is full"
 	if from != null:
 		return  # selling to the market is from storage only
 	var adults := list.filter(func(f): return FishData.is_adult(f) and int(f.get("ribbon", 0)) == 0)
