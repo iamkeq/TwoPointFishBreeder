@@ -443,7 +443,7 @@ func holding_tanks() -> Array:
 
 ## Holding tanks that stocking may take from (not the Order Tank).
 func open_holding_tanks() -> Array:
-	return objects().filter(func(o): return o is Tank and o.is_holding() and not o.is_order())
+	return objects().filter(func(o): return o is Tank and o.is_holding() and not o.is_locked())
 
 
 func order_tanks() -> Array:
@@ -623,10 +623,24 @@ func place(id: String, pos: Vector3, rot: int = 0) -> Node3D:
 	var obj := make_object(id)
 	obj.position = pos
 	obj.set_rot(rot)
+	if obj is Tank:
+		obj.set_number(next_tank_number())
 	objects_root.add_child(obj)
 	# Display tanks start with auto-stock off: you choose what each one is topped up with.
 	objects_changed()
 	return obj
+
+
+## The lowest tank number not in use (a sold tank's number gets reused).
+func next_tank_number() -> int:
+	var used := {}
+	for o in objects():
+		if o is Tank:
+			used[o.number] = true
+	var n := 1
+	while used.has(n):
+		n += 1
+	return n
 
 
 func sell(obj: Node3D) -> void:
@@ -1120,6 +1134,11 @@ func _shoot(path: String) -> void:
 			hud._flt.species = fv[0]
 			if fv.size() > 1:
 				hud._flt.stars = int(fv[1])
+		elif arg.begins_with("--sale="):
+			# Test only: --sale=key,pct puts a species (or p:product) on sale.
+			var sv := arg.substr(7).split(",")
+			Game.set_sale(sv[0], int(sv[1]))
+			objects_changed()
 		elif arg.begins_with("--auto-buy="):
 			# Test only: --auto-buy=product,level turns on auto-buy (and prints what it does).
 			var av := arg.substr(11).split(",")
@@ -1179,6 +1198,30 @@ func _shoot(path: String) -> void:
 		print("ORDER TEST: order tank %d fish, day %.1f s" % [ot.fish.size(), Game.DAY_SECONDS])
 		tool.select(ot)
 		await get_tree().process_frame
+	if args.has("--timeout-test"):
+		# Test only: build a Timeout Tank, park one storage fish in it, select the breeding tank
+		# (or with --timeout-select, the Timeout Tank).
+		var tt = _build_free("tank_timeout", "back")
+		if tt != null:
+			if not Game.fish_storage.is_empty():
+				tt.add_fish(Game.take_stored_fish(int(Game.fish_storage[0]["id"])))
+			print("TIMEOUT TEST: #", tt.number, " at ", tt.position, " fish ", tt.fish.size(), " open holding ", open_holding_tanks().size())
+			for o in objects():
+				if (args.has("--timeout-select") and o == tt) or (not args.has("--timeout-select") and o is Tank and o.def["kind"] == "breeding"):
+					tool.select(o)
+					break
+			await get_tree().process_frame
+	if args.has("--rack-test"):
+		# Test only: build a Tank Display Rack, stock it with every kind of tank and bowl.
+		Game.money += 1000
+		var rk = _build_free("tank_rack", "show")
+		if rk != null:
+			for id in ["kit_bowl", "kit_small", "kit_large"]:
+				Game.stockroom[id] = 5
+			rk.fill_now()
+			print("RACK TEST: ", rk.position, rk.slots)
+			tool.select(rk)
+			await get_tree().process_frame
 	if args.has("--pair-test"):
 		# Test only: build a Pair Breeding Tank, put the stored goldfish pair in, hatch a brood.
 		var pt := _build_free("tank_pair", "back") as Tank
@@ -1602,6 +1645,7 @@ func to_save() -> Dictionary:
 			e["issue_days"] = o.issue_days
 			e["callout"] = o.callout
 			e["breed_days"] = o.breed_days
+			e["num"] = o.number
 		elif o is Shelf:
 			e["slots"] = o.to_save()
 		elif o is BowlShelf:
@@ -1619,6 +1663,8 @@ func _restore(w: Dictionary) -> void:
 			for f in e.get("fish", []).filter(func(x): return Data.SPECIES.has(x.get("species", ""))):
 				o.add_fish(f)
 			o.breed_days = int(e.get("breed_days", 0))
+			if int(e.get("num", 0)) > 0:
+				o.set_number(int(e["num"]))
 			o.dirt = float(e.get("dirt", 0.0))
 			o.issue = String(e.get("issue", ""))
 			o.set_theme(String(e.get("theme", "")), true)

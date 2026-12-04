@@ -239,6 +239,8 @@ func _build_model() -> void:
 					Synty.put(model, "Props/SM_Prop_Shop_Payment_Terminal_01", Vector3(-0.2, top, 0.15), 180.0)
 	if def.get("gold", false):
 		Synty.paint(model, Synty.gold())
+	elif def.has("paint") and def["kind"] != "tank":
+		Synty.coat(model, def["paint"])
 	elif def.has("tint") and def["kind"] != "tank":
 		Synty.tint(model, def["tint"])
 

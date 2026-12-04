@@ -24,6 +24,16 @@ func _after_setup() -> void:
 	add_child(_stock_node)
 
 
+## A Tank Display Rack: sells only empty tanks and bowls.
+func is_rack() -> bool:
+	return def.get("rack", false)
+
+
+## Whether a product can go on this shelf (kits on racks, everything else on shelves).
+func can_hold(id: String) -> bool:
+	return bool(Data.PRODUCTS[id].get("kit", false)) == is_rack()
+
+
 func slot_count() -> int:
 	return int(def.get("slots", 1))
 
@@ -124,7 +134,7 @@ func _needed_product(skip: int) -> String:
 	var best := ""
 	for id in Data.PRODUCTS:
 		var have := int(Game.stockroom.get(id, 0))
-		if have <= 0:
+		if have <= 0 or not can_hold(id):
 			continue
 		if best == "" or int(on_shelves.get(id, 0)) < int(on_shelves.get(best, 0)) or (
 				int(on_shelves.get(id, 0)) == int(on_shelves.get(best, 0)) and have > int(Game.stockroom.get(best, 0))):
@@ -150,6 +160,15 @@ func has_stock() -> bool:
 	return total_units() > 0
 
 
+## The biggest sale on anything stocked here (percent), or 0.
+func best_sale() -> int:
+	var best := 0
+	for i in slots.size():
+		if units(i) > 0:
+			best = maxi(best, Game.sale_pct("p:" + product(i)))
+	return best
+
+
 ## A customer takes up to `n` of something from a random stocked slot.
 ## Returns [product id, how many they got].
 func take_any(rng: RandomNumberGenerator, n: int) -> Array:
@@ -159,8 +178,12 @@ func take_any(rng: RandomNumberGenerator, n: int) -> Array:
 			stocked.append(i)
 	if stocked.is_empty():
 		return ["", 0]
+	# Products on sale get picked first.
+	var on_sale := stocked.filter(func(j): return Game.sale_pct("p:" + product(j)) > 0)
+	if not on_sale.is_empty():
+		stocked = on_sale
 	var i: int = stocked[rng.randi() % stocked.size()]
-	var got := mini(n, units(i))
+	var got := mini(1 if is_rack() else n, units(i))
 	slots[i]["units"] = units(i) - got
 	_refresh()
 	return [product(i), got]
@@ -193,6 +216,8 @@ func restore(saved: Variant, old_product: String = "", old_units: int = 0) -> vo
 
 func info_text() -> String:
 	var lines: Array = ["%d slots, room for %d of each" % [slots.size(), capacity()]]
+	if is_rack():
+		lines.append("Sells empty tanks and fish bowls (order them under Order > Supplies). Each shopper takes one at most.")
 	var empty := 0
 	for i in slots.size():
 		if product(i) == "":
@@ -228,6 +253,53 @@ static func _tint(node: Node, mat: Material) -> void:
 		_tint(c, mat)
 
 
+## A little empty tank (glass box on a dark base, with a lid rim) or fish bowl for the rack.
+static func glass_model(pdef: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	var d: Array = pdef["glass"]
+	var size := Vector3(float(d[0]), float(d[1]), float(d[2]))
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.75, 0.92, 1.0, 0.35)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.1
+	glass.metallic_specular = 0.9
+	var trim := StandardMaterial3D.new()
+	trim.albedo_color = Color("#2b2f36")
+	if pdef.get("bowl", false):
+		var s := SphereMesh.new()
+		s.radius = size.x * 0.5
+		s.height = size.y
+		var m := MeshInstance3D.new()
+		m.mesh = s
+		m.material_override = glass
+		m.position.y = size.y * 0.5 + 0.02
+		root.add_child(m)
+		var base := CylinderMesh.new()
+		base.top_radius = size.x * 0.3
+		base.bottom_radius = size.x * 0.3
+		base.height = 0.03
+		var bm := MeshInstance3D.new()
+		bm.mesh = base
+		bm.material_override = trim
+		bm.position.y = 0.015
+		root.add_child(bm)
+		return root
+	var parts := [
+		[Vector3(size.x, 0.04, size.z), 0.02, trim],  # base
+		[Vector3(size.x - 0.02, size.y - 0.07, size.z - 0.02), 0.04 + (size.y - 0.07) * 0.5, glass],
+		[Vector3(size.x, 0.03, size.z), size.y - 0.015, trim],  # lid rim
+	]
+	for p in parts:
+		var bx := BoxMesh.new()
+		bx.size = p[0]
+		var m := MeshInstance3D.new()
+		m.mesh = bx
+		m.material_override = p[2]
+		m.position.y = p[1]
+		root.add_child(m)
+	return root
+
+
 ## Product models on the boards: one board per slot, one model per unit.
 func _refresh() -> void:
 	if _stock_node == null:
@@ -240,10 +312,17 @@ func _refresh() -> void:
 	var per_board := maxi(1, int(width / 0.17))
 	for si in mini(slots.size(), boards.size()):
 		var id := product(si)
-		var n := mini(units(si), per_board)
+		var n := mini(units(si), capacity() if is_rack() else per_board)
 		if id == "" or n <= 0:
 			continue
 		var pdef: Dictionary = Data.PRODUCTS[id]
+		if pdef.has("glass"):
+			var gb: float = boards[si] if slots.size() >= 3 else boards[si * 2]
+			for k in n:
+				var g := glass_model(pdef)
+				g.position = Vector3(-width * 0.5 + (float(k) + 0.5) * (width / n), b.size.y * gb + 0.01, 0.0)
+				_stock_node.add_child(g)
+			continue
 		var rot: Vector3 = pdef.get("rot", Vector3.ZERO)
 		var proto := Synty.make(pdef["model"])
 		proto.rotation_degrees = rot

@@ -61,6 +61,9 @@ var marketing := ""
 var stockroom := {}
 ## Auto-buy: product id -> keep at least this many units (stockroom + on order). 0/missing = off.
 var auto_restock := {}
+## Sales: species id (fish) or "p:" + product id -> percent off (10, 25 or 50). Cheaper, and
+## shoppers are more likely to buy, so you can clear what you have too many of.
+var sales := {}
 ## [{"product" or "species", "units"/"stars", "arrives": abs_day}]
 var pending_orders: Array = []
 ## Fish waiting in the back room (not in any tank): {"id", "species", "stars"}.
@@ -167,6 +170,8 @@ func from_dict(d: Dictionary) -> void:
 		if d.has(key):
 			var v: Variant = d[key]
 			set(key, v.duplicate(true) if (v is Dictionary or v is Array) else v)
+	if not d.has("sales"):
+		sales = {}
 	if not d.has("first_steps"):
 		first_steps = ["keeper", "bred_on_show", "goldfish", "second_tank"]  # saves from before the checklist
 	# Species taken out of the game (discus) leave old saves.
@@ -191,9 +196,23 @@ const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marke
 	"pending_orders", "fish_storage", "staff", "_next_staff_id", "loans", "extra_loans_taken", "owned_plots",
 	"start_choice", "_next_loan_id", "stats", "last_report", "history", "totals", "discovered", "unlocked",
 	"achievements_done", "stars_earned", "show_entry", "show_number", "last_show", "_day_t", "_next_fish_id",
-	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock",
+	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock", "sales",
 	"challenge", "challenge_start", "challenge_state", "challenge_fail", "perks", "perks_used", "blackout", "branches",
 	"auto_enter_shows"]
+
+
+## Percent off for a fish species or "p:" + product id (0 = full price).
+func sale_pct(key: String) -> int:
+	return int(sales.get(key, 0))
+
+
+func set_sale(key: String, pct: int) -> void:
+	if pct <= 0:
+		sales.erase(key)
+	else:
+		sales[key] = pct
+	fish_changed.emit()
+	stock_changed.emit()
 
 
 func time_scale() -> float:

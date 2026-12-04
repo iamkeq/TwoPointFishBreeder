@@ -394,14 +394,14 @@ func _outside() -> void:
 	var c := "City/"
 	var grass := Synty.put(o, c + "Environments/SM_Env_Grass_01", Vector3(150, -0.16, 150), 0.0, Vector3(60, 1, 60))
 	grass.name = "Grass"
-	# Pavement along the front (z -12.5..-7.5), the road beyond it, the far pavement.
+	# Pavement along the front (z -12.5..-7.5), a two-lane road (z -22.5..-12.5) with its
+	# centre line at z -17.5, and the far pavement. The road tiles are turned so the lines run
+	# along the street, and sit a hair above y 0 so nothing flickers through them.
 	for ix in range(-8, 8):
 		var x := ix * 5.0
 		Synty.put(o, c + "Environments/SM_Env_Sidewalk_01", Vector3(x, 0.0, -7.5))
-		Synty.put(o, c + "Environments/SM_Env_Sidewalk_Straight_01", Vector3(x, 0.0, -12.5))
-		Synty.put(o, c + "Environments/SM_Env_Road_Lines_01", Vector3(x, 0.0, -12.5))
-		Synty.put(o, c + "Environments/SM_Env_Road_Lines_01", Vector3(x, 0.0, -17.5), 180.0)
-		Synty.put(o, c + "Environments/SM_Env_Sidewalk_Straight_01", Vector3(x, 0.0, -22.5), 180.0)
+		Synty.put(o, c + "Environments/SM_Env_Road_Lines_01", Vector3(x, 0.01, -17.5), -90.0)
+		Synty.put(o, c + "Environments/SM_Env_Road_Lines_01", Vector3(x + 5.0, 0.01, -17.5), 90.0)
 		Synty.put(o, c + "Environments/SM_Env_Sidewalk_01", Vector3(x, 0.0, -22.5))
 	for x in [-24.0, -16.0, -8.5, 8.5, 16.0, 24.0]:
 		Synty.put(o, c + "Environments/SM_Env_Tree_01", Vector3(x, 0.0, -11.5))

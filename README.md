@@ -24,6 +24,17 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.16.11
+
+- Every tank has a number (#1, #2...) shown over it and in its name everywhere.
+- Order, holding and Timeout tanks have a "Send to" drop-down: pick a tank (breeding tanks first) and move fish one at a time, one male or female, or all.
+- Signs over tanks (breeding info, "nothing for sale", showcase) only show on the tank you click, so they don't pile up. Numbers and problems always show.
+- New Timeout Tank ($250, orange, back room): park fish while you decide. They grow but don't breed, and nothing takes them out or sells them until you move them. Display and breeding tanks get a Time-out button for each fish.
+- New Tank Display Rack ($300, blue, Shelves): sells empty fish bowls and small, medium and large tanks (Order > Supplies). Each shopper takes one at most.
+- Sales (Marketing panel): put a fish species or a shelf product at 10%, 25% or 50% off. It sells faster and gets picked first; tanks with fish on sale show a red SALE sign.
+- Fixed: the road out front flickered where kerb pieces overlapped it, and the far lane had no road surface.
+- Fixed: the Order Tank panel offered to pull fish in from storage.
+
 ## New in 0.16.10
 
 - Time runs at half the speed: a day lasts 20 seconds at normal speed (was 10). Customers per day are the same.

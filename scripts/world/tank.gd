@@ -52,6 +52,9 @@ var _inside := AABB()
 var _swimmers := {}
 var _spot: SpotLight3D
 var _sign: Label3D
+## Shop-wide tank number (#1, #2...), shown on a badge over the tank and in every tank name.
+var number := 0
+var _num_tag: Label3D
 
 
 func is_breeding() -> bool:
@@ -61,6 +64,34 @@ func is_breeding() -> bool:
 ## A back-room holding tank: fish from the market arrive here. Nothing breeds in it.
 func is_holding() -> bool:
 	return def["kind"] == "holding"
+
+
+func display_name() -> String:
+	return "%s #%d" % [def["name"], number] if number > 0 else String(def["name"])
+
+
+func set_number(n: int) -> void:
+	number = n
+	_update_number_tag()
+
+
+func _update_number_tag() -> void:
+	if _num_tag == null:
+		return
+	var sale := has_for_sale() and fish.any(func(f): return Game.sale_pct(f["species"]) > 0 and FishData.is_adult(f))
+	_num_tag.text = ("#%d  SALE" % number) if sale else "#%d" % number
+	_num_tag.modulate = Color("#ff6b5a") if sale else Color("#ffe27a")
+	_num_tag.visible = number > 0
+
+
+## A Timeout Tank: fish wait here, growing, until you move them.
+func is_timeout() -> bool:
+	return def.get("keep", false)
+
+
+## Order or Timeout Tank: nothing but you takes fish out of it.
+func is_locked() -> bool:
+	return is_order() or is_timeout()
 
 
 ## The Order Tank: market deliveries arrive here and stay until you move them.
@@ -224,6 +255,12 @@ func _after_setup() -> void:
 	add_child(_top)
 	_tag = BuildUtil.label(self, "", Vector3(0, float(def["height"]) + 0.8, 0), 0.006)
 	_tag.visible = false
+	# Number badge over the front-left corner.
+	var sz: Vector2 = def["size"]
+	_num_tag = BuildUtil.label(self, "", Vector3(-sz.x * 0.5 + 0.1, float(def["height"]) + 0.2, sz.y * 0.5), 0.005)
+	_num_tag.font_size = 52
+	_num_tag.modulate = Color("#ffe27a")
+	set_number(number)
 	refresh_tags.call_deferred()
 
 
@@ -240,6 +277,7 @@ func _redraw_tags() -> void:
 	_tags_dirty = false
 	if not is_inside_tree():
 		return
+	_update_number_tag()
 	for c in _top.get_children():
 		c.free()
 	# Lid pictures: the commonest kinds first, at most four, each with a count.
@@ -294,11 +332,24 @@ func _lid_picture(f: Dictionary) -> Node3D:
 	return q
 
 
+## Signs over a tank (breeding info, "nothing for sale", showcase) only show while it's
+## selected, so they don't pile up on each other. The number badge and problems always show.
+var _picked := false
+
+
+func set_selected(on: bool) -> void:
+	super(on)
+	_picked = on
+	_update_sign()
+	if _sign != null:
+		_sign.visible = on and showcase
+
+
 func _update_sign() -> void:
 	if _tag == null:
 		return
 	_tag.visible = false
-	if in_hall() or is_holding():
+	if in_hall() or is_holding() or not _picked:
 		return
 	if is_breeding():
 		_tag.text = breeding_sign()
@@ -572,6 +623,7 @@ func price_of(f: Dictionary) -> int:
 	var p := Data.fish_price(f) * (1.0 + price_bonus()) * float(Game.rule("fish_price_mult", 1.0))
 	if def.get("bargain", false):
 		p *= 0.9
+	p *= 1.0 - Game.sale_pct(f["species"]) / 100.0
 	return int(round(p))
 
 
@@ -617,6 +669,13 @@ func try_sell(rng: RandomNumberGenerator, favourite: String = "", prefs: Diction
 	if not faves.is_empty():
 		chance += 0.25
 		adults = faves
+	# Fish on sale: likelier to sell, and picked first (25% off: about +15%).
+	var best_off := 0
+	for f in adults:
+		best_off = maxi(best_off, Game.sale_pct(f["species"]))
+	if best_off > 0:
+		chance += best_off / 100.0 * 0.6
+		adults = adults.filter(func(f): return Game.sale_pct(f["species"]) == best_off)
 	if rng.randf() > chance:
 		return {}
 	var f: Dictionary = adults[rng.randi() % adults.size()]
@@ -641,7 +700,7 @@ func set_showcase(on: bool) -> void:
 		_sign.modulate = Color("#ffd45c")
 	if _spot != null:
 		_spot.visible = on
-		_sign.visible = on
+		_sign.visible = on and _picked
 
 
 # --- Breeding ---------------------------------------------------------------------------
@@ -736,7 +795,9 @@ func _on_day() -> void:
 func info_text() -> String:
 	var lines: Array[String] = []
 	lines.append("Fish: %d / %d   ·   running cost $%d/month" % [fish.size(), capacity(), int(def.get("upkeep", 0))])
-	if is_order():
+	if is_timeout():
+		lines.append("Timeout tank: fish wait here while you decide what to do with them. They grow, but don't breed, and nothing takes them out (not auto-stock, not branches, not sales) until you move them yourself.")
+	elif is_order():
 		lines.append("Order tank: fish you buy from the market arrive here first. Nothing takes them out (not auto-stock, not branches) until you move them yourself. Nothing breeds in here.")
 	elif is_holding():
 		lines.append("Fish grow here and wait for the showroom: display tanks set to auto-stock take grown fish from it. Nothing breeds in a holding tank.")

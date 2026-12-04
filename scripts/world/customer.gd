@@ -108,6 +108,7 @@ func _interest(obj: Node) -> float:
 		v += obj.appeal() * (1.0 if wants_fish else 0.4)
 	elif obj.def["kind"] == "shelf":
 		v += 30.0 if wants_supplies else 0.0
+		v += float(obj.best_sale()) * 0.6  # a sale draws people over
 	else:
 		v += float(obj.def.get("appeal", 0.0))
 		if ctype == "show_fan" and (obj.def["kind"] == "pedestal" or obj.def["kind"] == "trophies"):
@@ -249,6 +250,14 @@ func _decide() -> void:
 			basket.append(got)
 			_say("♥", Color("#ff8fb0"))
 			world.auto_stock(_target_obj)
+	elif kind == "shelf" and not wants_supplies and _target_obj.best_sale() > 0:
+		# Not here for supplies, but a sale might tempt them into one.
+		if _rng.randf() < _target_obj.best_sale() / 100.0:
+			var got1: Array = _target_obj.take_any(_rng, 1)
+			if int(got1[1]) > 0:
+				var p1: Dictionary = Data.PRODUCTS[got1[0]]
+				basket.append({"kind": "item", "name": p1["name"], "price": sale_price(got1[0]), "product": got1[0]})
+				_say("✓", Color("#9dffa8"))
 	elif kind == "shelf" and wants_supplies:
 		_saw_shelf = true
 		if not _target_obj.has_stock():
@@ -260,8 +269,13 @@ func _decide() -> void:
 			var id: String = got[0]
 			var p: Dictionary = Data.PRODUCTS[id]
 			for i in n:
-				basket.append({"kind": "item", "name": p["name"], "price": int(p["price"]), "product": id})
+				basket.append({"kind": "item", "name": p["name"], "price": sale_price(id), "product": id})
 			_say("✓", Color("#9dffa8"))
+
+
+## A product's shelf price after any sale.
+func sale_price(id: String) -> int:
+	return int(round(float(Data.PRODUCTS[id]["price"]) * (1.0 - Game.sale_pct("p:" + id) / 100.0)))
 
 
 ## What this shopper will buy and pay (see Data.CUSTOMER_TYPES), for Tank.try_sell.

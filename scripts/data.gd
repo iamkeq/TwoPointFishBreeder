@@ -37,6 +37,12 @@ const PRODUCTS := {
 	"mug": {"name": "Fish Mug", "cost": 4, "price": 12, "box": 10, "gift": true, "model": "Props/SM_Prop_Cafe_CoffeeCup_01"},
 	"poster": {"name": "Fish Poster", "cost": 3, "price": 9, "box": 10, "gift": true, "model": "City/Props/SM_Prop_Poster_01"},
 	"keyring": {"name": "Lure Keyring", "cost": 1, "price": 5, "box": 12, "gift": true, "model": "Props/SM_Prop_Hunting_Fishing_Lure_01"},
+	# Empty tanks and bowls for customers to take home. They only go on a Tank Display Rack,
+	# and a shopper takes one at most. "glass": the little model's [width, height, depth].
+	"kit_bowl": {"name": "Empty Fish Bowl", "cost": 8, "price": 20, "box": 6, "kit": true, "glass": [0.28, 0.26, 0.28], "bowl": true},
+	"kit_small": {"name": "Empty Small Tank", "cost": 30, "price": 65, "box": 4, "kit": true, "glass": [0.42, 0.28, 0.24]},
+	"kit_medium": {"name": "Empty Medium Tank", "cost": 70, "price": 140, "box": 3, "kit": true, "glass": [0.5, 0.33, 0.28]},
+	"kit_large": {"name": "Empty Large Tank", "cost": 150, "price": 280, "box": 2, "kit": true, "glass": [0.54, 0.38, 0.32]},
 }
 
 ## Products may also have "rot" (degrees, to turn a model on the shelf), "width" (metres, default
@@ -63,11 +69,20 @@ const ITEMS := {
 	"tank_order": {"name": "Order Tank", "cat": "Tanks", "cost": 300, "size": Vector2(1.5, 0.75),
 		"kind": "holding", "order": true, "capacity": 10, "upkeep": 15, "appeal": 0.0, "height": 1.3,
 		"paint": Color("#8a5ad8"), "rooms": ["back"]},
+	# Somewhere to park fish while you decide: they grow, but don't breed, and nothing
+	# (auto-stock, branches, deliveries, fry) puts them in or takes them out but you. Orange.
+	"tank_timeout": {"name": "Timeout Tank", "cat": "Tanks", "cost": 250, "size": Vector2(1.5, 0.75),
+		"kind": "holding", "keep": true, "capacity": 10, "upkeep": 12, "appeal": 0.0, "height": 1.25,
+		"paint": Color("#e8913a"), "rooms": ["back"]},
 	"tank_pair": {"name": "Pair Breeding Tank", "cat": "Tanks", "cost": 200, "size": Vector2(1.0, 0.5),
 		"kind": "breeding", "pair": true, "capacity": 2, "upkeep": 8, "appeal": 0.0, "height": 1.1,
 		"paint": Color("#3fb85a"), "rooms": ["back"]},
 	"shelf": {"name": "Supply Shelf", "cat": "Shelves", "cost": 200, "size": Vector2(2.0, 0.75),
 		"kind": "shelf", "slots": 3, "capacity": 6, "model": "Props/SM_Prop_Shop_Shelf_Basic_01", "rooms": ["show"]},
+	# Holds only empty tanks and bowls (Order > Supplies), 3 of each on every board.
+	"tank_rack": {"name": "Tank Display Rack", "cat": "Shelves", "cost": 300, "size": Vector2(2.0, 0.75),
+		"kind": "shelf", "rack": true, "slots": 3, "capacity": 3, "paint": Color("#3f7f9a"),
+		"model": "Props/SM_Prop_Shop_Shelf_Basic_01", "rooms": ["show"]},
 	"shelf_small": {"name": "Small Shelf", "cat": "Shelves", "cost": 120, "size": Vector2(1.0, 0.5),
 		"kind": "shelf", "slots": 2, "capacity": 4, "model": "Props/SM_Prop_Shop_Shelf_Basic_02", "rooms": ["show"]},
 	"counter": {"name": "Till Counter", "cat": "Shop", "cost": 300, "size": Vector2(2.0, 1.0),
