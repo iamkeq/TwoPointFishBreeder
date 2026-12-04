@@ -1575,11 +1575,11 @@ func _check_challenge() -> void:
 	if challenge_fail == "":
 		if fails.has("broke") and money < 0:
 			challenge_fail = "broke"
-		elif fails.has("rep_60") and reputation < 60.0 and abs_day - challenge_start >= 10:
+		elif fails.has("rep_60") and reputation < 60.0 and abs_day - challenge_start >= int(c.get("grace", 10)):
 			challenge_fail = "rep_60"
 	if challenge_fail != "":
 		challenge_state = "failed"
-		notify.emit("Challenge lost: %s. (%s)" % [c["name"], Challenges.FAIL_TEXT[challenge_fail]])
+		notify.emit("Challenge lost: %s. (%s)" % [c["name"], Challenges.fail_text(challenge_fail, c)])
 		challenge_over.emit(false)
 		return
 	var survive: bool = c.get("survive", false)

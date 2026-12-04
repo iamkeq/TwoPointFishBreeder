@@ -2850,7 +2850,7 @@ func _goals_panel() -> void:
 	if not ch.is_empty():
 		_heading(_side_box, "Challenge: " + ch["name"])
 		_small(_side_box, "Difficulty: " + Challenges.stars_text(ch))
-		var lost: String = "Lost: %s. You can carry on playing this shop." % Challenges.FAIL_TEXT[Game.challenge_fail].to_lower() \
+		var lost: String = "Lost: %s. You can carry on playing this shop." % Challenges.fail_text(Game.challenge_fail, Game.challenge_def()).to_lower() \
 			if Game.challenge_fail != "" else "Out of time. You can carry on playing this shop."
 		var state: String = {"won": "Complete! Unlocked: %s." % Challenges.reward_text(ch),
 			"failed": lost}.get(Game.challenge_state,
@@ -3270,7 +3270,7 @@ func _challenge_popup(won: bool) -> void:
 		_small(v, "Challenges beaten: %d of %d." % [Profile.beaten().size(), Challenges.LIST.size()])
 	else:
 		if Game.challenge_fail != "":
-			_small(v, Challenges.FAIL_TEXT[Game.challenge_fail] + ".")
+			_small(v, Challenges.fail_text(Game.challenge_fail, Game.challenge_def()) + ".")
 		for g in ch["goals"]:
 			_small(v, "%s: %s of %s" % [g[2], _commas(int(Game.stat_value(g[0]))), _commas(int(g[1]))])
 	var keep := _button(v, "Keep playing this shop", func():

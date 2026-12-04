@@ -24,6 +24,10 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.16.18
+
+- Rush Hour is fairer: you start at 70% reputation, and it only checks the 60% line after the first 20 days (it used to start at 50%, below the line, with 10 days to fix it).
+
 ## New in 0.16.17
 
 - Retiring is easier to find: Fish > Retired lists every fish ready to retire (any adult that placed top three at a show) with a Retire button, and the show results offer to retire your fish when it places.

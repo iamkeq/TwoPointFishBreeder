@@ -14,7 +14,7 @@ extends RefCounted
 ##   survive  true: win by lasting until the deadline (and meeting any goals by then)
 ##   fail     ways to lose early: "broke" (money below $0 at any time), "broke_month"
 ##            (below $0 at a month end), "month_loss" (a month with an operating loss, not counting show prizes or goal rewards),
-##            "rep_60" (reputation under 60% after the first 10 days), "dirty" (a tank with
+##            "rep_60" (reputation under 60% after the first "grace" days, default 10), "dirty" (a tank with
 ##            fish gets dirty: 50% or more), "wrong_species" (selling anything else)
 ##   rules    twists, see RULE_TEXT: start_money, loan, max_staff, no_market, no_marketing,
 ##            tax_mult, rent_rise, fish_price_mult, only_species, traffic_mult, picky,
@@ -70,9 +70,9 @@ const LIST := {
 	"perfect_month": {"stars": 5, "name": "Perfect Month", "days": 360, "perk": "rep_gain", "unlock": "pedestal_cup",
 		"desc": "A whole month with hardly a disappointed customer: 3 at most, out of at least 40.",
 		"goals": [["perfect_months", 1, "A month with 3 or fewer disappointed customers"]]},
-	"rush_hour": {"stars": 4, "name": "Rush Hour", "days": 60, "survive": true, "fail": ["rep_60"],
-		"rules": {"traffic_mult": 3.0}, "unlock": "express_counter",
-		"desc": "Three times the customers. Keep reputation above 60% for 2 months.", "goals": []},
+	"rush_hour": {"stars": 4, "name": "Rush Hour", "days": 60, "survive": true, "fail": ["rep_60"], "grace": 20,
+		"rules": {"traffic_mult": 3.0, "start_rep": 70}, "unlock": "express_counter",
+		"desc": "Three times the customers. You start at 70% reputation: keep it above 60% for 2 months.", "goals": []},
 	"picky_clientele": {"stars": 3, "name": "Picky Clientele", "days": 150, "rules": {"picky": true}, "unlock": "wishlist_board",
 		"desc": "Every customer wants one particular species and won't buy anything else.",
 		"goals": [["fish_sold", 100, "Sell fish to 100 picky customers"]]},
@@ -161,9 +161,14 @@ const FAIL_TEXT := {
 	"broke": "Lose if your money drops below $0",
 	"broke_month": "Lose if a month ends with your money below $0",
 	"month_loss": "Lose if a month makes an operating loss",
-	"rep_60": "Lose if reputation falls under 60% (after the first 10 days)",
+	"rep_60": "Lose if reputation falls under 60% (after the first %GRACE% days)",
 	"dirty": "Lose if a tank with fish gets dirty (50%)",
 }
+
+
+## How a challenge can be lost, in words, for this challenge (fills in its grace period).
+static func fail_text(key: String, c: Dictionary) -> String:
+	return String(FAIL_TEXT[key]).replace("%GRACE%", str(int(c.get("grace", 10))))
 
 
 static func milestone_target(m: Array) -> int:
@@ -262,7 +267,7 @@ static func rules_text(c: Dictionary) -> Array:
 	if r.get("speed_lock", false):
 		out.append("Normal speed only: no pause, no fast-forward")
 	for f in c.get("fail", []):
-		out.append(FAIL_TEXT[f])
+		out.append(fail_text(f, c))
 	return out
 
 
