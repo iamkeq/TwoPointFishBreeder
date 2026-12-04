@@ -24,6 +24,12 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.16.15
+
+- Pop-up notices now appear on the right of the screen (beside the selection panel), not the middle.
+- "Take out" puts fish into a holding tank with room, and only into storage when none has space.
+- The Breeding book shows every species (Guppy, Tetra, Goldfish, Betta, Angelfish), with how many new varieties you've found of each.
+
 ## New in 0.16.14
 
 - Notices button (top bar, or N): every pop-up message, newest first, grouped by day. A "New variety bred" notice has a Show fish button that finds the fish wherever it is now.

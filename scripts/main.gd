@@ -1242,6 +1242,26 @@ func _shoot(path: String) -> void:
 			Game.notify.emit("New variety bred: test fish! (+$40) Open Notices (N) to find it.")
 			Game.notices[-1]["fish"] = int(Game.fish_storage[0]["id"])
 		hud._open("notices")
+	if args.has("--book-test"):
+		# Test only: discover a variety of each species, then open the Breeding book.
+		for sp in Data.FishData.VARIETIES:
+			for v in Data.FishData.VARIETIES[sp]:
+				if Data.FishData.VARIETIES[sp][v]["kind"] != "common":
+					Game.discovered.append(sp + ":" + v)
+					break
+		hud._fish_tab = "Breeding book"
+		hud._open("fish")
+		await get_tree().process_frame
+	if args.has("--takeout-test"):
+		# Test only: "Take out" two fish from the first display tank, then select it.
+		for o in objects():
+			if o is Tank and o.def["kind"] == "tank" and o.fish.size() >= 2:
+				var m: String = hud._take_out(o, [int(o.fish[0]["id"]), int(o.fish[1]["id"])])
+				print("TAKEOUT: ", m)
+				hud.toast(m)
+				tool.select(o)
+				break
+		await get_tree().process_frame
 	if args.has("--copy-log"):
 		# Test only: press Copy in the Game log and print what it copied.
 		hud._copy_log()

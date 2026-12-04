@@ -130,10 +130,11 @@ func _ready() -> void:
 	_status.add_theme_constant_override("outline_size", 6)
 	root.add_child(_status)
 	_toasts = VBoxContainer.new()
-	_toasts.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	# Pop-up notices stack down the right side, under the top bar (see _place_toasts).
+	_toasts.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_toasts.offset_top = 70
-	_toasts.offset_left = -260
-	_toasts.offset_right = 260
+	_toasts.offset_left = -372
+	_toasts.offset_right = -12
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toasts.alignment = BoxContainer.ALIGNMENT_BEGIN
 	root.add_child(_toasts)
@@ -1170,8 +1171,14 @@ func _book_panel() -> void:
 	_heading(_side_box, "Breeding book")
 	_small(_side_box, "%d new varieties bred. Mutations are a %d%% chance in any brood; recipes work %d%% of the time." % [
 		Game.discovered.size(), int(FishData.MUTATION_CHANCE * 100.0), int(FishData.RECIPE_CHANCE * 100.0)])
-	for sp in ["guppy", "goldfish"]:
-		_heading(_side_box, Data.SPECIES[sp]["name"], 17)
+	for sp in Data.SPECIES:
+		if not FishData.VARIETIES.has(sp):
+			continue
+		var found := 0
+		for vid in FishData.VARIETIES[sp]:
+			if FishData.VARIETIES[sp][vid]["kind"] != "common" and Game.discovered.has(sp + ":" + vid):
+				found += 1
+		_heading(_side_box, "%s  (%d found)" % [Data.SPECIES[sp]["name"], found], 17)
 		var flow := HFlowContainer.new()
 		_side_box.add_child(flow)
 		for vid in FishData.VARIETIES[sp]:
@@ -1197,7 +1204,7 @@ func _book_panel() -> void:
 			elif v["kind"] == "mutation":
 				hint = "Mutation"
 			else:
-				for r in FishData.RECIPES[sp]:
+				for r in FishData.RECIPES.get(sp, []):
 					if r[2] == vid:
 						hint = "%s × %s" % [FishData.variety(sp, r[0])["name"], FishData.variety(sp, r[1])["name"]]
 			var l := Label.new()
@@ -1740,8 +1747,10 @@ func _refresh_selection() -> void:
 	var obj: Node = world.tool.selected
 	if obj == null or not is_instance_valid(obj):
 		_sel_panel.visible = false
+		_place_toasts()
 		return
 	_sel_panel.visible = true
+	_place_toasts()
 	_clear(_sel_box)
 	_heading(_sel_box, obj.display_name())
 	var info := Label.new()
@@ -1900,8 +1909,8 @@ func _tank_section(tank: Node) -> void:
 			tb.tooltip_text = "Park it in the Timeout Tank (#%d) while you decide" % timeout.number
 			tb.disabled = timeout.fish.size() >= timeout.capacity()
 		_button(r, "Take\nout", func():
-			Game.store_fish(tank.remove_fish(int(f["id"])))
-			_refresh_selection())
+			toast(_take_out(tank, [int(f["id"])]))
+			_refresh_selection()).tooltip_text = "Into a holding tank with room (or storage if none)"
 	var pile_in := func(r, fs):
 		if dest != null:
 			var males: Array = fs.filter(func(x): return x.get("sex", "m") == "m")
@@ -1913,11 +1922,10 @@ func _tank_section(tank: Node) -> void:
 			if not dest.is_pair():
 				_button(r, "Move all to #%d" % dest.number, func(): send.call(fs)).disabled = dest_room <= 0
 		_button(r, "Take out 1", func():
-			Game.store_fish(tank.remove_fish(int(fs[0]["id"])))
+			toast(_take_out(tank, [int(fs[0]["id"])]))
 			_refresh_selection())
 		_button(r, "Take out all", func():
-			for g in fs:
-				Game.store_fish(tank.remove_fish(int(g["id"])))
+			toast(_take_out(tank, fs.map(func(g): return int(g["id"]))))
 			_refresh_selection())
 	_pile_rows(_sel_box, tank.fish.duplicate(), null, _refresh_selection, one_in, pile_in)
 	if not sorted.is_empty():
@@ -2461,9 +2469,8 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 	row2.add_theme_constant_override("separation", 10)
 	box.add_child(row2)
 	if home != null:
-		_button(row2, "Take out to storage", func():
-			Game.store_fish(home.remove_fish(id))
-			_after_fish_move(fname + " moved to storage", id))
+		_button(row2, "Take out", func():
+			_after_fish_move(_take_out(home, [id]), id)).tooltip_text = "Into a holding tank with room (or storage if none)"
 	elif adult:
 		_button(row2, "Sell to the market ($%d)" % Data.market_buy_price(f), func():
 			var got := Game.sell_to_market(id)
@@ -2571,6 +2578,33 @@ func _move_fish(id: int, to: Node) -> void:
 	if not to.is_breeding() and not to.is_holding():
 		got.erase("new_find")
 	_after_fish_move("%s moved to %s" % [FishData.full_name(f, Data.SPECIES[f["species"]]["name"]), _tank_name(to)], id)
+
+
+## "Take out": fish go into your holding tanks (ones with room, not the tank they came from),
+## and only into storage when no holding tank has room. Returns a message saying where.
+func _take_out(from: Node, ids: Array) -> String:
+	var tanks: Array = world.open_holding_tanks().filter(func(t): return t != from)
+	var where := {}
+	for fid in ids:
+		var f: Dictionary = from.remove_fish(int(fid))
+		if f.is_empty():
+			continue
+		var put := "storage"
+		for t in tanks:
+			if t.fish.size() < t.capacity() and t.add_fish(f):
+				put = t.display_name()
+				break
+		if put == "storage":
+			Game.store_fish(f)
+		where[put] = int(where.get(put, 0)) + 1
+	world.objects_changed()
+	Game.fish_changed.emit()
+	var parts: Array = []
+	for k in where:
+		parts.append("%d to %s" % [where[k], "storage" if k == "storage" else "the " + k])
+	var msg := "Took out %s" % ", ".join(PackedStringArray(parts)) if not parts.is_empty() else "Nothing to take out"
+	Game.add_log("fish", "%s (from %s)" % [msg, from.display_name()])
+	return msg
 
 
 func _after_fish_move(msg: String, id: int) -> void:
@@ -3022,6 +3056,14 @@ func _toast_timer(p: Control) -> void:
 	p.set_meta("tween", tw)
 
 
+## The notices column sits at the right edge, or just left of the selected-object panel
+## while that's open.
+func _place_toasts() -> void:
+	var shift := 372.0 if _sel_panel.visible else 0.0
+	_toasts.offset_right = -12.0 - shift
+	_toasts.offset_left = -372.0 - shift
+
+
 func _show_toast(text: String) -> void:
 	var p := PanelContainer.new()
 	p.set_meta("text", text)
@@ -3036,10 +3078,8 @@ func _show_toast(text: String) -> void:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := Label.new()
 	l.text = text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if text.length() > 70:  # long ones wrap instead of running off the screen
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = 500
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # long ones wrap in the column
+	l.add_theme_font_size_override("font_size", 14)
 	p.add_child(l)
 	_toasts.add_child(p)
 	_toast_timer(p)
