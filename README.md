@@ -24,6 +24,13 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.16.12
+
+- New Shop Assistant (Staff): walks the showroom and points shoppers who can't find their fish (or supplies) to the tank or shelf that has it. $90/month plus 10% commission on what helped shoppers buy.
+- Reports: a Popular fish table (asked for, sold, missed, in tanks, this month or all time), a "Stock up on" tip and the best-selling varieties.
+- Breeding tanks only list fish that can breed with the ones already in them (same species, the other sex). A tick box shows everything.
+- The Show panel shows your entry's judges' score.
+
 ## New in 0.16.11
 
 - Every tank has a number (#1, #2...) shown over it and in its name everywhere.

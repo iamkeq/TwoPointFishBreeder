@@ -883,6 +883,12 @@ func stockroom_spot() -> Vector3:
 
 
 ## Where staff wait with nothing to do: by the back-room desk if there is one.
+## A random spot in the showroom for a Shop Assistant to stand.
+func floor_spot() -> Vector3:
+	var r := L.room_rect("show").grow(-1.5)
+	return Vector3(randf_range(r.position.x, r.end.x), 0, randf_range(r.position.y, r.end.y))
+
+
 func break_spot() -> Vector3:
 	for o in objects():
 		if o.item_id == "desk" and o.room() == "back":
@@ -1198,6 +1204,16 @@ func _shoot(path: String) -> void:
 		print("ORDER TEST: order tank %d fish, day %.1f s" % [ot.fish.size(), Game.DAY_SECONDS])
 		tool.select(ot)
 		await get_tree().process_frame
+	if args.has("--help-test"):
+		# Test only: the first shopper "didn't see" the guppies; a Shop Assistant should help.
+		for c in customers_root.get_children():
+			c.wants_fish = true
+			c.favourite = "guppy"
+			c._saw_favourite = false
+			c._asked = false
+			var n: int = c._plan.size()
+			print("HELP TEST: helped=", c._ask_for_help(), " plan ", n, "->", c._plan.size(), " by ", c._helped_by)
+			break
 	if args.has("--timeout-test"):
 		# Test only: build a Timeout Tank, park one storage fish in it, select the breeding tank
 		# (or with --timeout-select, the Timeout Tank).

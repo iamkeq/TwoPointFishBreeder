@@ -48,6 +48,10 @@ var _fish_tab := "Storage"
 var _open_piles := {}
 ## Holding / Order Tank panel: the tank picked in its "Send to" drop-down.
 var _send_to: Node = null
+## Reports > Popular fish: "month" or "all".
+var _pop_scope := "month"
+## Breeding tank panel: only list fish that can breed with the ones already in it.
+var _breed_match := true
 ## Fish market picks per species: {"variety", "sex", "stars"}.
 var _market := {}
 var _modal: PanelContainer
@@ -1627,9 +1631,89 @@ func _reports_panel() -> void:
 		rows.sort_custom(func(a, b): return a[0] > b[0])
 		for r in rows:
 			_small(_side_box, "%d × %s  (%s)" % [r[0], Game.UNHAPPY_REASONS[r[1]], Game.UNHAPPY_TIPS[r[1]]])
+	if int(Game.stats.get("helped", 0)) > 0:
+		_small(_side_box, "Shop Assistants pointed %d shoppers to what they wanted this month ($%d commission)." % [int(Game.stats["helped"]), int(Game.stats.get("commission", 0))])
+	_popular_fish()
 	for i in range(Game.history.size() - 1, -1, -1):
 		var r: Dictionary = Game.history[i]
 		_button(_side_box, "%s   profit $%s" % [r["title"], _commas(int(r["profit"]))], _show_report.bind(r))
+
+
+## Reports: which species shoppers ask for and buy, against what's in the display tanks, so
+## you know what to breed and stock more of.
+func _popular_fish() -> void:
+	_heading(_side_box, "Popular fish", 16)
+	var month_tab: bool = _pop_scope == "month"
+	var tabs := HBoxContainer.new()
+	_side_box.add_child(tabs)
+	for t in [["month", "This month"], ["all", "All time"]]:
+		var b := _button(tabs, t[1], func():
+			_pop_scope = t[0]
+			_refresh_side())
+		b.toggle_mode = true
+		b.set_pressed_no_signal(_pop_scope == t[0])
+	var src: Dictionary = Game.stats if month_tab else Game.totals
+	var on_show := {}
+	for o in world.objects():
+		if o is Tank and o.has_for_sale():
+			for f in o.fish:
+				if FishData.is_adult(f) and Data.for_sale(f):
+					on_show[f["species"]] = int(on_show.get(f["species"], 0)) + 1
+	var missed: Dictionary = Game.stats.get("missed_species", {}) if month_tab else {}
+	var rows: Array = []
+	for s in Data.SPECIES:
+		var want := int(src.get("want_" + s, 0))
+		var sold := int(src.get("sold_" + s, 0))
+		if want + sold + int(on_show.get(s, 0)) > 0:
+			rows.append([s, want, sold, int(missed.get(s, 0)), int(on_show.get(s, 0))])
+	if rows.is_empty():
+		_small(_side_box, "No fish shoppers yet.")
+		return
+	rows.sort_custom(func(a, b): return a[1] + a[2] > b[1] + b[2])
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 10)
+	_side_box.add_child(grid)
+	for h in ["Species", "Asked", "Sold", "Missed" if month_tab else "", "In tanks"]:
+		var l := _cell(grid, h)
+		l.add_theme_color_override("font_color", C_ACCENT)
+	for r in rows:
+		_cell(grid, Data.SPECIES[r[0]]["name"])
+		_cell(grid, str(r[1]))
+		_cell(grid, str(r[2]))
+		var m := _cell(grid, str(r[3]) if month_tab else "")
+		if r[3] > 0:
+			m.add_theme_color_override("font_color", C_BAD)
+		var st := _cell(grid, str(r[4]))
+		if r[4] == 0 and r[1] > 0:
+			st.add_theme_color_override("font_color", C_BAD)
+	_small(_side_box, "Asked: shoppers who came in wanting that kind. Missed: left without finding it. In tanks: grown fish for sale right now.")
+	# Advice: the most-asked kinds that are short in the tanks.
+	var short: Array = rows.filter(func(r): return r[1] > 0 and r[4] < maxi(2, r[1] / 4))
+	if not short.is_empty():
+		var names: Array = short.slice(0, 3).map(func(r): return Data.SPECIES[r[0]]["name"])
+		var tip := _small(_side_box, "Stock up on: " + ", ".join(PackedStringArray(names)) + " (asked for, but few in the tanks).")
+		tip.add_theme_color_override("font_color", C_ACCENT)
+	# Best-selling varieties.
+	var vs: Array = []
+	for k in src:
+		if String(k).begins_with("soldv_"):
+			vs.append([String(k).substr(6), int(src[k])])
+	if not vs.is_empty():
+		vs.sort_custom(func(a, b): return a[1] > b[1])
+		var parts: Array = []
+		for v in vs.slice(0, 5):
+			var sv: PackedStringArray = String(v[0]).split(":")
+			parts.append("%s %d" % [FishData.full_name({"species": sv[0], "variety": sv[1] if sv.size() > 1 else ""}, Data.SPECIES[sv[0]]["name"]), v[1]])
+		_small(_side_box, "Best sellers: " + ", ".join(PackedStringArray(parts)))
+
+
+## A small, unwrapped table cell.
+func _cell(parent: Control, text: String) -> Label:
+	var l := _small(parent, text)
+	l.custom_minimum_size.x = 0
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return l
 
 
 # --- Selected object ---------------------------------------------------------------------
@@ -1719,8 +1803,30 @@ func _tank_section(tank: Node) -> void:
 	var pool := _fish_pool(tank) if takes_in else []
 	if takes_in:
 		_heading(_sel_box, "Add from storage and holding tanks", 16)
+	# A breeding tank with fish in it: only show mates for them (same species; the other sex
+	# while the tank has only one sex). A tick box shows everything again.
+	if tank.is_breeding() and not tank.fish.is_empty():
+		var kinds := {}
+		var sexes := {}
+		for g in tank.fish:
+			kinds[g["species"]] = true
+			sexes[g.get("sex", "m")] = true
+		var want_sex := ""
+		if sexes.size() == 1 or tank.is_pair():
+			want_sex = "f" if sexes.has("m") else "m"
+		var mc := CheckBox.new()
+		mc.text = "Only fish that can breed with these (%s%s)" % [", ".join(PackedStringArray(kinds.keys().map(func(k): return Data.SPECIES[k]["name"]))),
+			"" if want_sex == "" else (" ♀" if want_sex == "f" else " ♂")]
+		mc.button_pressed = _breed_match
+		mc.toggled.connect(func(on):
+			_breed_match = on
+			_refresh_selection())
+		_sel_box.add_child(mc)
+		if _breed_match:
+			pool = pool.filter(func(f): return kinds.has(f["species"]) and (want_sex == "" or f.get("sex", "m") == want_sex))
 	if pool.is_empty() and takes_in:
-		_small(_sel_box, "No fish in storage or holding tanks. Order fish or breed them.")
+		var matching: bool = tank.is_breeding() and not tank.fish.is_empty() and _breed_match and not _fish_pool(tank).is_empty()
+		_small(_sel_box, "No fish that can breed with these in storage or holding tanks. Untick the box to see every fish." if matching else "No fish in storage or holding tanks. Order fish or breed them.")
 	var full: bool = tank.fish.size() >= tank.capacity()
 	var sorted: Array = _filtered_storage(_sel_box, pool) if takes_in and not pool.is_empty() else []
 	if not sorted.is_empty():
@@ -2545,7 +2651,7 @@ func _show_panel() -> void:
 		var r := _card(_side_box)
 		r.add_child(FishIcon.make(Game.show_entry))
 		var l := Label.new()
-		l.text = "Your entry:\n" + Data.fish_label(Game.show_entry)
+		l.text = "Your entry:\n%s\njudges' score %d" % [Data.fish_label(Game.show_entry), int(roundf(Game.show_score(Game.show_entry)))]
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r.add_child(l)
 		_button(r, "Withdraw", func():
@@ -2792,7 +2898,7 @@ func _show_report(r: Dictionary) -> void:
 	]
 	var names := {"fish_sales": "Fish sales", "supply_sales": "Supply sales", "refunds": "Things sold back",
 		"construction": "Building", "supplies": "Supply orders", "fish_orders": "Fish orders", "rent": "Rent",
-		"marketing": "Marketing", "showcase": "Showcase upkeep", "wages": "Staff wages", "loans": "Loan money received", "loan_repayments": "Loan repayments", "expansion": "Expansion", "discoveries": "New variety bonuses", "show_prizes": "Show prizes", "goal_rewards": "Goal rewards", "market_sales": "Fish sold to the market", "tank_upkeep": "Tank running costs", "tax": "Business tax", "callouts": "Vet and handyman call-outs", "branch_sales": "Branch shop takings", "branch_costs": "Branch wages and rent", "branch_supplies": "Branch supplies"}
+		"marketing": "Marketing", "showcase": "Showcase upkeep", "wages": "Staff wages", "commission": "Shop Assistant commission", "loans": "Loan money received", "loan_repayments": "Loan repayments", "expansion": "Expansion", "discoveries": "New variety bonuses", "show_prizes": "Show prizes", "goal_rewards": "Goal rewards", "market_sales": "Fish sold to the market", "tank_upkeep": "Tank running costs", "tax": "Business tax", "callouts": "Vet and handyman call-outs", "branch_sales": "Branch shop takings", "branch_costs": "Branch wages and rent", "branch_supplies": "Branch supplies"}
 	for k in r["income"]:
 		rows.append([names.get(k, k), "+$" + _commas(int(r["income"][k]))])
 	for k in r["expenses"]:

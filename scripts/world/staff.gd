@@ -76,6 +76,8 @@ func task_text() -> String:
 			return "Going to clean a tank"
 		"cleaning":
 			return "Cleaning a tank"
+		"to_floor", "on_floor":
+			return "Helping shoppers on the floor" if helped == 0 else "Helping shoppers (%d helped so far)" % helped
 	if role == "cashier" and world.counter() == null:
 		return "No till counter to work at"
 	return "Waiting for work"
@@ -96,7 +98,20 @@ func _physics_process(delta: float) -> void:
 	if ts <= 0.0:
 		return
 	delta *= ts
+	if _help_cd > 0.0:
+		_help_cd -= delta
 	match state:
+		"to_floor":
+			if _step(delta):
+				state = "on_floor"
+				_play("idle")
+				_rethink = RETHINK * 3.0
+		"on_floor":
+			# Stroll to another spot in the showroom now and then.
+			_rethink -= delta
+			if _rethink <= 0.0:
+				state = "to_floor"
+				_go(world.floor_spot())
 		"idle", "resting":
 			_rethink -= delta
 			if _rethink <= 0.0:
@@ -267,6 +282,10 @@ func _find_work() -> bool:
 				state = "to_tank"
 				_go(best.visit_point())
 				return true
+		"helper":
+			state = "to_floor"
+			_go(world.floor_spot())
+			return true
 		"vet", "handyman":
 			var best: Node3D = null
 			for o in world.objects():
@@ -282,6 +301,24 @@ func _find_work() -> bool:
 				_go(best.visit_point())
 				return true
 	return false
+
+
+## Shop Assistant: seconds (game time) before they can help the next shopper.
+var _help_cd := 0.0
+var helped := 0
+
+
+## A Shop Assistant on the floor who's free to help someone.
+func can_help() -> bool:
+	return role == "helper" and (state == "on_floor" or state == "to_floor") and _help_cd <= 0.0
+
+
+## Point a shopper at what they're after.
+func help(c: Node3D, what: String) -> void:
+	_face(c.global_position, true)
+	_say("%s? This way!" % what, Color("#e2c9ff"))
+	_help_cd = 3.0
+	helped += 1
 
 
 func _till_spot(c: Node3D) -> Vector3:

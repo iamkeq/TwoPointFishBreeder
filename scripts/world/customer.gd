@@ -39,6 +39,11 @@ var _tank_had_fish := false
 var _saw_shelf := false
 var _shelf_had_stock := false
 var _till_fail := false
+## A Shop Assistant pointed them somewhere: their staff id, and how much was in the basket then
+## (the assistant's commission is on what they buy after).
+var _helped_by := -1
+var _help_from := 0
+var _asked := false
 
 
 func setup(p_world: Node, seed_value: int) -> void:
@@ -54,6 +59,8 @@ func setup(p_world: Node, seed_value: int) -> void:
 		favourite = _pick_favourite()
 		if Game.only_species() != "":
 			favourite = Game.only_species()
+		if favourite != "":
+			Game.add_stat("want_" + favourite)  # for Reports > Popular fish
 	_make_body(PEOPLE[_rng.randi() % PEOPLE.size()])
 	var t: Dictionary = Data.CUSTOMER_TYPES[ctype]
 	if t["icon"] != "":
@@ -127,6 +134,9 @@ func _next_stop() -> void:
 			state = "walk"
 			return
 	_target_obj = null
+	if not _asked and _ask_for_help():
+		_next_stop()
+		return
 	if not basket.is_empty() and world.counter() != null:
 		state = "queue"
 		_go(world.join_queue(self))
@@ -153,6 +163,41 @@ func _leave() -> void:
 			Game.rate_visit(true)
 	state = "leave"
 	_go(L.STREET_SPOT + Vector3(_rng.randf_range(-6.0, 6.0), 0, 0))
+
+
+## About to leave without what they came for: a free Shop Assistant on the floor points them
+## to a display tank with their kind of fish (or a shelf with stock). True if they got help.
+func _ask_for_help() -> bool:
+	_asked = true
+	var target: Node3D = null
+	var what := ""
+	if wants_fish and favourite != "" and not _saw_favourite:
+		for o in world.objects():
+			if o.has_method("has_species_for_sale") and o.room() == "show" and o.issue != "sick" and o.has_species_for_sale(favourite):
+				target = o
+				what = Data.SPECIES[favourite]["name"]
+				break
+	if target == null and wants_supplies and not _shelf_had_stock:
+		for o in world.objects():
+			if o.def["kind"] == "shelf" and o.has_stock():
+				target = o
+				what = "Supplies"
+				break
+	if target == null:
+		return false
+	var helper: Node3D = null
+	for s in world.staff_nodes():
+		if s.can_help() and (helper == null or s.global_position.distance_to(global_position) < helper.global_position.distance_to(global_position)):
+			helper = s
+	if helper == null:
+		return false
+	helper.help(self, what)
+	_helped_by = int(helper.info["id"])
+	_help_from = basket.size()
+	_plan.append(target)
+	_say("Thanks!", Color("#e2c9ff"))
+	Game.add_stat("helped")
+	return true
 
 
 ## Why they're leaving with nothing (a key of Game.UNHAPPY_REASONS).
@@ -282,6 +327,8 @@ func sale_price(id: String) -> int:
 func _prefs() -> Dictionary:
 	var t: Dictionary = Data.CUSTOMER_TYPES[ctype]
 	var p := {"price": float(t["price"]), "bonus": world.type_bonus_near(_target_obj.global_position, ctype, _target_obj)}
+	if _helped_by >= 0:
+		p["bonus"] = float(p["bonus"]) + 0.15  # a friendly word from the assistant helps
 	if t.has("max_stars"):
 		p["max_stars"] = int(t["max_stars"])
 	if t.get("fancy", false):
@@ -306,9 +353,19 @@ func _pay() -> void:
 			Game.add_stat("fish_income", int(b["price"]))
 			Game.add_stat("fish_sold")
 			Game.add_stat("sold_" + String(b["fish"]["species"]))
+			Game.add_stat("soldv_%s:%s" % [b["fish"]["species"], b["fish"].get("variety", "")])
 		else:
 			Game.earn(int(b["price"]), "supply_sales")
 			Game.add_stat("items_sold")
+	# The Shop Assistant's commission on what they bought after being helped.
+	if _helped_by >= 0:
+		var helped := 0
+		for i in range(_help_from, basket.size()):
+			helped += int(basket[i]["price"])
+		var cut := int(round(helped * float(Data.STAFF["helper"]["commission"])))
+		if cut > 0:
+			Game._force_spend(cut, "commission")
+			Game.add_stat("commission", cut)
 	world.left_till(self, true)
 	if total > 0:
 		world.float_text(global_position + Vector3(0, 2.3, 0), "+$%d" % total, Color("#7dff8a"))

@@ -382,7 +382,7 @@ func _unhappy_summary() -> void:
 
 func add_stat(key: String, amount: int = 1) -> void:
 	stats[key] = int(stats.get(key, 0)) + amount
-	if totals.has(key) or key.begins_with("sold_"):
+	if totals.has(key) or key.begins_with("sold_") or key.begins_with("want_") or key.begins_with("soldv_"):
 		totals[key] = int(totals.get(key, 0)) + amount
 
 

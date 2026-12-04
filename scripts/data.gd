@@ -218,6 +218,10 @@ const STAFF := {
 	"vet": {"name": "Vet", "wage": 280, "color": Color("#ff9fc4"),
 		"desc": "Treats sick fish. Without one, call a vet out from the tank (it costs more).",
 		"models": ["Characters/Characters/SM_Chr_Gym_Female_01", "Characters/Characters/SM_Chr_Gym_Male_01"]},
+	# Low pay plus commission: a cut of every sale they help with (paid when the shopper pays).
+	"helper": {"name": "Shop Assistant", "wage": 90, "commission": 0.1, "color": Color("#c9a0ff"),
+		"desc": "Walks the showroom. When a shopper can't find the fish or supplies they came for and it's out on display, points them to it. Low pay, plus 10% of each sale they help with.",
+		"models": ["Characters/Characters/SM_Chr_Clerk_Female_01", "Characters/Characters/SM_Chr_Clerk_Male_01"]},
 	"handyman": {"name": "Handyman", "wage": 240, "color": Color("#ffb070"),
 		"desc": "Fixes cracked tanks and broken filters (bad water). Without one, call a handyman out.",
 		"models": ["Characters/Characters/SM_Chr_Hunter_Male_01", "Characters/Characters/SM_Chr_Worker_Male_01"]},
