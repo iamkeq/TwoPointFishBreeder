@@ -24,6 +24,11 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.16.14
+
+- Notices button (top bar, or N): every pop-up message, newest first, grouped by day. A "New variety bred" notice has a Show fish button that finds the fish wherever it is now.
+- New Variety Tank ($300, pink, back room): the first fry of any variety you've never bred go straight in here and stay until you move them.
+
 ## New in 0.16.13
 
 - Game log (Menu > Game log): notices, each day's start, every shopper's purchases or why they left, Shop Assistant help, and what you build, sell, move and put on sale, all with in-game times. "Copy log for Claude" (or F8) copies it with a summary of your game, ready to paste into a bug report.

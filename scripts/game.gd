@@ -69,6 +69,11 @@ var sales := {}
 var game_log: Array = []
 const LOG_MAX := 600
 var _shopper_no := 0
+## Recent pop-up notices for the Notices panel, newest last: {"time", "text", "fish": id or -1}.
+var notices: Array = []
+const NOTICES_MAX := 150
+## How many notices came in since you last opened the Notices panel.
+var unread_notices := 0
 ## [{"product" or "species", "units"/"stars", "arrives": abs_day}]
 var pending_orders: Array = []
 ## Fish waiting in the back room (not in any tank): {"id", "species", "stars"}.
@@ -173,7 +178,12 @@ func log_report(lines: int = 300) -> String:
 
 
 func _ready() -> void:
-	notify.connect(func(t): add_log("notice", t))
+	notify.connect(func(t):
+		add_log("notice", t)
+		notices.append({"time": clock_text(), "text": t, "fish": -1})
+		if notices.size() > NOTICES_MAX:
+			notices = notices.slice(notices.size() - NOTICES_MAX)
+		unread_notices += 1)
 	# Symbols (♂ ♀ ★ ♛ ...) come from the bundled DejaVu font when the default font lacks
 	# them. Desktops would find them in system fonts, but browsers have none.
 	var dejavu: Font = load("res://assets/fonts/DejaVuSans.ttf")
@@ -211,6 +221,8 @@ func from_dict(d: Dictionary) -> void:
 		sales = {}
 	if not d.has("game_log"):
 		game_log = []
+	if not d.has("notices"):
+		notices = []
 	if not d.has("first_steps"):
 		first_steps = ["keeper", "bred_on_show", "goldfish", "second_tank"]  # saves from before the checklist
 	# Species taken out of the game (discus) leave old saves.
@@ -235,7 +247,7 @@ const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marke
 	"pending_orders", "fish_storage", "staff", "_next_staff_id", "loans", "extra_loans_taken", "owned_plots",
 	"start_choice", "_next_loan_id", "stats", "last_report", "history", "totals", "discovered", "unlocked",
 	"achievements_done", "stars_earned", "show_entry", "show_number", "last_show", "_day_t", "_next_fish_id",
-	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock", "sales", "game_log", "_shopper_no",
+	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock", "sales", "game_log", "_shopper_no", "notices",
 	"challenge", "challenge_start", "challenge_state", "challenge_fail", "perks", "perks_used", "blackout", "branches",
 	"auto_enter_shows"]
 
@@ -484,7 +496,8 @@ func add_bred(fry: Array) -> void:
 			var bonus := 100 if v["kind"] == "mutation" else 40 * int(pow(2, int(v.get("gen", 1)) - 1))
 			earn(bonus, "discoveries")
 			change_reputation(4.0 if v["kind"] == "mutation" else 2.0)
-			notify.emit("New variety bred: %s! (+$%d)" % [FishData.full_name(f, Data.SPECIES[f["species"]]["name"]), bonus])
+			notify.emit("New variety bred: %s! (+$%d) Open Notices (N) to find it." % [FishData.full_name(f, Data.SPECIES[f["species"]]["name"]), bonus])
+			notices[-1]["fish"] = int(f["id"])  # the Notices panel can show you where it is now
 			if v["kind"] == "mutation":
 				totals["mutations"] = int(totals["mutations"]) + 1
 			# The first of a new variety is held back from auto-stock and bulk selling until you

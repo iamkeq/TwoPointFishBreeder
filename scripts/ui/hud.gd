@@ -52,6 +52,7 @@ var _send_to: Node = null
 var _pop_scope := "month"
 ## Breeding tank panel: only list fish that can breed with the ones already in it.
 var _breed_match := true
+var _notices_btn: Button
 ## Fish market picks per species: {"variety", "sex", "stars"}.
 var _market := {}
 var _modal: PanelContainer
@@ -155,6 +156,12 @@ func _ready() -> void:
 	Game.speed_changed.connect(_update_top)
 	Game.day_passed.connect(_update_top)
 	Game.notify.connect(toast)
+	Game.notify.connect(func(_t):
+		if _side.visible and _side_mode == "notices":
+			Game.unread_notices = 0
+			_refresh_side.call_deferred()
+		else:
+			_update_notices_btn.call_deferred())
 	Game.month_ended.connect(func(r): _auto_pop(_show_report.bind(r)))
 	Game.stock_changed.connect(_refresh_side)
 	Game.fish_changed.connect(_refresh_side)
@@ -246,6 +253,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_walls()
 		KEY_F8:
 			_copy_log()
+		KEY_N:
+			_open("notices")
 		KEY_F5:
 			world.save_game()
 		KEY_F9:
@@ -571,6 +580,8 @@ for a while. More reputation brings more customers. A message explains big daily
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(spacer)
+	_notices_btn = _button(h, "Notices", func(): _open("notices"))
+	_notices_btn.tooltip_text = "Every pop-up message, newest first [N]"
 	_button(h, "Menu", _game_menu)
 	_walls_btn = _button(h, "Walls: auto", _toggle_walls)
 	for i in 4:
@@ -755,6 +766,8 @@ func _refresh_side() -> void:
 			_marketing_panel()
 		"log":
 			_log_panel()
+		"notices":
+			_notices_panel()
 		"reports":
 			_reports_panel()
 		"branches":
@@ -3223,6 +3236,44 @@ func _game_menu() -> void:
 	var close := _button(v, "Back to the shop", func(): _modal.visible = false)
 	close.custom_minimum_size.y = 40
 	_pop(_modal)
+
+
+## Top bar > Notices: every pop-up, newest first. A notice about a fish (a new variety) has
+## a button that opens that fish, wherever it is now.
+func _notices_panel() -> void:
+	Game.unread_notices = 0
+	_update_notices_btn()
+	_heading(_side_box, "Notices")
+	_small(_side_box, "Every pop-up message, newest first. The whole story (shoppers, sales, what you did) is in Menu > Game log.")
+	if Game.notices.is_empty():
+		_small(_side_box, "Nothing yet.")
+	var n := Game.notices.size()
+	var last_day := ""
+	for i in range(n - 1, maxi(-1, n - 101), -1):
+		var e: Dictionary = Game.notices[i]
+		var t: String = String(e["time"])
+		var day_part := t.substr(0, t.rfind(" "))
+		if day_part != last_day:
+			last_day = day_part
+			_heading(_side_box, day_part, 14)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		_side_box.add_child(row)
+		var l := _small(row, "%s  %s" % [t.substr(t.rfind(" ") + 1), e["text"]])
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var fid := int(e.get("fish", -1))
+		if fid >= 0:
+			var b := _button(row, "Show fish", func(): _fish_details(fid))
+			if _find_fish(fid).is_empty():
+				b.disabled = true
+				b.tooltip_text = "That fish has been sold or has died"
+
+
+func _update_notices_btn() -> void:
+	if _notices_btn == null:
+		return
+	var n: int = Game.unread_notices
+	_notices_btn.text = "Notices" if n <= 0 or (_side.visible and _side_mode == "notices") else "Notices (%d)" % mini(n, 99)
 
 
 ## Menu > Game log: what's happened lately, and a button to copy it for Claude.

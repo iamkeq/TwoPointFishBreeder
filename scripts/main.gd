@@ -447,6 +447,37 @@ func open_holding_tanks() -> Array:
 	return objects().filter(func(o): return o is Tank and o.is_holding() and not o.is_locked())
 
 
+## Fry of a variety you'd never bred before go into a New Variety Tank (if you have one with
+## room), where they stay until you move them.
+func house_new_finds(fry: Array) -> int:
+	var tanks: Array = objects().filter(func(o): return o is Tank and o.is_finds())
+	if tanks.is_empty():
+		return 0
+	var moved := {}
+	for f in fry:
+		if not f.get("new_find", false) or int(f.get("found_day", -1)) != Game.abs_day:
+			continue
+		for t in tanks:
+			if t.fish.size() < t.capacity():
+				var got: Dictionary = Game.take_stored_fish(int(f["id"]))
+				if got.is_empty():
+					break
+				if t.add_fish(got):
+					moved[t] = int(moved.get(t, 0)) + 1
+				else:
+					Game.store_fish(got)
+				break
+	for t in moved:
+		Game.notify.emit("%d new-variety fry moved to the %s" % [moved[t], t.display_name()])
+	if not moved.is_empty():
+		objects_changed()
+		Game.fish_changed.emit()
+	var n := 0
+	for t in moved:
+		n += int(moved[t])
+	return n
+
+
 func order_tanks() -> Array:
 	return objects().filter(func(o): return o is Tank and o.is_order())
 
@@ -1187,6 +1218,30 @@ func _shoot(path: String) -> void:
 	await get_tree().create_timer(wait).timeout
 	if args.has("--save"):
 		save_game()
+	if args.has("--finds-test"):
+		# Test only: build a New Variety Tank, then hatch a brood until a new variety turns up.
+		var ft = _build_free("tank_finds", "back")
+		var bt: Node = null
+		for o in objects():
+			if o is Tank and o.def["kind"] == "breeding" and o.fish.size() >= 2:
+				bt = o
+				break
+		if ft != null and bt != null:
+			for i in 12:
+				bt.breed_days = bt.breed_every() - 1
+				bt._on_day()
+				if not ft.fish.is_empty():
+					break
+			print("FINDS TEST: finds tank #", ft.number, " holds ", ft.fish.map(func(f): return f["variety"]), " discovered ", Game.discovered)
+			hud._open("notices")
+			await get_tree().process_frame
+			await get_tree().process_frame
+	if args.has("--variety-notice"):
+		# Test only: pretend a new variety was just bred (the first stored fish), then open Notices.
+		if not Game.fish_storage.is_empty():
+			Game.notify.emit("New variety bred: test fish! (+$40) Open Notices (N) to find it.")
+			Game.notices[-1]["fish"] = int(Game.fish_storage[0]["id"])
+		hud._open("notices")
 	if args.has("--copy-log"):
 		# Test only: press Copy in the Game log and print what it copied.
 		hud._copy_log()

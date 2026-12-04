@@ -86,12 +86,17 @@ func _update_number_tag() -> void:
 
 ## A Timeout Tank: fish wait here, growing, until you move them.
 func is_timeout() -> bool:
-	return def.get("keep", false)
+	return def.get("keep", false) and not is_finds()
 
 
-## Order or Timeout Tank: nothing but you takes fish out of it.
+## A New Variety Tank: new-to-you varieties land here when they're bred.
+func is_finds() -> bool:
+	return def.get("finds", false)
+
+
+## Order, Timeout or New Variety Tank: nothing but you takes fish out of it.
 func is_locked() -> bool:
-	return is_order() or is_timeout()
+	return is_order() or def.get("keep", false)
 
 
 ## The Order Tank: market deliveries arrive here and stay until you move them.
@@ -769,6 +774,7 @@ func _on_day() -> void:
 	if theme == "planted" and not females.is_empty():
 		fry.append(Genetics.brood(rng, females[0], p["males"][0], dirt, Game.unlocked)[0])  # plants shelter one more
 	Game.add_bred(fry)
+	var to_finds: int = world.house_new_finds(fry) if world != null else 0
 	var names := {}
 	for f in fry:
 		names[FishData.full_name(f, Data.SPECIES[f["species"]]["name"])] = true
@@ -789,13 +795,17 @@ func _on_day() -> void:
 		if held > 0:
 			world.objects_changed()
 			Game.fish_changed.emit()
+	if to_finds > 0:
+		where += ", %d new-variety fry in the New Variety Tank" % to_finds
 	Game.notify.emit("%d fry hatched: %s (%s)" % [fry.size(), ", ".join(PackedStringArray(names.keys())), where])
 
 
 func info_text() -> String:
 	var lines: Array[String] = []
 	lines.append("Fish: %d / %d   ·   running cost $%d/month" % [fish.size(), capacity(), int(def.get("upkeep", 0))])
-	if is_timeout():
+	if is_finds():
+		lines.append("New variety tank: the first fish of any variety you've never bred before come straight here. They grow, but don't breed, and nothing takes them out until you move them yourself.")
+	elif is_timeout():
 		lines.append("Timeout tank: fish wait here while you decide what to do with them. They grow, but don't breed, and nothing takes them out (not auto-stock, not branches, not sales) until you move them yourself.")
 	elif is_order():
 		lines.append("Order tank: fish you buy from the market arrive here first. Nothing takes them out (not auto-stock, not branches) until you move them yourself. Nothing breeds in here.")

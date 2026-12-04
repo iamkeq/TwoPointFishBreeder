@@ -74,6 +74,11 @@ const ITEMS := {
 	"tank_timeout": {"name": "Timeout Tank", "cat": "Tanks", "cost": 250, "size": Vector2(1.5, 0.75),
 		"kind": "holding", "keep": true, "capacity": 10, "upkeep": 12, "appeal": 0.0, "height": 1.25,
 		"paint": Color("#e8913a"), "rooms": ["back"]},
+	# The first fish of a variety you've never bred before go straight in here, and stay until
+	# you move them (like the Timeout Tank). Pink.
+	"tank_finds": {"name": "New Variety Tank", "cat": "Tanks", "cost": 300, "size": Vector2(1.5, 0.75),
+		"kind": "holding", "keep": true, "finds": true, "capacity": 8, "upkeep": 12, "appeal": 0.0, "height": 1.25,
+		"paint": Color("#e05a9a"), "rooms": ["back"]},
 	"tank_pair": {"name": "Pair Breeding Tank", "cat": "Tanks", "cost": 200, "size": Vector2(1.0, 0.5),
 		"kind": "breeding", "pair": true, "capacity": 2, "upkeep": 8, "appeal": 0.0, "height": 1.1,
 		"paint": Color("#3fb85a"), "rooms": ["back"]},
