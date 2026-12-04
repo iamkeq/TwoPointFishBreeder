@@ -64,6 +64,11 @@ var auto_restock := {}
 ## Sales: species id (fish) or "p:" + product id -> percent off (10, 25 or 50). Cheaper, and
 ## shoppers are more likely to buy, so you can clear what you have too many of.
 var sales := {}
+## The game log (Menu > Game log): what happened, newest last, each "[time] [kind] text".
+## Kept in the save so a problem can still be traced after loading. See add_log().
+var game_log: Array = []
+const LOG_MAX := 600
+var _shopper_no := 0
 ## [{"product" or "species", "units"/"stars", "arrives": abs_day}]
 var pending_orders: Array = []
 ## Fish waiting in the back room (not in any tank): {"id", "species", "stars"}.
@@ -136,7 +141,39 @@ var pending_load: Dictionary = {}
 var _fresh: Dictionary = {}
 
 
+## The in-game time: "Y1 Jan 3 14:05" (the shop's day runs 8:00 to 20:00).
+func clock_text() -> String:
+	var mins := int(8 * 60 + clampf(_day_t / DAY_SECONDS, 0.0, 1.0) * 12 * 60)
+	return "Y%d %s %d %02d:%02d" % [year, MONTHS[month].substr(0, 3), day, mins / 60, mins % 60]
+
+
+## Add a line to the game log. `kind`: a short tag (notice, shopper, sale, build, fish, staff...).
+func add_log(kind: String, text: String) -> void:
+	game_log.append("[%s] [%s] %s" % [clock_text(), kind, text])
+	if game_log.size() > LOG_MAX:
+		game_log = game_log.slice(game_log.size() - LOG_MAX)
+
+
+## A number for each shopper, so the log can follow one through the shop.
+func next_shopper() -> int:
+	_shopper_no += 1
+	return _shopper_no
+
+
+## The log as text to paste to Claude: a summary of the game, then the log, oldest first.
+func log_report(lines: int = 300) -> String:
+	var out: Array = [
+		"Fig Tree Fish Store %s · game log" % ProjectSettings.get_setting("application/config/version", "?"),
+		"Now: %s · day %d · money $%d · reputation %d · staff %d · challenge %s" % [clock_text(), abs_day, money, int(reputation), staff.size(), challenge if challenge != "" else "none"],
+		"Sales: %s · auto-buy: %s" % [str(sales), str(auto_restock)],
+		"",
+	]
+	out.append_array(game_log.slice(maxi(0, game_log.size() - lines)))
+	return "\n".join(PackedStringArray(out))
+
+
 func _ready() -> void:
+	notify.connect(func(t): add_log("notice", t))
 	# Symbols (♂ ♀ ★ ♛ ...) come from the bundled DejaVu font when the default font lacks
 	# them. Desktops would find them in system fonts, but browsers have none.
 	var dejavu: Font = load("res://assets/fonts/DejaVuSans.ttf")
@@ -172,6 +209,8 @@ func from_dict(d: Dictionary) -> void:
 			set(key, v.duplicate(true) if (v is Dictionary or v is Array) else v)
 	if not d.has("sales"):
 		sales = {}
+	if not d.has("game_log"):
+		game_log = []
 	if not d.has("first_steps"):
 		first_steps = ["keeper", "bred_on_show", "goldfish", "second_tank"]  # saves from before the checklist
 	# Species taken out of the game (discus) leave old saves.
@@ -196,7 +235,7 @@ const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marke
 	"pending_orders", "fish_storage", "staff", "_next_staff_id", "loans", "extra_loans_taken", "owned_plots",
 	"start_choice", "_next_loan_id", "stats", "last_report", "history", "totals", "discovered", "unlocked",
 	"achievements_done", "stars_earned", "show_entry", "show_number", "last_show", "_day_t", "_next_fish_id",
-	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock", "sales",
+	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock", "sales", "game_log", "_shopper_no",
 	"challenge", "challenge_start", "challenge_state", "challenge_fail", "perks", "perks_used", "blackout", "branches",
 	"auto_enter_shows"]
 
@@ -270,6 +309,7 @@ func _rainbow_day() -> void:
 func _next_day() -> void:
 	day += 1
 	abs_day += 1
+	add_log("day", "--- New day %d: $%d, reputation %d, %d fish in storage" % [abs_day, money, int(reputation), fish_storage.size()])
 	blackout = rule("blackouts", false) and randf() < 0.25
 	if blackout:
 		notify.emit("⚡ Power cut! No customers today, and the tanks are running on batteries.")

@@ -44,10 +44,13 @@ var _till_fail := false
 var _helped_by := -1
 var _help_from := 0
 var _asked := false
+## Shopper number for the game log.
+var shopper_no := 0
 
 
 func setup(p_world: Node, seed_value: int) -> void:
 	world = p_world
+	shopper_no = Game.next_shopper()
 	walk_speed = 1.7
 	_rng.seed = seed_value
 	ctype = world.pick_customer_type(_rng)
@@ -158,6 +161,7 @@ func _leave() -> void:
 			if why == "no_species":
 				text = "No %s for sale" % String(Data.SPECIES[favourite]["name"]).to_lower()
 			_say("☹ " + text, Color("#ff8a7a"))
+			Game.add_log("shopper", "Shopper #%d (%s, wanted %s) left unhappy: %s" % [shopper_no, ctype, _wants_text(), Game.UNHAPPY_REASONS[why]])
 		else:
 			Game.add_stat("happy")
 			Game.rate_visit(true)
@@ -192,12 +196,22 @@ func _ask_for_help() -> bool:
 	if helper == null:
 		return false
 	helper.help(self, what)
+	Game.add_log("staff", "%s (Shop Assistant) sent shopper #%d to %s for %s" % [helper.info["name"], shopper_no, target.display_name(), what])
 	_helped_by = int(helper.info["id"])
 	_help_from = basket.size()
 	_plan.append(target)
 	_say("Thanks!", Color("#e2c9ff"))
 	Game.add_stat("helped")
 	return true
+
+
+func _wants_text() -> String:
+	var w: Array = []
+	if wants_fish:
+		w.append(Data.SPECIES[favourite]["name"] if favourite != "" else "any fish")
+	if wants_supplies:
+		w.append("supplies")
+	return " and ".join(PackedStringArray(w)) if not w.is_empty() else "nothing"
 
 
 ## Why they're leaving with nothing (a key of Game.UNHAPPY_REASONS).
@@ -366,6 +380,8 @@ func _pay() -> void:
 		if cut > 0:
 			Game._force_spend(cut, "commission")
 			Game.add_stat("commission", cut)
+	Game.add_log("sale", "Shopper #%d (%s) paid $%d for %s" % [shopper_no, ctype, total,
+		", ".join(PackedStringArray(basket.map(func(b): return "%s $%d" % [b["name"], int(b["price"])])))])
 	world.left_till(self, true)
 	if total > 0:
 		world.float_text(global_position + Vector3(0, 2.3, 0), "+$%d" % total, Color("#7dff8a"))
@@ -379,6 +395,7 @@ func _give_up() -> void:
 			Game.store_fish(b["fish"])
 		else:
 			Game.stockroom[b["product"]] = int(Game.stockroom.get(b["product"], 0)) + 1
+	Game.add_log("shopper", "Shopper #%d gave up waiting at the till and put %d things back" % [shopper_no, basket.size()])
 	basket.clear()
 	Game.stock_changed.emit()
 	Game.add_stat("gave_up")

@@ -229,7 +229,8 @@ func _confirm() -> void:
 	var id := placing_id
 	if not Game.spend(int(Data.ITEMS[id]["cost"]), "construction"):
 		return
-	world.place(id, _ghost.position, _rot)
+	var built: Node3D = world.place(id, _ghost.position, _rot)
+	Game.add_log("build", "Built %s for $%d in the %s at (%.1f, %.1f)" % [built.display_name(), int(Data.ITEMS[id]["cost"]), L.room_name(built.room()), _ghost.position.x, _ghost.position.z])
 	# Keep placing more of the same (shift not needed), like the sim games.
 	_update_ghost(get_viewport().get_mouse_position())
 

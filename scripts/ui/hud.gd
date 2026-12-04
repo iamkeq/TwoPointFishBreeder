@@ -244,6 +244,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_open("goals")
 		KEY_V:
 			_toggle_walls()
+		KEY_F8:
+			_copy_log()
 		KEY_F5:
 			world.save_game()
 		KEY_F9:
@@ -751,6 +753,8 @@ func _refresh_side() -> void:
 			_goals_panel()
 		"marketing":
 			_marketing_panel()
+		"log":
+			_log_panel()
 		"reports":
 			_reports_panel()
 		"branches":
@@ -1602,6 +1606,7 @@ func _sale_row(text: String, key: String) -> void:
 			pick.select(pick.item_count - 1)
 	pick.item_selected.connect(func(i):
 		Game.set_sale(key, opts[i])
+		Game.add_log("sale", "Set %s to %s" % [text.split("  (")[0], "full price" if opts[i] == 0 else "%d%% off" % opts[i]])
 		world.objects_changed()
 		_refresh_side())
 	row.add_child(pick)
@@ -2078,6 +2083,7 @@ func _move_to_tank(list: Array, tank: Node) -> int:
 		else:
 			Game.store_fish(got)
 	if moved > 0:
+		Game.add_log("fish", "You moved %d fish into %s" % [moved, tank.display_name()])
 		world.objects_changed()
 		Game.fish_changed.emit()
 	return moved
@@ -3210,9 +3216,36 @@ func _game_menu() -> void:
 	ng.custom_minimum_size.y = 40
 	var q := _button(v, "Quit to desktop", func(): get_tree().quit())
 	q.custom_minimum_size.y = 40
+	var lg := _button(v, "Game log  (F8 copies it)", func():
+		_modal.visible = false
+		_open("log"))
+	lg.custom_minimum_size.y = 40
 	var close := _button(v, "Back to the shop", func(): _modal.visible = false)
 	close.custom_minimum_size.y = 40
 	_pop(_modal)
+
+
+## Menu > Game log: what's happened lately, and a button to copy it for Claude.
+func _log_panel() -> void:
+	_heading(_side_box, "Game log")
+	_small(_side_box, "Everything that happens is written here: notices, shoppers, sales, what you build and move. If something goes wrong, press Copy and paste it into your message to Claude along with what you saw.")
+	var row := HBoxContainer.new()
+	_side_box.add_child(row)
+	_button(row, "Copy log for Claude", _copy_log)
+	_small(_side_box, "Newest first (%d lines kept):" % Game.game_log.size())
+	var n := Game.game_log.size()
+	for i in range(n - 1, maxi(-1, n - 151), -1):
+		var l := _small(_side_box, Game.game_log[i])
+		l.add_theme_font_size_override("font_size", 11)
+
+
+func _copy_log() -> void:
+	var text := Game.log_report()
+	DisplayServer.clipboard_set(text)
+	var f := FileAccess.open("user://game_log.txt", FileAccess.WRITE)
+	if f != null:
+		f.store_string(text)
+	toast("Game log copied: paste it into your message to Claude")
 
 
 # --- Branch shops ---------------------------------------------------------------------------

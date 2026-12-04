@@ -24,6 +24,10 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.16.13
+
+- Game log (Menu > Game log): notices, each day's start, every shopper's purchases or why they left, Shop Assistant help, and what you build, sell, move and put on sale, all with in-game times. "Copy log for Claude" (or F8) copies it with a summary of your game, ready to paste into a bug report.
+
 ## New in 0.16.12
 
 - New Shop Assistant (Staff): walks the showroom and points shoppers who can't find their fish (or supplies) to the tank or shelf that has it. $90/month plus 10% commission on what helped shoppers buy.

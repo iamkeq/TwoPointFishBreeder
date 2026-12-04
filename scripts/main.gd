@@ -365,6 +365,7 @@ func auto_stock(tank: Node) -> int:
 		else:
 			p[1].add_fish(got)
 	if moved > 0:
+		Game.add_log("stock", "Auto-stock put %d fish into %s" % [moved, tank.display_name()])
 		objects_changed()
 		Game.fish_changed.emit()
 	return moved
@@ -653,6 +654,7 @@ func sell(obj: Node3D) -> void:
 		Game.notify.emit("Archive its retired fish first: they can't leave their bowls")
 		return
 	obj.on_removed()
+	Game.add_log("build", "Sold %s for $%d" % [obj.display_name(), obj.refund()])
 	Game.earn(obj.refund(), "refunds")
 	if tool.selected == obj:
 		tool.select(null)
@@ -1185,6 +1187,11 @@ func _shoot(path: String) -> void:
 	await get_tree().create_timer(wait).timeout
 	if args.has("--save"):
 		save_game()
+	if args.has("--copy-log"):
+		# Test only: press Copy in the Game log and print what it copied.
+		hud._copy_log()
+		print("COPIED:
+", DisplayServer.clipboard_get().substr(0, 900))
 	if args.has("--fill-holding") and not holding_tanks().is_empty():
 		# Test only: move every stored fish into the first holding tank, then select it.
 		var ht: Node = holding_tanks()[0]
@@ -1426,7 +1433,7 @@ func _test_player() -> void:
 		if not best.is_empty():
 			Game.enter_show(Game.take_stored_fish(int(best["id"])))
 	for id in Data.PRODUCTS:
-		if int(Game.stockroom.get(id, 0)) + Game.units_ordered(id) < 12 and Game.money > 1500:
+		if not Data.PRODUCTS[id].get("kit", false) and int(Game.stockroom.get(id, 0)) + Game.units_ordered(id) < 12 and Game.money > 1500:
 			Game.order_supplies(id)
 	for o in objects():
 		if o is Tank and o.room() == "show" and not o.is_breeding():
@@ -1483,7 +1490,7 @@ func _smart_player() -> void:
 				have += 1
 	# Supplies: same as the plain test player.
 	for id in Data.PRODUCTS:
-		if int(Game.stockroom.get(id, 0)) + Game.units_ordered(id) < 12 and Game.money > 800:
+		if not Data.PRODUCTS[id].get("kit", false) and int(Game.stockroom.get(id, 0)) + Game.units_ordered(id) < 12 and Game.money > 800:
 			Game.order_supplies(id)
 	# Shows: always enter the best fish that fits, from storage or a display tank.
 	if Game.show_entry.is_empty():
