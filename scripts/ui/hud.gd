@@ -2533,7 +2533,38 @@ func _confirm_retire(id: int) -> void:
 
 func _retired_panel() -> void:
 	_heading(_side_box, "Retired show winners")
-	_small(_side_box, "Show winners you retire live in fish bowls on display for good. Customers who see them want that kind of fish. Retire one from its close-up; archive one to free its bowl.")
+	_small(_side_box, "Any adult fish that placed 1st, 2nd or 3rd at a show can retire to a fish bowl on display for good. It never ages or needs care, and customers who see it want that kind of fish. Archive one to free its bowl.")
+	# Who could retire now: show placers in storage or in a tank.
+	var ready: Array = []
+	for f in Game.fish_storage:
+		if Game.can_retire(f):
+			ready.append([f, null])
+	for o in world.objects():
+		if o is Tank:
+			for f in o.fish:
+				if Game.can_retire(f):
+					ready.append([f, o])
+	var bowls: int = world.free_bowls()
+	_heading(_side_box, "Ready to retire (%d)  ·  %d free bowl%s" % [ready.size(), bowls, "" if bowls == 1 else "s"], 16)
+	if bowls <= 0:
+		_small(_side_box, "No free bowls: build a Fish Bowl Shelf ($%d, Build > Displays, showroom or Hall of Fame) to retire fish." % int(Data.ITEMS["bowl_shelf"]["cost"]))
+	if ready.is_empty():
+		_small(_side_box, "None yet. Enter a fish in a show (Show panel); one that places in the top three can retire.")
+	for pair in ready:
+		var f: Dictionary = pair[0]
+		var r := _card(_side_box)
+		r.add_child(_fish_pic(f))
+		var l := Label.new()
+		l.text = "%s
+%d ribbon%s  ·  %s" % [Data.fish_label(f), int(f.get("ribbon", 0)), "" if int(f.get("ribbon", 0)) == 1 else "s",
+			"in storage" if pair[1] == null else "in " + _tank_name(pair[1])]
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(l)
+		var fid := int(f["id"])
+		var rb := _button(r, "Retire ♛", func(): _confirm_retire(fid))
+		rb.disabled = bowls <= 0
+	_heading(_side_box, "In the bowls", 16)
 	var any := false
 	for o in world.objects():
 		if o is BowlShelf:
@@ -2758,7 +2789,16 @@ func _show_show_result(r: Dictionary) -> void:
 		b.text = str(int(e["score"]))
 		grid.add_child(b)
 	_small(v, "Prize: " + r["prize"])
-	var ok := _button(v, "Close", func(): _modal.visible = false)
+	var fid := int(r.get("fish_id", -1))
+	var fnd := _find_fish(fid) if fid >= 0 else []
+	if not fnd.is_empty() and fnd[1] == null and Game.can_retire(fnd[0]):
+		var rb := _button(v, "Retire it to the Hall of Fame ♛", func(): _confirm_retire(fid))
+		rb.custom_minimum_size.y = 36
+		if world.free_bowls() <= 0:
+			rb.disabled = true
+			rb.tooltip_text = "Build a Fish Bowl Shelf ($%d, Build > Displays) first" % int(Data.ITEMS["bowl_shelf"]["cost"])
+			_small(v, "To retire it, build a Fish Bowl Shelf ($%d, Build > Displays) first. You can retire it later from Fish > Retired." % int(Data.ITEMS["bowl_shelf"]["cost"]))
+	var ok :=_button(v, "Close", func(): _modal.visible = false)
 	ok.custom_minimum_size.y = 36
 	_pop(_modal)
 

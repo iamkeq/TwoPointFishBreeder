@@ -1339,6 +1339,7 @@ func _run_show() -> void:
 			place = i + 1
 	result["placings"] = entries
 	result["place"] = place
+	result["fish_id"] = int(mine["id"])
 	var prizes: Array[String] = []
 	if place <= 3:
 		var cash: int = int(round(SHOW_PRIZES[place - 1] * (3 if grand else 1) * (1.1 if has_perk("show_prizes") else 1.0)))

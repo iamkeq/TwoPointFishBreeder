@@ -24,6 +24,10 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.16.17
+
+- Retiring is easier to find: Fish > Retired lists every fish ready to retire (any adult that placed top three at a show) with a Retire button, and the show results offer to retire your fish when it places.
+
 ## New in 0.16.16
 
 - Show results now say "no prize fish this time" when a win doesn't bring one, and the Show panel no longer promises a prize fish with every win (a win brings one some of the time; a Grand Show win always does).
