@@ -1200,7 +1200,7 @@ func _reset_stats() -> void:
 # --- Fish shows -------------------------------------------------------------------------
 ## A show every SHOW_EVERY days; every 4th is a Grand Show. Enter one adult fish that fits
 ## the show's class. You compete against five rival breeders who get better as the shows
-## go on. Prizes: money for the top three; a win also brings a prize fish, and winning a
+## go on. Prizes: money for the top three; a win brings a prize fish 60% of the time (always at a Grand Show), and winning a
 ## Grand Show unlocks the next locked variety of the species you entered (or the next one
 ## of any species if that one has none left), and gives you a pair of it.
 
@@ -1364,7 +1364,9 @@ func _run_show() -> void:
 		if rng.randf() < 0.6 or grand:
 			var gift := _prize_fish(rng, mine["species"])
 			fish_storage.append(gift)
-			prizes.append("a prize fish: " + fish_label(gift))
+			prizes.append("a prize fish (in storage): " + fish_label(gift))
+		else:
+			prizes.append("no prize fish this time")
 	result["prize"] = ", ".join(prizes) if not prizes.is_empty() else "nothing this time"
 	# The entry comes home.
 	fish_storage.append(mine)

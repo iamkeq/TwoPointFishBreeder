@@ -1242,6 +1242,15 @@ func _shoot(path: String) -> void:
 			Game.notify.emit("New variety bred: test fish! (+$40) Open Notices (N) to find it.")
 			Game.notices[-1]["fish"] = int(Game.fish_storage[0]["id"])
 		hud._open("notices")
+	if args.has("--show-test"):
+		# Test only: enter a 5-star fish in six regular shows and print what each win gave.
+		for i in 6:
+			Game.show_number = 1
+			Game.show_entry = Game.new_fish("guppy", 5, "normal")
+			Game._run_show()
+			print("SHOW place=", Game.last_show["place"], " prize=", Game.last_show["prize"])
+			print("  storage now ", Game.fish_storage.size(), ", last two: ", Game.fish_storage.slice(-2).map(func(f): return Game.fish_label(f)))
+		await get_tree().process_frame
 	if args.has("--book-test"):
 		# Test only: discover a variety of each species, then open the Breeding book.
 		for sp in Data.FishData.VARIETIES:
