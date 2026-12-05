@@ -1753,6 +1753,35 @@ func _shoot(path: String) -> void:
 				tool.select(o)
 				break
 		await get_tree().process_frame
+	if args.has("--dropdown-test"):
+		# Test only: open a dropdown in Fish > Storage, then a notice + fish change arrive.
+		hud._fish_tab = "Storage"
+		hud._open("fish")
+		await get_tree().process_frame
+		var obs: Array = hud._side_box.find_children("*", "OptionButton", true, false)
+		var ob: OptionButton = obs[0]
+		ob.show_popup()
+		await get_tree().process_frame
+		Game.notify.emit("Test notice: a fry was born")
+		Game.fish_changed.emit()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		print("DROPDOWN still open after notice: ", is_instance_valid(ob) and ob.get_popup().visible, " dirty ", hud._side_dirty)
+		await get_tree().create_timer(0.5).timeout
+		ob.get_popup().hide()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		print("DROPDOWN closed -> rebuilt: ", not is_instance_valid(ob) or ob.is_queued_for_deletion() or not ob.is_inside_tree(), " dirty ", hud._side_dirty)
+		var ob2: OptionButton = hud._side_box.find_children("*", "OptionButton", true, false)[0]
+		var before := ob2.selected
+		ob2.show_popup()
+		await get_tree().process_frame
+		ob2.get_popup().index_pressed.emit(1)
+		ob2.get_popup().hide()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var ob3: OptionButton = hud._side_box.find_children("*", "OptionButton", true, false)[0]
+		print("DROPDOWN pick applied: before ", before, " now ", ob3.selected, " text ", ob3.text, " dirty ", hud._side_dirty)
 	if args.has("--unhappy-log"):
 		# Test only: what unhappy shoppers said, and the Wanted tallies.
 		for line in Game.game_log.filter(func(x): return String(x).contains("left unhappy")).slice(-12):

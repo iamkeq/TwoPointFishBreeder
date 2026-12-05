@@ -224,6 +224,11 @@ func _process(delta: float) -> void:
 	Game.hold = _start.visible or (_modal.visible and _modal.has_node("GameMenu"))
 	_paused_sign.visible = Game.speed == 0 and not _start.visible and not Game.autoplay
 	_day_bar.value = Game.day_fraction() * 100.0
+	# A rebuild held back while a dropdown was open: do it once it's closed.
+	if _side_dirty and not _popup_open(_side_box):
+		_refresh_side()
+	if _sel_dirty and not _popup_open(_sel_box):
+		_refresh_selection()
 	_refresh_t -= delta
 	if _refresh_t <= 0.0:
 		_refresh_t = 0.5
@@ -790,9 +795,33 @@ func _open(mode: String) -> void:
 var _side_scroll_mode := ""
 
 
+## True while a dropdown or colour picker in `box` is open. Rebuilding the panel then would
+## close it under the mouse (notices often come with a fish or stock change), so the
+## rebuild waits until it's closed (see _process).
+func _popup_open(box: Control) -> bool:
+	for b in box.find_children("*", "OptionButton", true, false):
+		if (b as OptionButton).get_popup().visible:
+			return true
+	for b in box.find_children("*", "ColorPickerButton", true, false):
+		if (b as ColorPickerButton).get_popup().visible:
+			return true
+	for b in box.find_children("*", "MenuButton", true, false):
+		if (b as MenuButton).get_popup().visible:
+			return true
+	return false
+
+
+var _side_dirty := false
+var _sel_dirty := false
+
+
 func _refresh_side() -> void:
 	if not _side.visible:
 		return
+	if _popup_open(_side_box):
+		_side_dirty = true
+		return
+	_side_dirty = false
 	# Rebuilding the list mustn't jump it back to the top (buttons moving under the mouse).
 	var scroll := _side_box.get_parent() as ScrollContainer
 	var keep_at := scroll.scroll_vertical if _side_scroll_mode == _side_mode else 0
@@ -1987,6 +2016,10 @@ func _cell(parent: Control, text: String) -> Label:
 # --- Selected object ---------------------------------------------------------------------
 
 func _refresh_selection() -> void:
+	if _sel_panel.visible and _popup_open(_sel_box):
+		_sel_dirty = true
+		return
+	_sel_dirty = false
 	var obj: Node = world.tool.selected
 	if obj == null or not is_instance_valid(obj):
 		_sel_panel.visible = false
