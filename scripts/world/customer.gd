@@ -126,6 +126,8 @@ func _interest(obj: Node) -> float:
 		v += float(obj.def.get("appeal", 0.0))
 		if ctype == "show_fan" and (obj.def["kind"] == "pedestal" or obj.def["kind"] == "trophies"):
 			v += 60.0
+	if obj.def.get("showfish", false):
+		v += 20.0 + (40.0 if ctype == "show_fan" else 0.0)
 	if obj.def.get("draws", "") == ctype:
 		v += 25.0
 	return v
@@ -307,7 +309,8 @@ func _decide() -> void:
 	if _target_obj == null or not is_instance_valid(_target_obj):
 		return
 	var kind: String = _target_obj.def["kind"]
-	if _target_obj.room() == "hall" or kind == "trophies" or kind == "bowls" or kind == "pedestal":
+	if _target_obj.room() == "hall" or kind == "trophies" or kind == "bowls" or kind == "pedestal" \
+			or (kind == "tank" and _target_obj.is_showfish()):
 		_say("★", Color("#ffd45c"))
 	elif kind == "tank" and wants_fish and _count("fish") < int(Data.CUSTOMER_TYPES[ctype]["fish"]):
 		_saw_tank = true

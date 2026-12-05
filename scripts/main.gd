@@ -79,6 +79,7 @@ func _ready() -> void:
 	Game.day_passed.connect(_auto_stock_all)
 	Game.kinds_probe = kinds_for_sale
 	Game.show_home_probe = _show_fish_home
+	Game.show_tanks_probe = show_tanks
 	Game.started.connect(_on_started)
 	Game.day_passed.connect(_owner_chores)
 	building.award_blockers = func():
@@ -190,6 +191,7 @@ func customer_rate() -> float:
 	r *= 1.0 + float(Data.MARKETING[Game.marketing]["boost"])
 	r *= 1.0 + minf(showroom_appeal(), 400.0) / 400.0
 	r *= 1.0 + hall_bonus()
+	r *= 1.0 + show_bonus()
 	r *= float(Game.rule("traffic_mult", 1.0))
 	if Game.has_perk("word_of_mouth"):
 		r *= 1.03
@@ -338,8 +340,8 @@ func _on_fish_delivered(list: Array) -> void:
 ## tank it's for sale again as before; anywhere else it stays kept off sale.
 func _show_fish_home(f: Dictionary, num: int, keep_was: Variant) -> String:
 	for o in objects():
-		if o is Tank and o.number == num and not o.in_hall():
-			var display: bool = not o.is_breeding() and not o.is_holding()
+		if o is Tank and o.number == num and (not o.in_hall() or o.is_showfish()):
+			var display: bool = not o.is_breeding() and not o.is_holding() and not o.is_showfish()
 			if display:
 				if keep_was == null:
 					f.erase("keep")
@@ -363,7 +365,7 @@ func _show_fish_home(f: Dictionary, num: int, keep_was: Variant) -> String:
 ## holding tanks (never breeding tanks) until they're full, best stars first. Show winners
 ## and fish marked "keep" are left where they are. Returns how many went in.
 func auto_stock(tank: Node) -> int:
-	if not (tank is Tank) or tank.auto_stock.is_empty() or tank.is_breeding() or tank.is_holding() or tank.in_hall() 			or tank.issue == "sick" or tank.issue == "cracked":
+	if not (tank is Tank) or tank.auto_stock.is_empty() or tank.is_breeding() or tank.is_holding() or tank.in_hall() or tank.is_showfish() 			or tank.issue == "sick" or tank.issue == "cracked":
 		return 0
 	var want: Dictionary = tank.auto_stock
 	var pool: Array = []
@@ -429,7 +431,7 @@ func issue_tanks() -> Array:
 
 
 func empty_show_tanks() -> Array:
-	return objects().filter(func(o): return o is Tank and o.room() == "show" and o.def["kind"] == "tank" and not o.has_for_sale())
+	return objects().filter(func(o): return o is Tank and o.room() == "show" and o.def["kind"] == "tank" and not o.is_showfish() and not o.has_for_sale())
 
 
 ## "Fill all": top up every showroom display tank. Tanks with auto-stock use their setting;
@@ -437,7 +439,7 @@ func empty_show_tanks() -> Array:
 func fill_all_showroom() -> int:
 	var n := 0
 	for o in objects():
-		if not (o is Tank and o.room() == "show" and o.def["kind"] == "tank"):
+		if not (o is Tank and o.room() == "show" and o.def["kind"] == "tank") or o.is_showfish():
 			continue
 		var was: Dictionary = o.auto_stock
 		if was.is_empty():
@@ -571,6 +573,9 @@ func species_interest() -> Dictionary:
 		elif o is BowlShelf:
 			for f in o.retired:
 				w[f["species"]] += 1.0
+		elif o is Tank and o.is_showfish() and o.room() != "back":
+			for f in o.fish:
+				w[f["species"]] += 1.0
 		elif o is Tank and o.in_hall():
 			for f in o.fish:
 				w[f["species"]] += 0.5
@@ -635,6 +640,110 @@ func _fish_name(f: Dictionary) -> String:
 func customer_cap() -> int:
 	var cap := MAX_CUSTOMERS_BIG if not Game.owned_plots.is_empty() else MAX_CUSTOMERS
 	return int(cap * 1.5) if float(Game.rule("traffic_mult", 1.0)) > 1.0 else cap
+
+
+## Extra customers your Show Tanks draw (outside the back room): up to +25%.
+func show_bonus() -> float:
+	var p := 0
+	for t in show_tanks():
+		p += t.show_prestige()
+	return minf(p, 100.0) / 400.0
+
+
+func show_tanks() -> Array:
+	return objects().filter(func(o): return o is Tank and o.is_showfish())
+
+
+## A fish anywhere you keep fish: [fish, tank or null for storage], or [].
+func find_fish(id: int) -> Array:
+	for f in Game.fish_storage:
+		if int(f["id"]) == id:
+			return [f, null]
+	for o in objects():
+		if o is Tank:
+			for f in o.fish:
+				if int(f["id"]) == id:
+					return [f, o]
+	return []
+
+
+## The Show Tank fish of this species with the highest show score: [fish, tank], or [].
+func show_fish_of(species: String) -> Array:
+	var best: Array = []
+	for t in show_tanks():
+		for f in t.fish:
+			if f["species"] == species and (best.is_empty() or Game.show_score(f) > Game.show_score(best[0])):
+				best = [f, t]
+	return best
+
+
+## New fry: the best of each species with a show score at the rivals' level is offered a
+## place in a Show Tank, if it has room for that species or would beat the one already there.
+func offer_show_fry(fry: Array) -> int:
+	var tanks := show_tanks()
+	if tanks.is_empty() or Game.autoplay:
+		return 0
+	var bar := Game.rival_strength()
+	var best := {}
+	for f in fry:
+		var s := Game.show_score(f)
+		if s >= bar and (not best.has(f["species"]) or s > Game.show_score(best[f["species"]])):
+			best[f["species"]] = f
+	var n := 0
+	for sp in best:
+		var f: Dictionary = best[sp]
+		if find_fish(int(f["id"])).is_empty():
+			continue
+		var cur := show_fish_of(sp)
+		if not cur.is_empty() and Game.show_score(f) <= Game.show_score(cur[0]):
+			continue
+		if cur.is_empty() and not tanks.any(func(t): return t.fish.size() < t.capacity()):
+			continue
+		Game.add_log("fish", "%s (show score %d) was born good enough for the Show Tank" % [Data.fish_label(f), int(round(Game.show_score(f)))])
+		Game.show_fry_offer.emit({"fish": f, "old": {} if cur.is_empty() else cur[0], "bar": bar})
+		n += 1
+	return n
+
+
+## Yes to a Show Tank offer: the new fish goes in (kept off sale). If it replaces `old_id`,
+## that one retires to the Hall of Fame (`retire_old`) or goes to storage, kept off sale.
+## Returns what happened, or "" if the new fish is gone.
+func accept_show_fry(id: int, old_id: int = -1, retire_old: bool = false) -> String:
+	var found := find_fish(id)
+	if found.is_empty():
+		return ""
+	var into: Node = null
+	var old_note := ""
+	if old_id >= 0:
+		var of := find_fish(old_id)
+		if not of.is_empty() and of[1] != null and of[1].is_showfish():
+			into = of[1]
+			var old: Dictionary = into.remove_fish(old_id)
+			old["keep"] = true
+			Game.store_fish(old)
+			if retire_old and retire_fish(old_id):
+				old_note = "; %s retired to the Hall of Fame" % Data.fish_label(old)
+			else:
+				old_note = "; %s went to storage (kept off sale)" % Data.fish_label(old)
+	if into == null:
+		for t in show_tanks():
+			if t.fish.size() < t.capacity():
+				into = t
+				break
+	if into == null:
+		return ""
+	var got: Dictionary = Game.take_stored_fish(id) if found[1] == null else found[1].remove_fish(id)
+	if got.is_empty():
+		return ""
+	got["keep"] = true
+	if not into.add_fish(got):
+		Game.store_fish(got)
+		return ""
+	var msg := "%s went into %s%s" % [Data.fish_label(got), into.display_name(), old_note]
+	Game.add_log("fish", msg)
+	objects_changed()
+	Game.fish_changed.emit()
+	return msg
 
 
 func hall_bonus() -> float:
@@ -1369,6 +1478,42 @@ func _shoot(path: String) -> void:
 		for d in 3:
 			ht._on_day()
 		print("HALLFRY fry age ", fry["age"], " adult: ", Data.FishData.is_adult(fry), "; old fish age ", old["age"])
+		await get_tree().process_frame
+	if args.has("--showtank-test"):
+		# Test only: a Show Tank in the showroom with a 3★ guppy (1 ribbon) and a 2★ betta
+		# (1 ribbon); a bowl shelf. A 5★ betta replaces the betta (retired) in code, a 5★
+		# angelfish goes in; then a 5★ guppy fry and a 5★ goldfish fry are offered on screen.
+		Game.money += 5000
+		var sh = _build_free("tank_showfish", "show")
+		_build_free("bowl_shelf", "show")
+		var mk := func(sp, stars, age, rib):
+			var nf: Dictionary = Game.new_fish(sp, stars, FishData.commons(sp)[0], "m")
+			nf["age"] = age
+			if rib > 0:
+				nf["ribbon"] = rib
+			return nf
+		var old_g: Dictionary = mk.call("guppy", 3, 10, 1)
+		var old_b: Dictionary = mk.call("betta", 2, 10, 1)
+		sh.add_fish(old_g)
+		sh.add_fish(old_b)
+		print("SHOWTANK bar ", Game.rival_strength(), " old guppy ", Game.show_score(old_g), " sells: ", sh.try_sell(RandomNumberGenerator.new()), " for sale: ", sh.has_for_sale())
+		var new_b: Dictionary = mk.call("betta", 5, 0, 0)
+		var new_a: Dictionary = mk.call("angelfish", 5, 0, 0)
+		Game.store_fish(new_b)
+		Game.store_fish(new_a)
+		print("SHOWTANK replace+retire: ", accept_show_fry(int(new_b["id"]), int(old_b["id"]), true))
+		print("SHOWTANK add: ", accept_show_fry(int(new_a["id"])))
+		print("SHOWTANK tank now: ", sh.fish.map(func(x): return Data.fish_label(x) + " keep=" + str(x.get("keep", false))), " bonus ", show_bonus(), " rate ", customer_rate())
+		var fg: Dictionary = mk.call("guppy", 5, 0, 0)
+		var fgold: Dictionary = mk.call("goldfish", 5, 0, 0)
+		var weak: Dictionary = mk.call("neon", 1, 0, 0)
+		for x in [fg, fgold, weak]:
+			Game.store_fish(x)
+		print("SHOWTANK offers made: ", offer_show_fry([fg, fgold, weak]), " (weak neon score ", Game.show_score(weak), ")")
+		Game.show_number = 1
+		Game._run_show()
+		print("SHOWTANK show entered ", Game.last_show.get("fish_id", -1), " (old guppy ", old_g["id"], "), came home to ", Game.last_show.get("home", "?"), "; tank has it: ", sh.fish.has(old_g))
+		tool.select(sh)
 		await get_tree().process_frame
 	if args.has("--top-move-test"):
 		# Test only: a full Star Breeding Tank (3★ pair) and a 5★ male in the Top Stars Tank.

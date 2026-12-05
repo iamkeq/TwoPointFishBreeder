@@ -24,6 +24,15 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.17.5
+
+- **Show Tank** (Build > Tanks, $600, showroom, back room or Hall of Fame): your best show fish,
+  one of each species, never for sale. When a fry is born with a show score at the rivals' level,
+  you're asked if it should go in, or replace a lower-scoring fish of its species (and if that
+  one has ribbons, whether to retire it to the Hall of Fame). Its best fish is entered in shows
+  automatically and comes back after. Better fish draw more customers (up to +25%), except from
+  the back room, where customers never go.
+
 ## New in 0.17.4
 
 - **Know before you sell**: when a shopper asks for a 4★+ fish, the card says how many of that

@@ -158,6 +158,7 @@ func _ready() -> void:
 	root.add_child(_asks)
 	Game.sale_asked.connect(_on_sale_asked)
 	Game.sale_ask_done.connect(_on_sale_ask_done)
+	Game.show_fry_offer.connect(_on_show_fry_offer)
 	_report = _panel(root, Control.PRESET_CENTER)
 	_report.custom_minimum_size = Vector2(460, 0)
 	_report.visible = false
@@ -408,7 +409,7 @@ func _update_alerts() -> void:
 			waiting += h.fish.filter(func(f): return FishData.is_adult(f) and Data.for_sale(f)).size()
 		var room := 0
 		for o in world.objects():
-			if o is Tank and o.room() == "show" and o.def["kind"] == "tank":
+			if o is Tank and o.room() == "show" and o.def["kind"] == "tank" and not o.is_showfish():
 				room += o.capacity() - o.fish.size()
 		if waiting > 0 and room > 0:
 			any = true
@@ -834,6 +835,8 @@ func _build_panel() -> void:
 func _item_blurb(def: Dictionary) -> String:
 	var rooms := " / ".join(PackedStringArray(def["rooms"].map(func(r): return L.room_name(r).capitalize() if r != "hall" else "Hall of Fame")))
 	match def["kind"]:
+		"tank" when def.get("showfish", false):
+			return "Holds %d fish: your best show fish, one of each species, never for sale. A new fry with a show score to beat the rivals is offered a place. Better fish draw more customers (not from the back room). %s" % [def["capacity"], rooms]
 		"tank":
 			return "Holds %d fish. Base appeal %d. Costs $%d/month to run. %s" % [def["capacity"], int(def["appeal"]), int(def.get("upkeep", 0)), rooms]
 		"breeding" when def.get("star", false):
@@ -1832,7 +1835,7 @@ func _tank_section(tank: Node) -> void:
 			tank.call_out()
 			_refresh_selection())
 		cb.disabled = not Game.can_afford(int(d["callout"]))
-	if not tank.is_breeding() and not tank.is_holding() and not tank.in_hall():
+	if not tank.is_breeding() and not tank.is_holding() and not tank.in_hall() and not tank.is_showfish():
 		var sc := CheckButton.new()
 		sc.text = "Showcase ($%d/month)" % Data.SHOWCASE_UPKEEP
 		sc.button_pressed = tank.showcase
@@ -3528,7 +3531,84 @@ func _ask_counts(f: Dictionary) -> Dictionary:
 	return out
 
 
-func _on_sale_ask_done(c: Node) -> void:
+## A new fry good enough for the Show Tank: a card to put it in (or swap it for the one there,
+## and retire that one if it has ribbons). One card per species; a better fry replaces it.
+func _on_show_fry_offer(offer: Dictionary) -> void:
+	var f: Dictionary = offer["fish"]
+	var old: Dictionary = offer["old"]
+	var key := "show:" + String(f["species"])
+	if _ask_cards.has(key):
+		var was: Node = _ask_cards[key]
+		_ask_cards.erase(key)
+		if is_instance_valid(was):
+			was.queue_free()
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(C_PANEL, 0.97)
+	sb.set_corner_radius_all(10)
+	sb.border_color = Color("#ffd45c")
+	sb.set_border_width_all(2)
+	sb.set_content_margin_all(10)
+	p.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	p.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	v.add_child(top)
+	top.add_child(_fish_pic(f))
+	var l := Label.new()
+	var score := int(round(Game.show_score(f)))
+	l.text = "★ Show-quality fry born!\n%s (%d★): show score %d\n(rivals score about %d right now)" % [Data.fish_label(f), int(f["stars"]), score, int(offer["bar"])]
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	top.add_child(l)
+	var fid := int(f["id"])
+	var done := func(msg: String):
+		_on_sale_ask_done(key)
+		toast(msg if msg != "" else "That fish is gone now")
+		_refresh_selection()
+		_refresh_side()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	if old.is_empty():
+		_small(v, "Put it in your Show Tank? It's kept for shows and never sold.")
+		v.add_child(row)
+		var b1 := _button(row, "Put it in the Show Tank", func(): done.call(world.accept_show_fry(fid)))
+		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	else:
+		var oid := int(old["id"])
+		var rib := int(old.get("ribbon", 0))
+		_small(v, "It beats your show %s, %s (score %d%s). Replace it?" % [Data.SPECIES[f["species"]]["name"].to_lower(), Data.fish_label(old),
+			int(round(Game.show_score(old))), "" if rib == 0 else ", %d ribbon%s" % [rib, "" if rib == 1 else "s"]])
+		v.add_child(row)
+		if Game.can_retire(old):
+			var free: bool = world.free_bowls() > 0
+			var rb := _button(row, "Replace, retire the old one ♛", func(): done.call(world.accept_show_fry(fid, oid, true)))
+			rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			rb.disabled = not free
+			if not free:
+				rb.tooltip_text = "Build a Fish Bowl Shelf (Build > Displays) to retire fish"
+			var b2 := _button(row, "Replace, old one to storage", func(): done.call(world.accept_show_fry(fid, oid, false)))
+			b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if not free:
+				_small(v, "To retire it you need a free bowl: build a Fish Bowl Shelf (Build > Displays).")
+		else:
+			var b3 := _button(row, "Replace it (old one to storage)", func(): done.call(world.accept_show_fry(fid, oid, false)))
+			b3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var no := _button(row, "Not now", func():
+		Game.add_log("fish", "You kept %s out of the Show Tank" % Data.fish_label(f))
+		_on_sale_ask_done(key))
+	no.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_asks.add_child(p)
+	_ask_cards[key] = p
+	if Game.pause_on_ask and Game.speed > 0 and not Game.rule("speed_lock", false):
+		if _ask_resume < 0:
+			_ask_resume = Game.speed
+		Game.set_speed(0)
+
+
+func _on_sale_ask_done(c: Variant) -> void:
 	if _ask_cards.has(c):
 		var p: Node = _ask_cards[c]
 		_ask_cards.erase(c)

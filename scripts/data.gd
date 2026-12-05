@@ -88,6 +88,11 @@ const ITEMS := {
 	"tank_top": {"name": "Top Stars Tank", "cat": "Tanks", "cost": 300, "size": Vector2(1.5, 0.75),
 		"kind": "holding", "keep": true, "top": true, "capacity": 8, "upkeep": 12, "appeal": 0.0, "height": 1.25,
 		"paint": Color("#8a63e8"), "rooms": ["back"]},
+	# Your best show fish, one of each species, on display anywhere: never sold. A new fry with a
+	# show score to beat the rivals is offered a place. Better fish draw more customers. Blue.
+	"tank_showfish": {"name": "Show Tank", "cat": "Tanks", "cost": 600, "size": Vector2(1.5, 0.75),
+		"kind": "tank", "showfish": true, "capacity": 6, "upkeep": 15, "appeal": 15.0, "height": 1.3,
+		"paint": Color("#2f6fd6"), "rooms": ["show", "back", "hall"]},
 	"tank_pair": {"name": "Pair Breeding Tank", "cat": "Tanks", "cost": 200, "size": Vector2(1.0, 0.5),
 		"kind": "breeding", "pair": true, "capacity": 2, "upkeep": 8, "appeal": 0.0, "height": 1.1,
 		"paint": Color("#3fb85a"), "rooms": ["back"]},

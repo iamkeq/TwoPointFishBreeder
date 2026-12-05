@@ -26,6 +26,8 @@ signal show_result(result: Dictionary)
 signal sale_asked(req: Dictionary)
 ## That request is over (answered, or the shopper gave up waiting).
 signal sale_ask_done(customer: Node)
+## A new fry good enough for a Show Tank: {fish, old (the fish it would replace, or {}), bar}.
+signal show_fry_offer(offer: Dictionary)
 signal goals_changed
 signal autosave_wanted
 signal awards_changed
@@ -136,6 +138,8 @@ var kinds_probe: Callable
 ## The world puts a fish back in the tank it was entered from: (fish, tank number, its old
 ## keep value) -> the tank's name, or "" if it couldn't (gone or full).
 var show_home_probe: Callable
+## main.gd: the Show Tanks (so shows can auto-enter their fish).
+var show_tanks_probe: Callable
 
 ## "species:variety" of every non-common variety bred so far (the breeding book).
 var discovered: Array = []
@@ -1299,6 +1303,16 @@ func show_reserved_id() -> int:
 	return int(f["id"]) if not f.is_empty() else -1
 
 
+## How good the rival breeders are at show `n` (before each one's luck, +/-15). They improve
+## every show but top out where your best fish (5 stars, a rare variety) can still win a Grand
+## Show: slowly at first (+1.5 a show for the first six), then +2.5.
+func rival_strength(n: int = -1) -> float:
+	if n < 0:
+		n = show_number
+	return minf(98.0, 60.0 + 1.5 * mini(n - 1, 5) + 2.5 * maxi(n - 6, 0)) + (6.0 if is_grand(n) else 0.0) \
+		+ float(rule("rival_bonus", 0))
+
+
 func show_score(f: Dictionary) -> float:
 	var v := FishData.variety(f["species"], f["variety"])
 	return Genetics.quality(f) + float(v["mult"]) * 9.0
@@ -1333,8 +1347,21 @@ func _run_show() -> void:
 	var result := {"title": show_title(n), "grand": grand, "placings": [], "prize": "", "place": 0}
 	if show_entry.is_empty() and auto_enter_shows:
 		var pick := show_pick(show_class(n))
+		var from: Node = null
+		# Show Tank fish are there for shows: the best of them goes if it beats storage's best.
+		if show_tanks_probe.is_valid():
+			for t in show_tanks_probe.call():
+				for f in t.fish:
+					if can_enter(f, show_class(n)) and (pick.is_empty() or show_score(f) > show_score(pick)):
+						pick = f
+						from = t
 		if not pick.is_empty():
-			show_entry = take_stored_fish(int(pick["id"]))
+			if from == null:
+				show_entry = take_stored_fish(int(pick["id"]))
+			else:
+				show_entry = from.remove_fish(int(pick["id"]))
+				show_entry["show_home"] = from.number
+				show_entry["show_keep_was"] = show_entry.get("keep", null)
 			notify.emit("Auto-entered %s in the %s" % [fish_label(show_entry), show_title(n)])
 	if show_entry.is_empty():
 		notify.emit("The %s went ahead without you" % show_title(n))
@@ -1342,8 +1369,7 @@ func _run_show() -> void:
 	# Rivals improve every show but top out where your best fish (5 stars, a rare variety)
 	# can still win a Grand Show.
 	# Slow at first (+1.5 a show for the first six), then +2.5.
-	var strength := minf(98.0, 60.0 + 1.5 * mini(n - 1, 5) + 2.5 * maxi(n - 6, 0)) + (6.0 if grand else 0.0) \
-		+ float(rule("rival_bonus", 0))
+	var strength := rival_strength(n)
 	var entries: Array = []
 	var rivals := ["Mabel's Guppies", "Aqua Bros", "Finley Farms", "The Koi Club", "Reef & Co"]
 	for r in rivals:

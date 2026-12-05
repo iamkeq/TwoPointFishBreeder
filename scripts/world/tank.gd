@@ -195,6 +195,22 @@ func _star_out(f: Dictionary) -> void:
 	Game.store_fish(got)
 
 
+## A Show Tank: your best show fish, one of each species. Never sold; customers come to look.
+func is_showfish() -> bool:
+	return def.get("showfish", false)
+
+
+## What this Show Tank's fish do for the shop: their show scores above 40, plus 4 a ribbon.
+## Nothing from the back room, where customers can't see it.
+func show_prestige() -> int:
+	if not is_showfish() or room() == "back":
+		return 0
+	var p := 0.0
+	for f in fish:
+		p += maxf(Game.show_score(f) - 40.0, 0.0) / 4.0 + 4.0 * int(f.get("ribbon", 0))
+	return int(round(p))
+
+
 ## A New Variety Tank: new-to-you varieties land here when they're bred.
 func is_finds() -> bool:
 	return def.get("finds", false)
@@ -202,7 +218,7 @@ func is_finds() -> bool:
 
 ## Order, Timeout or New Variety Tank: nothing but you takes fish out of it.
 func is_locked() -> bool:
-	return is_order() or def.get("keep", false)
+	return is_order() or def.get("keep", false) or is_showfish()
 
 
 ## The Order Tank: market deliveries arrive here and stay until you move them.
@@ -467,6 +483,12 @@ func _update_sign() -> void:
 		_tag.modulate = Color("#bfe9ff")
 		_tag.font_size = 40
 		_tag.visible = _tag.text != ""
+	elif is_showfish():
+		if room() == "show" and not fish.is_empty():
+			_tag.text = "★ SHOW FISH ★"
+			_tag.modulate = Color("#ffd45c")
+			_tag.font_size = 44
+			_tag.visible = true
 	elif room() == "show" and not has_for_sale() and issue == "":
 		_tag.text = "EMPTY" if fish.is_empty() else "NOTHING FOR SALE"
 		_tag.modulate = Color("#ff8a7a")
@@ -744,21 +766,21 @@ func price_of(f: Dictionary) -> int:
 ## its price, or {} if they don't. Fry aren't for sale.
 ## Whether a customer could buy anything here (a display tank with a grown fish for sale).
 func has_for_sale() -> bool:
-	if is_breeding() or is_holding() or in_hall() or issue == "sick":
+	if is_breeding() or is_holding() or in_hall() or is_showfish() or issue == "sick":
 		return false
 	return fish.any(func(f): return FishData.is_adult(f) and Data.for_sale(f))
 
 
 ## Whether there's a grown fish of this species for sale here.
 func has_species_for_sale(species: String) -> bool:
-	if is_breeding() or is_holding() or in_hall():
+	if is_breeding() or is_holding() or in_hall() or is_showfish():
 		return false
 	return fish.any(func(f): return f["species"] == species and FishData.is_adult(f) and Data.for_sale(f))
 
 
 ## A customer looks for a fish to buy. Their favourite species (if here) is likelier to sell.
 func try_sell(rng: RandomNumberGenerator, favourite: String = "", prefs: Dictionary = {}) -> Dictionary:
-	if is_breeding() or is_holding() or in_hall() or issue == "sick":
+	if is_breeding() or is_holding() or in_hall() or is_showfish() or issue == "sick":
 		return {}
 	var adults := fish.filter(func(f): return FishData.is_adult(f) and Data.for_sale(f) and not asked_ids.has(int(f["id"])))
 	# Challenge rules: customers who'll only buy one species.
@@ -897,6 +919,8 @@ func _on_day() -> void:
 	Game.add_bred(fry)
 	var to_finds: int = world.house_new_finds(fry) if world != null else 0
 	var to_top: int = world.house_top_fry(fry) if world != null else 0
+	if world != null:
+		world.call_deferred("offer_show_fry", fry)
 	var names := {}
 	for f in fry:
 		names[FishData.full_name(f, Data.SPECIES[f["species"]]["name"])] = true
@@ -928,6 +952,15 @@ func _on_day() -> void:
 func info_text() -> String:
 	var lines: Array[String] = []
 	lines.append("Fish: %d / %d   ·   running cost $%d/month" % [fish.size(), capacity(), int(def.get("upkeep", 0))])
+	if is_showfish():
+		lines.append("Show tank: your best show fish, one of each species, kept for shows. Never for sale (they still grow old, except in the Hall of Fame). When a fry is born with a show score of %d or more (the rivals' level right now), you're asked if it should go in here, or replace a lower-scoring fish of its species. Your best fish here is entered in shows automatically, and comes back after." % int(Game.rival_strength()))
+		for f in fish:
+			var rib := int(f.get("ribbon", 0))
+			lines.append("  %s: show score %d%s" % [Data.fish_label(f), int(round(Game.show_score(f))), "" if rib == 0 else ", %d ribbon%s" % [rib, "" if rib == 1 else "s"]])
+		if room() == "back":
+			lines.append("In the back room customers never see it. Build it in the showroom or Hall of Fame to draw customers.")
+		elif world != null:
+			lines.append("Draws customers: +%d%% for the shop (better fish, more people)" % int(round(world.show_bonus() * 100.0)))
 	if is_top():
 		lines.append("Top stars tank: new 4★ and 5★ fry come straight here, so they never get sold. They grow, but don't breed, and nothing takes them out until you move them yourself.")
 	elif is_finds():
