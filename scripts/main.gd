@@ -1441,6 +1441,42 @@ func _shoot(path: String) -> void:
 			print("ASK tries for request ", k + 1, ": ", tries)
 			await get_tree().process_frame
 		await get_tree().process_frame
+	if args.has("--spare-test"):
+		# Test only: auto-sell spares on; a display tank with two 4★ ♂ and one 4★ ♀ guppies.
+		Game.auto_sell_spares = true
+		var disp: Node = null
+		for o in objects():
+			if o is Tank and o.room() == "show" and not o.is_breeding() and not o.is_holding():
+				disp = o
+				break
+		for g in disp.fish.duplicate():
+			disp.remove_fish(int(g["id"]))
+		for sx in ["m", "m", "f"]:
+			var nf: Dictionary = Game.new_fish("guppy", 4, "red", sx)
+			nf["age"] = 10
+			disp.add_fish(nf)
+		var cards_before: int = hud._ask_cards.size()
+		for k in 60:
+			if disp.fish.is_empty():
+				break
+			var c := Customer.new()
+			c.position = disp.global_position + Vector3(0, 0, 1.2)
+			c.setup(self, 5000 + k * 13)
+			c.ctype = "collector"
+			c.wants_fish = true
+			c.favourite = "guppy"
+			customers_root.add_child(c)
+			c._target_obj = disp
+			c._decide()
+			await get_tree().process_frame
+			if c.state == "ask":
+				print("SPARE asked about ", c._ask["fish"]["sex"], " (card shown: ", hud._ask_cards.has(c), ")")
+				break
+			if not c.basket.is_empty():
+				print("SPARE auto-sold a ", c.basket[0]["fish"]["sex"], "; left in tank: ", disp.fish.map(func(x): return x["sex"]))
+			else:
+				c.queue_free()
+		print("SPARE done, tank: ", disp.fish.map(func(x): return x["sex"]))
 	if args.has("--book-test"):
 		# Test only: discover a variety of each species, then open the Breeding book.
 		for sp in Data.FishData.VARIETIES:

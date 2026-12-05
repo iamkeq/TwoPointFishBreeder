@@ -24,6 +24,14 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.17.4
+
+- **Know before you sell**: when a shopper asks for a 4★+ fish, the card says how many of that
+  kind you have (♂ and ♀, how many are 5★, spares outside breeding tanks, and all 4★+ of the
+  species), and warns you if it's your last one of that sex.
+- **Sell spares without asking** (tick box on the card, off to start): a 4★+ fish sells straight
+  away when you still have another of the same kind and sex that isn't in a breeding tank.
+
 ## New in 0.17.3
 
 - **4★ and 5★ fish need your OK to sell**: a shopper who wants one asks first. A card shows

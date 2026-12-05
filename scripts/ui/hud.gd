@@ -3417,6 +3417,12 @@ func _on_sale_asked(req: Dictionary) -> void:
 	if Game.autoplay:
 		c.answer_ask.call_deferred(true)  # balance test runs: the test player always sells
 		return
+	if Game.auto_sell_spares:
+		var spare := _spares(f)
+		if not spare.is_empty():
+			c.answer_ask.call_deferred(true)
+			toast("Sold %s for $%d: you still have %d spare like it" % [Data.fish_label(f), int(req["price"]), spare.size()])
+			return
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(C_PANEL, 0.97)
@@ -3437,6 +3443,16 @@ func _on_sale_asked(req: Dictionary) -> void:
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	top.add_child(l)
+	# How many like it you have, so you can decide.
+	var own := _ask_counts(f)
+	var kind := FishData.full_name({"species": f["species"], "variety": f["variety"]}, Data.SPECIES[f["species"]]["name"])
+	var sx := "♂" if f.get("sex", "m") == "m" else "♀"
+	var info := _small(v, "You have %d × %d★+ %s, this one included\n♂ %d   ♀ %d   (5★: %d)   ·   spare %s outside breeding tanks: %d\nAll %d★+ %s, any variety: %d" % [
+		own["n"], Game.ASK_STARS, kind, own["m"], own["f"], own["five"], sx, _spares(f).size(), Game.ASK_STARS, Data.SPECIES[f["species"]]["name"], own["species"]])
+	info.add_theme_font_size_override("font_size", 13)
+	if int(own[f.get("sex", "m")]) <= 1:
+		var warn := _small(v, "⚠ It's your only %d★+ %s %s." % [Game.ASK_STARS, sx, kind])
+		warn.add_theme_color_override("font_color", C_BAD)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	v.add_child(row)
@@ -3459,6 +3475,15 @@ func _on_sale_asked(req: Dictionary) -> void:
 	pa.add_theme_font_size_override("font_size", 12)
 	pa.toggled.connect(func(on): Game.pause_on_ask = on)
 	v.add_child(pa)
+	var au := CheckBox.new()
+	au.text = "Sell without asking when I have a spare (same kind and sex, not in a breeding tank)"
+	au.button_pressed = Game.auto_sell_spares
+	au.focus_mode = Control.FOCUS_NONE
+	au.add_theme_font_size_override("font_size", 12)
+	au.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	au.custom_minimum_size.x = 440
+	au.toggled.connect(func(on): Game.auto_sell_spares = on)
+	v.add_child(au)
 	_small(v, "Fish of %d★ or more only sell with your OK. No answer by the end of the day: you keep it." % Game.ASK_STARS)
 	_asks.add_child(p)
 	_ask_cards[c] = p
@@ -3466,6 +3491,41 @@ func _on_sale_asked(req: Dictionary) -> void:
 		if _ask_resume < 0:
 			_ask_resume = Game.speed
 		Game.set_speed(0)
+
+
+## Other grown fish you own of `f`'s species, variety and sex at ASK_STARS or better, in
+## storage or any tank that isn't a breeding tank (or the Hall of Fame): your spares.
+func _spares(f: Dictionary) -> Array:
+	var pool: Array = Game.fish_storage.duplicate()
+	for o in world.objects():
+		if o is Tank and not o.is_breeding() and not o.in_hall():
+			pool.append_array(o.fish)
+	return pool.filter(func(g): return g != f and int(g["id"]) != int(f["id"]) and g["species"] == f["species"] \
+		and g["variety"] == f["variety"] and g.get("sex", "m") == f.get("sex", "m") and FishData.is_adult(g) \
+		and int(g["stars"]) >= Game.ASK_STARS)
+
+
+## Grown fish you own (storage, every tank, the show entry) of `f`'s kind at ASK_STARS or
+## better: {n, m, f, five} for its species and variety, and {species} for any variety.
+func _ask_counts(f: Dictionary) -> Dictionary:
+	var all: Array = Game.fish_storage.duplicate()
+	for o in world.objects():
+		if o is Tank:
+			all.append_array(o.fish)
+	if not Game.show_entry.is_empty():
+		all.append(Game.show_entry)
+	var out := {"n": 0, "m": 0, "f": 0, "five": 0, "species": 0}
+	for g in all:
+		if g["species"] != f["species"] or not FishData.is_adult(g) or int(g["stars"]) < Game.ASK_STARS:
+			continue
+		out["species"] += 1
+		if g["variety"] != f["variety"]:
+			continue
+		out["n"] += 1
+		out[g.get("sex", "m")] += 1
+		if int(g["stars"]) >= 5:
+			out["five"] += 1
+	return out
 
 
 func _on_sale_ask_done(c: Node) -> void:

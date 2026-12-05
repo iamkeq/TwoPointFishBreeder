@@ -61,6 +61,9 @@ var auto_enter_shows := true
 const ASK_STARS := 4
 ## Pause the game while a shopper is waiting for your OK.
 var pause_on_ask := true
+## Sell a 4★+ fish without asking when you'd still have another of the same kind and sex
+## outside the breeding tanks.
+var auto_sell_spares := false
 ## 0..100, rises with happy customers, falls with disappointed ones.
 var reputation := 50.0
 var marketing := ""
@@ -260,7 +263,7 @@ const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marke
 	"achievements_done", "stars_earned", "show_entry", "show_number", "last_show", "_day_t", "_next_fish_id",
 	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock", "sales", "game_log", "_shopper_no", "notices",
 	"challenge", "challenge_start", "challenge_state", "challenge_fail", "perks", "perks_used", "blackout", "branches",
-	"auto_enter_shows", "pause_on_ask"]
+	"auto_enter_shows", "pause_on_ask", "auto_sell_spares"]
 
 
 ## Percent off for a fish species or "p:" + product id (0 = full price).
