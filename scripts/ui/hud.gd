@@ -424,7 +424,13 @@ func _update_alerts() -> void:
 		any = true
 		var keys := missed.keys()
 		keys.sort_custom(func(a, b): return missed[a] > missed[b])
-		_alert_line("Wanted this month: " + ", ".join(PackedStringArray(keys.slice(0, 3).map(func(k): return "%s x%d" % [Data.SPECIES[k]["name"], missed[k]]))), C_ACCENT)
+		var mw: Dictionary = Game.stats.get("missed_wants", {})
+		if not mw.is_empty():
+			var wk := mw.keys()
+			wk.sort_custom(func(a, b): return mw[a] > mw[b])
+			_alert_line("Wanted this month: " + ", ".join(PackedStringArray(wk.slice(0, 3).map(func(k): return "%s x%d" % [k, mw[k]]))), C_ACCENT)
+		else:
+			_alert_line("Wanted this month: " + ", ".join(PackedStringArray(keys.slice(0, 3).map(func(k): return "%s x%d" % [Data.SPECIES[k]["name"], missed[k]]))), C_ACCENT)
 	for o in world.objects():
 		if o is Tank and o.is_breeding() and not o.fish.is_empty() and o.dirt >= Data.BREED_DIRT_LIMIT - 20.0:
 			any = true

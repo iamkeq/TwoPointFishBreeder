@@ -21,6 +21,8 @@ var favourite := ""
 ## What sort of shopper (a key of Data.CUSTOMER_TYPES).
 var ctype := "hobbyist"
 var _saw_favourite := false
+## Saw a fish of their favourite species that they'd actually buy (right stars / fancy).
+var _saw_match := false
 var wants_supplies := false
 ## [{"kind": "fish"/"item", "name", "price", "fish": {...} or "product": id}]
 var basket: Array = []
@@ -161,12 +163,12 @@ func _leave() -> void:
 			Game.add_stat("unhappy")
 			Game.rate_visit(false)
 			var why := _unhappy_reason()
-			Game.note_unhappy(why, favourite)
+			Game.note_unhappy(why, favourite, want_label() if wants_fish and favourite != "" else "")
 			var text: String = Game.UNHAPPY_REASONS[why]
-			if why == "no_species":
-				text = "No %s for sale" % String(Data.SPECIES[favourite]["name"]).to_lower()
+			if (why == "no_species" or why == "no_match") and favourite != "":
+				text = "No %s for sale" % want_label()
 			_say("☹ " + text, Color("#ff8a7a"))
-			Game.add_log("shopper", "Shopper #%d (%s, wanted %s) left unhappy: %s" % [shopper_no, ctype, _wants_text(), Game.UNHAPPY_REASONS[why]])
+			Game.add_log("shopper", "Shopper #%d (%s, wanted %s) left unhappy: %s" % [shopper_no, ctype, _wants_text(), text])
 		else:
 			Game.add_stat("happy")
 			Game.rate_visit(true)
@@ -210,10 +212,22 @@ func _ask_for_help() -> bool:
 	return true
 
 
+## The fish they're after, with their shopper type's rules: "1-3★ Guppy",
+## "4★+ or bred-variety Guppy", or just "Guppy".
+func want_label() -> String:
+	var name: String = Data.SPECIES[favourite]["name"] if favourite != "" else "fish"
+	var t: Dictionary = Data.CUSTOMER_TYPES[ctype]
+	if t.has("max_stars"):
+		return "1-%d★ %s" % [int(t["max_stars"]), name]
+	if t.get("fancy", false):
+		return "4★+ or bred-variety %s" % name
+	return name
+
+
 func _wants_text() -> String:
 	var w: Array = []
 	if wants_fish:
-		w.append(Data.SPECIES[favourite]["name"] if favourite != "" else "any fish")
+		w.append(want_label() if favourite != "" else "any fish")
 	if wants_supplies:
 		w.append("supplies")
 	return " and ".join(PackedStringArray(w)) if not w.is_empty() else "nothing"
@@ -230,6 +244,8 @@ func _unhappy_reason() -> String:
 			return "no_fish"
 		if not _saw_favourite:
 			return "no_species"
+		if favourite != "" and not _saw_match:
+			return "no_match"
 		if not wants_supplies or _shelf_had_stock:
 			return "not_tempted"
 	if not _saw_shelf:
@@ -316,9 +332,12 @@ func _decide() -> void:
 		_saw_tank = true
 		if _target_obj.has_for_sale():
 			_tank_had_fish = true
+		var prefs := _prefs()
 		if _target_obj.has_species_for_sale(favourite):
 			_saw_favourite = true
-		var got: Dictionary = _target_obj.try_sell(_rng, favourite, _prefs())
+			if _target_obj.has_match(favourite, prefs):
+				_saw_match = true
+		var got: Dictionary = _target_obj.try_sell(_rng, favourite, prefs)
 		if got.get("kind", "") == "ask":
 			_ask = got
 			_ask_tank = _target_obj

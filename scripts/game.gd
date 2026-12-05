@@ -397,6 +397,7 @@ func earn(amount: int, category: String) -> void:
 const UNHAPPY_REASONS := {
 	"no_fish": "No fish for sale",
 	"no_species": "Couldn't find the fish they wanted",
+	"no_match": "Found their kind of fish, but not at a star level they buy",
 	"not_tempted": "Didn't like the fish",
 	"no_tank": "No fish tanks to look at",
 	"empty_shelf": "Supply shelves empty",
@@ -406,6 +407,7 @@ const UNHAPPY_REASONS := {
 const UNHAPPY_TIPS := {
 	"no_fish": "put grown fish in the showroom tanks",
 	"no_species": "stock the kinds people ask for (see the monthly report)",
+	"no_match": "families buy 1-3★, bargain hunters 1-2★, collectors 4★+ or bred varieties: stock a spread",
 	"not_tempted": "cleaner, fuller, better-looking tanks sell more",
 	"no_tank": "add display tanks to the showroom",
 	"empty_shelf": "a Stocker keeps the shelves full (and order supplies)",
@@ -420,13 +422,18 @@ const PERFECT_CUSTOMERS := 40
 var _rep_at_dawn := -1.0
 
 
-func note_unhappy(why: String, favourite: String = "") -> void:
+func note_unhappy(why: String, favourite: String = "", want: String = "") -> void:
 	add_stat("why_" + why)
 	# Fish shoppers who never found the kind they wanted, by species (for the monthly report).
-	if favourite != "" and why in ["no_species", "no_fish", "no_tank"]:
+	if favourite != "" and why in ["no_species", "no_match", "no_fish", "no_tank"]:
 		var missed: Dictionary = stats.get("missed_species", {})
 		missed[favourite] = int(missed.get(favourite, 0)) + 1
 		stats["missed_species"] = missed
+		# ...and exactly what they were after ("1-3★ Guppy"), for the Wanted alert.
+		if want != "":
+			var mw: Dictionary = stats.get("missed_wants", {})
+			mw[want] = int(mw.get(want, 0)) + 1
+			stats["missed_wants"] = mw
 	_unhappy_today[why] = int(_unhappy_today.get(why, 0)) + 1
 	# Perfect Month: say so for each one, up to the one that spoils the month.
 	if challenge == "perfect_month" and challenge_state == "active" and int(stats.get("unhappy", 0)) <= PERFECT_ALLOWANCE + 1:

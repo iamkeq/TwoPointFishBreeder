@@ -812,6 +812,22 @@ func has_species_for_sale(species: String) -> bool:
 	return fish.any(func(f): return f["species"] == species and FishData.is_adult(f) and Data.for_sale(f))
 
 
+## Whether a shopper with these prefs (see Customer._prefs) would buy this fish.
+static func fits(f: Dictionary, prefs: Dictionary) -> bool:
+	if prefs.has("max_stars") and int(f["stars"]) > int(prefs["max_stars"]):
+		return false
+	if prefs.get("fancy", false) and not (int(f["stars"]) >= 4 or FishData.variety(f["species"], f["variety"])["kind"] != "common"):
+		return false
+	return true
+
+
+## Whether there's a grown fish of `species` for sale here that this shopper would buy.
+func has_match(species: String, prefs: Dictionary) -> bool:
+	if not has_species_for_sale(species):
+		return false
+	return fish.any(func(f): return f["species"] == species and FishData.is_adult(f) and Data.for_sale(f) and fits(f, prefs))
+
+
 ## A customer looks for a fish to buy. Their favourite species (if here) is likelier to sell.
 func try_sell(rng: RandomNumberGenerator, favourite: String = "", prefs: Dictionary = {}) -> Dictionary:
 	if is_breeding() or is_holding() or in_hall() or is_showfish() or issue == "sick":

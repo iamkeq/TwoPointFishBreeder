@@ -1753,6 +1753,14 @@ func _shoot(path: String) -> void:
 				tool.select(o)
 				break
 		await get_tree().process_frame
+	if args.has("--unhappy-log"):
+		# Test only: what unhappy shoppers said, and the Wanted tallies.
+		for line in Game.game_log.filter(func(x): return String(x).contains("left unhappy")).slice(-12):
+			print("UNHAPPY ", line)
+		print("WANTS ", Game.stats.get("missed_wants", {}), " species ", Game.stats.get("missed_species", {}))
+		var g4: Dictionary = Game.new_fish("guppy", 4, FishData.commons("guppy")[0], "m")
+		var g2: Dictionary = Game.new_fish("guppy", 2, FishData.commons("guppy")[0], "m")
+		print("FITS family 4★=", Tank.fits(g4, {"max_stars": 3}), " family 2★=", Tank.fits(g2, {"max_stars": 3}), " collector 2★ common=", Tank.fits(g2, {"fancy": true}), " collector 4★=", Tank.fits(g4, {"fancy": true}))
 	if args.has("--copy-log"):
 		# Test only: press Copy in the Game log and print what it copied.
 		hud._copy_log()

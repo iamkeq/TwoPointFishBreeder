@@ -24,6 +24,14 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.18.2
+
+- **What shoppers wanted, exactly**: a shopper who leaves empty-handed now says the fish
+  they'd buy, with their type's rules ("No 1-3★ Goldfish for sale", "No 4★+ or
+  bred-variety Angelfish for sale"), in the bubble, the game log and the Wanted alert.
+- **New reason**: "Found their kind of fish, but not at a star level they buy", for when
+  the species is there but every one is the wrong star level for that shopper.
+
 ## New in 0.18.1
 
 - **Storage Pool** (free, Build > Back Room): your stored fish swim in it, with a sign
