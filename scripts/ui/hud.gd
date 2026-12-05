@@ -2627,11 +2627,17 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 			toast("%s sold to the market for $%d" % [fname, got])
 			_modal.visible = false
 			_refresh_side())
-	if home == null and Game.can_enter(f) and Game.show_entry.is_empty():
-		_button(row2, "Enter it in the show", func():
-			Game.enter_show(Game.take_stored_fish(id))
+	if Game.can_enter(f) and Game.show_entry.is_empty() and (home == null or (home is Tank and not home.in_hall())):
+		var eb := _button(row2, "Enter it in the show", func():
+			if home == null:
+				Game.enter_show(Game.take_stored_fish(id))
+			else:
+				Game.enter_show(home.remove_fish(id), home.number)
+				world.objects_changed()
 			_modal.visible = false
 			_refresh_side())
+		if home != null:
+			eb.tooltip_text = "It goes back to %s after the show" % home.display_name()
 	var fv := _button(row2, "♥ Favourite" if f.get("fav", false) else "♡ Favourite", func():
 		f["fav"] = not f.get("fav", false)
 		toast("%s is %s" % [fname, "a favourite ♥: it can't be sold" if f["fav"] else "no longer a favourite"])
@@ -2949,7 +2955,7 @@ func _place_popup(p: Control) -> void:
 
 func _show_panel() -> void:
 	_heading(_side_box, "Fish shows")
-	_small(_side_box, "A show every %d days, and every 4th is a Grand Show. The top three win money and a trophy. A win sometimes brings a prize fish too (always at a Grand Show), and the results say if you got one. Winning a Grand Show unlocks the next locked variety of the species you entered (and gives you a pair). Your fish comes home kept off sale ⚑, placed or not." % Game.SHOW_EVERY)
+	_small(_side_box, "A show every %d days, and every 4th is a Grand Show. The top three win money and a trophy. A win sometimes brings a prize fish too (always at a Grand Show), and the results say if you got one. Winning a Grand Show unlocks the next locked variety of the species you entered (and gives you a pair). Your fish goes back to the tank you entered it from (or to storage, kept off sale ⚑)." % Game.SHOW_EVERY)
 	var cls: String = Game.show_class()
 	_heading(_side_box, "%s  (day %d, in %d days)" % [Game.show_title(), Game.next_show_day(), maxi(0, Game.next_show_day() - Game.abs_day)], 16)
 	_small(_side_box, "Entry: " + Game.SHOW_CLASSES[cls]["desc"] + ". Judges score stars first, then how rare the variety is.")
@@ -2967,7 +2973,9 @@ func _show_panel() -> void:
 		var r := _card(_side_box)
 		r.add_child(FishIcon.make(Game.show_entry))
 		var l := Label.new()
-		l.text = "Your entry:\n%s\njudges' score %d" % [Data.fish_label(Game.show_entry), int(roundf(Game.show_score(Game.show_entry)))]
+		var back_to := int(Game.show_entry.get("show_home", 0))
+		l.text = "Your entry:\n%s\njudges' score %d%s" % [Data.fish_label(Game.show_entry), int(roundf(Game.show_score(Game.show_entry))),
+			("\ngoes back to tank #%d after" % back_to) if back_to > 0 else ""]
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r.add_child(l)
 		_button(r, "Withdraw", func():
@@ -2988,8 +2996,33 @@ func _show_panel() -> void:
 		_button(r, "Enter", func():
 			Game.enter_show(Game.take_stored_fish(int(f["id"])))
 			_refresh_side())
+	var in_tanks: Array = []
+	for o in world.objects():
+		if o is Tank and not o.in_hall():
+			for f in o.fish:
+				if Game.can_enter(f):
+					in_tanks.append([f, o])
+	in_tanks.sort_custom(func(a, b): return Game.show_score(a[0]) > Game.show_score(b[0]))
+	if not in_tanks.is_empty():
+		_heading(_side_box, "Eligible fish in your tanks", 16)
+		_small(_side_box, "These go back to their own tank after the show.")
+	for p in in_tanks.slice(0, 12):
+		any = true
+		var f: Dictionary = p[0]
+		var t: Node = p[1]
+		var r := _card(_side_box)
+		r.add_child(FishIcon.make(f))
+		var l := Label.new()
+		l.text = "%s\njudges' score %d · in %s" % [Data.fish_label(f), int(roundf(Game.show_score(f))), t.display_name()]
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		r.add_child(l)
+		_button(r, "Enter", func():
+			Game.enter_show(t.remove_fish(int(f["id"])), t.number)
+			world.objects_changed()
+			_refresh_side())
 	if not any:
-		_small(_side_box, "None. Take fish out of their tanks into storage to enter them.")
+		_small(_side_box, "None yet.")
 	if not Game.last_show.is_empty():
 		_button(_side_box, "Last show's results", func(): _show_show_result(Game.last_show))
 
@@ -3021,7 +3054,11 @@ func _show_show_result(r: Dictionary) -> void:
 		b.text = str(int(e["score"]))
 		grid.add_child(b)
 	_small(v, "Prize: " + r["prize"])
-	_small(v, "Your fish is back in storage, kept off sale ⚑ so it won't be sold. To sell it, open it and click Put up for sale.")
+	var went := String(r.get("home", "storage"))
+	if went == "storage":
+		_small(v, "Your fish is back in storage, kept off sale ⚑ so it won't be sold. To sell it, open it and click Put up for sale.")
+	else:
+		_small(v, "Your fish went back to %s." % went)
 	var fid := int(r.get("fish_id", -1))
 	var fnd := _find_fish(fid) if fid >= 0 else []
 	if not fnd.is_empty() and fnd[1] == null and Game.can_retire(fnd[0]):

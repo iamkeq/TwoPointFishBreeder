@@ -24,6 +24,15 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.17.2
+
+- **Show fish go home to their tank**: enter a fish straight from any tank (its close-up, or
+  the Show panel's new "Eligible fish in your tanks" list). After the show, or if you
+  withdraw it, it goes back to that tank. A Star Breeding Tank that refilled itself meanwhile
+  gives the spot back. If the tank is full or gone, the fish waits in storage, kept off sale.
+- **Fry grow everywhere**: fry in a Hall of Fame tank now grow up like anywhere else (grown fish
+  there still never get older).
+
 ## New in 0.17.1
 
 - **Show fish are safe**: a fish you enter in a show comes home kept off sale (⚑), placed or

@@ -122,6 +122,9 @@ var branches: Array = []
 var blackout := false
 ## The world fills this in: Callable returning how many kinds of fish are for sale now.
 var kinds_probe: Callable
+## The world puts a fish back in the tank it was entered from: (fish, tank number, its old
+## keep value) -> the tank's name, or "" if it couldn't (gone or full).
+var show_home_probe: Callable
 
 ## "species:variety" of every non-common variety bred so far (the breeding book).
 var discovered: Array = []
@@ -1290,9 +1293,13 @@ func show_score(f: Dictionary) -> float:
 	return Genetics.quality(f) + float(v["mult"]) * 9.0
 
 
-## Enter a fish (taken from storage) in the next show; the previous entry goes back.
-func enter_show(f: Dictionary) -> void:
+## Enter a fish in the next show; the previous entry goes back. `from_tank` is the number of
+## the tank it was taken from (0 = storage): it goes back there after the show.
+func enter_show(f: Dictionary, from_tank: int = 0) -> void:
 	withdraw_show()
+	if from_tank > 0:
+		f["show_home"] = from_tank
+		f["show_keep_was"] = f.get("keep", null)
 	show_entry = f
 	notify.emit("Entered in the %s on day %d" % [show_title(), next_show_day()])
 	fish_changed.emit()
@@ -1300,8 +1307,9 @@ func enter_show(f: Dictionary) -> void:
 
 func withdraw_show() -> void:
 	if not show_entry.is_empty():
-		fish_storage.append(show_entry)
+		var f := show_entry
 		show_entry = {}
+		_send_home(f, false)
 		fish_changed.emit()
 
 
@@ -1372,17 +1380,37 @@ func _run_show() -> void:
 		else:
 			prizes.append("no prize fish this time")
 	result["prize"] = ", ".join(prizes) if not prizes.is_empty() else "nothing this time"
-	# The entry comes home, kept off sale (placed or not) so auto-stock doesn't put it out
-	# for a customer to buy. Put it up for sale from its close-up if you want to.
-	mine["keep"] = true
-	fish_storage.append(mine)
-	add_log("fish", "%s came home from the %s (kept, not for sale)" % [fish_label(mine), show_title(n)])
+	# The entry comes home: back to the tank it came from, else storage kept off sale (placed
+	# or not) so auto-stock doesn't put it out for a customer to buy.
+	var home := _send_home(mine, true)
+	result["home"] = home
+	add_log("fish", "%s came home from the %s (%s)" % [fish_label(mine), show_title(n), home])
 	show_entry = {}
 	last_show = result
 	fish_changed.emit()
 	if place <= 3:
 		awards_changed.emit()
 	show_result.emit(result)
+
+
+## Put a show entry back where it came from: its tank if it still has room, else storage,
+## kept off sale. Returns where it went ("Star Breeding Tank #3" or "storage").
+func _send_home(f: Dictionary, after_show: bool) -> String:
+	var num := int(f.get("show_home", 0))
+	var was: Variant = f.get("show_keep_was", null)
+	f.erase("show_home")
+	f.erase("show_keep_was")
+	f["keep"] = true
+	if num > 0 and show_home_probe.is_valid():
+		var where: String = show_home_probe.call(f, num, was)
+		if where != "":
+			fish_changed.emit()
+			return where
+		if after_show:
+			notify.emit("%s's tank (#%d) is full or gone, so it's in storage" % [fish_label(f), num])
+	fish_storage.append(f)
+	fish_changed.emit()
+	return "storage"
 
 
 ## The next locked variety of this species, else the next locked one of any species.

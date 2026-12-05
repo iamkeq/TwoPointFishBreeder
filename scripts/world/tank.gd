@@ -623,7 +623,8 @@ func needs_cleaning() -> bool:
 	return dirt >= Data.CLEAN_AT and not fish.is_empty() or dirt >= 50.0
 
 
-## Tanks in the Hall of Fame never get dirty and their fish never grow old (or get sold).
+## Tanks in the Hall of Fame never get dirty and grown fish in them never grow old (or get
+## sold). Fry still grow up there.
 func in_hall() -> bool:
 	return room() == "hall"
 
@@ -819,7 +820,14 @@ func _on_day() -> void:
 		if dirt > 0.0:
 			dirt = 0.0
 			_update_water()
-		return  # time stands still in the Hall of Fame
+		# Time stands still in the Hall of Fame for grown fish, but fry still grow up.
+		for f in fish:
+			if not FishData.is_adult(f):
+				f["age"] = int(f.get("age", 0)) + 1
+				if _swimmers.has(int(f["id"])):
+					_swimmers[int(f["id"])].refresh_size()
+		refresh_tags()
+		return
 	_issue_day()
 	var grime := Data.DIRT_PER_DAY + Data.DIRT_PER_FISH * fish.size()
 	if Game.has_perk("slow_dirt"):

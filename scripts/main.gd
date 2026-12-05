@@ -78,6 +78,7 @@ func _ready() -> void:
 	nav.add_child(building)
 	Game.day_passed.connect(_auto_stock_all)
 	Game.kinds_probe = kinds_for_sale
+	Game.show_home_probe = _show_fish_home
 	Game.started.connect(_on_started)
 	Game.day_passed.connect(_owner_chores)
 	building.award_blockers = func():
@@ -331,6 +332,31 @@ func _on_fish_delivered(list: Array) -> void:
 			parts.append("%d to storage" % over)
 		Game.notify.emit("Fish delivered: %s. %s" % [", ".join(PackedStringArray(parts)),
 			"The Order Tank is full, so auto-stock can take the rest." if not order_tanks().is_empty() else "Build an Order Tank (Tanks) to keep deliveries safe from auto-stock."])
+
+
+## A show entry going back to the tank it came from (see Game.show_home_probe). In a display
+## tank it's for sale again as before; anywhere else it stays kept off sale.
+func _show_fish_home(f: Dictionary, num: int, keep_was: Variant) -> String:
+	for o in objects():
+		if o is Tank and o.number == num and not o.in_hall():
+			var display: bool = not o.is_breeding() and not o.is_holding()
+			if display:
+				if keep_was == null:
+					f.erase("keep")
+				else:
+					f["keep"] = keep_was
+			if o.is_star() and o.fish.size() >= o.capacity():
+				# A Star Breeding Tank refilled itself while it was away: it takes its place back.
+				for g in o.fish:
+					if g.get("sex", "") == f.get("sex", "") and o.star_matches(f):
+						Game.store_fish(o.remove_fish(int(g["id"])))
+						break
+			if o.add_fish(f):
+				objects_changed()
+				return o.display_name()
+			f["keep"] = true
+			return ""
+	return ""
 
 
 ## Display tanks set to auto-stock take grown fish of the chosen kind from storage and the
@@ -1299,6 +1325,50 @@ func _shoot(path: String) -> void:
 				if int(f["id"]) == eid:
 					print("  entry back home, for sale: ", Data.for_sale(f), ", auto-stockable: ", auto_stock_match(f, {"species": "*"}))
 			print("  storage now ", Game.fish_storage.size(), ", last two: ", Game.fish_storage.slice(-2).map(func(f): return Game.fish_label(f)))
+		await get_tree().process_frame
+	if args.has("--show-home-test"):
+		# Test only: enter a fish from a Top Stars Tank and one from a Star Breeding Tank (which
+		# refills while it's away), run the shows, and print where each went.
+		Game.money += 5000
+		var tt = _build_free("tank_top", "back")
+		var st = _build_free("tank_star", "back")
+		st.star_want = {"species": "guppy", "variety": "", "stars": 3}
+		for spec in [[tt, "m", 5], [st, "m", 5], [st, "f", 4]]:
+			var nf: Dictionary = Game.new_fish("guppy", spec[2], "normal", spec[1])
+			nf["age"] = 10
+			spec[0].add_fish(nf)
+		for spec in [["m", 3]]:
+			var sf: Dictionary = Game.new_fish("guppy", spec[1], "normal", spec[0])
+			sf["age"] = 10
+			Game.store_fish(sf)
+		for src in [tt, st]:
+			var fid := int(src.fish[0]["id"])
+			Game.show_number = 1
+			Game.enter_show(src.remove_fish(fid), src.number)
+			if src == st:
+				st.star_fill(false)
+				print("  star tank refilled while away: ", st.fish.size(), " fish")
+			Game._run_show()
+			var where := "storage" if Game.fish_storage.any(func(x): return int(x["id"]) == fid) else ""
+			for o in objects():
+				if o is Tank and o.fish.any(func(x): return int(x["id"]) == fid):
+					where = o.display_name()
+			print("SHOWHOME from ", src.display_name(), " -> ", where, " (result says ", Game.last_show.get("home", "?"), ")")
+		await get_tree().process_frame
+	if args.has("--hall-fry-test"):
+		# Test only: fry and an adult in a Hall of Fame tank, then three days pass.
+		Game.money += 20000
+		Game.buy_plot("hall")
+		await get_tree().process_frame
+		var ht = _build_free("tank_small", "hall")
+		var fry: Dictionary = Game.new_fish("guppy", 3, "normal")
+		fry["age"] = 0
+		var old: Dictionary = Game.new_fish("guppy", 3, "normal")
+		old["age"] = 50
+		print("HALLFRY tank in hall: ", ht != null and ht.in_hall(), ", added: ", ht.add_fish(fry), ht.add_fish(old))
+		for d in 3:
+			ht._on_day()
+		print("HALLFRY fry age ", fry["age"], " adult: ", Data.FishData.is_adult(fry), "; old fish age ", old["age"])
 		await get_tree().process_frame
 	if args.has("--book-test"):
 		# Test only: discover a variety of each species, then open the Breeding book.
