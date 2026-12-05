@@ -24,6 +24,11 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.17.7
+
+- **Music in the browser**: the background music now plays in the web version too (it was
+  silent there). Click once in the game to start the sound.
+
 ## New in 0.17.6
 
 - **Fewer Show Tank questions**: a new fry only replaces the Show Tank fish of its species if it

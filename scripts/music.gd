@@ -10,6 +10,10 @@ const RATE := 22050
 const BPM := 80.0
 const STEP := 60.0 / BPM / 2.0  # an eighth note, in seconds
 const BUS := "Music"
+## In the browser an extra audio bus ends up wired in a loop with no way out to the speakers
+## (silence), so there the music plays on Master and its volume is set note by note.
+var _web := OS.has_feature("web")
+var _gain_db := 0.0
 
 ## Chord progressions, two bars a chord: [root semitone above C, chord tones above the root].
 const MAJ7 := [0, 4, 7, 11]
@@ -46,7 +50,7 @@ func _ready() -> void:
 	_make_bus()
 	for i in 18:
 		var p := AudioStreamPlayer.new()
-		p.bus = BUS
+		p.bus = "Master" if _web else BUS
 		add_child(p)
 		_voices.append(p)
 	for o in [5, 6]:  # melody range: two octaves of pentatonic, C5 to A6
@@ -57,7 +61,7 @@ func _ready() -> void:
 
 
 func _make_bus() -> void:
-	if AudioServer.get_bus_index(BUS) >= 0:
+	if _web or AudioServer.get_bus_index(BUS) >= 0:
 		return
 	AudioServer.add_bus()
 	var i := AudioServer.bus_count - 1
@@ -90,14 +94,21 @@ func set_volume(v: float) -> void:
 
 
 func apply_volume() -> void:
-	var i := AudioServer.get_bus_index(BUS)
 	var v := volume()
 	# Test runs stay quiet unless they're recording the music.
 	var args := Array(OS.get_cmdline_user_args())
 	if args.any(func(a): return String(a).begins_with("--screenshot")) and not args.any(func(a): return String(a).begins_with("--music-record")):
 		v = 0.0
+	_gain_db = linear_to_db(maxf(v, 0.001)) + 1.0
+	if _web:
+		if v <= 0.001:
+			for p in _voices:
+				p.stop()
+			_pads.clear()
+		return
+	var i := AudioServer.get_bus_index(BUS)
 	AudioServer.set_bus_mute(i, v <= 0.001)
-	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.001)) + 1.0)
+	AudioServer.set_bus_volume_db(i, _gain_db)
 
 
 # --- The instruments ------------------------------------------------------------------------
@@ -161,7 +172,9 @@ func _play(stream: AudioStream, midi: int, base_midi: int, loud: float) -> Audio
 	_pads.erase(p)
 	p.stream = stream
 	p.pitch_scale = pow(2.0, (midi - base_midi) / 12.0)
-	p.volume_db = linear_to_db(loud)
+	p.volume_db = linear_to_db(loud) + (_gain_db if _web else 0.0)
+	if _web and volume() <= 0.001:
+		return p
 	p.play()
 	return p
 
