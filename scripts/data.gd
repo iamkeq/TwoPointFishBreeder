@@ -274,6 +274,38 @@ const CUSTOMER_TYPES := {
 		"desc": "Comes to see trophies and pedestals; pays 10% more. More of them as you win shows."},
 }
 
+## Free paint colours for tanks and walls (more from the Custom colour picker).
+const PAINTS := ["#f4f1ea", "#c7c7cf", "#5a5a66", "#1c1c22", "#8b5a2b", "#c9302c", "#e05a9a",
+	"#e8913a", "#f2c94c", "#3fb85a", "#2a9d8f", "#9fe0e6", "#4da6ff", "#2f4fa8", "#8a5ad8", "#ffd45c"]
+
+## Floors you can lay in each room (free), by Synty Polygon Shops material.
+const FLOORS := {
+	"wood": {"name": "Light wood", "mat": "Building_Mats/PolygonShops_Mat_Base_Wood_02_mat"},
+	"wood_dark": {"name": "Warm wood", "mat": "Building_Mats/PolygonShops_Mat_Base_Wood_01_mat"},
+	"tiles": {"name": "Red check tiles", "mat": "Building_Mats/PolygonShops_Mat_Tile_03_mat"},
+	"tiles_1": {"name": "White octagon tiles", "mat": "Building_Mats/PolygonShops_Mat_Tile_01_mat"},
+	"tiles_2": {"name": "Pale blue tiles", "mat": "Building_Mats/PolygonShops_Mat_Tile_02_mat"},
+	"tiles_4": {"name": "Grey octagon tiles", "mat": "Building_Mats/PolygonShops_Mat_Tile_04_mat"},
+	"tiles_big": {"name": "Blue check tiles", "mat": "Building_Mats/PolygonShops_Mat_Base_Tile_01_mat"},
+	"carpet": {"name": "Red carpet", "mat": "Building_Mats/PolygonShops_Mat_Base_Carpet_01_mat"},
+	"carpet_1": {"name": "Party carpet", "mat": "Building_Mats/PolygonShops_Mat_Carpet_01_mat"},
+	"carpet_2": {"name": "Grey carpet", "mat": "Building_Mats/PolygonShops_Mat_Carpet_02_mat"},
+	"carpet_3": {"name": "Light grey carpet", "mat": "Building_Mats/PolygonShops_Mat_Carpet_03_mat"},
+	"concrete": {"name": "Concrete", "mat": "Building_Mats/PolygonShops_Mat_Concrete_01_mat"},
+	"stone": {"name": "Marble", "mat": "Building_Mats/PolygonShops_Mat_Stone_01_mat"},
+	"cobbles": {"name": "Cobblestones", "mat": "Building_Mats/PolygonShops_Mat_Cobblestone_01_mat"},
+}
+
+## Wall finishes (free); the wall colour tints them.
+const WALL_FINISHES := {
+	"plain": {"name": "Plain paint", "mat": "Building_Mats/PolygonShops_Mat_Base_Blank_01_mat"},
+	"brick": {"name": "Brick", "mat": "Building_Mats/PolygonShops_Mat_Base_Brick_White_01_mat"},
+	"blocks": {"name": "Concrete blocks", "mat": "Building_Mats/PolygonShops_Mat_Base_Concrete_Blocks_01_mat"},
+	"wood": {"name": "Wood panels", "mat": "Building_Mats/PolygonShops_Mat_Base_Wood_01_mat"},
+	"tile": {"name": "Tiled", "mat": "Building_Mats/PolygonShops_Mat_Base_Tile_01_mat"},
+	"cladding": {"name": "Cladding", "mat": "Building_Mats/PolygonShops_Mat_Cladding_01_mat"},
+}
+
 ## Tank decorations (chosen per tank): `appeal` added, and what each does.
 const TANK_THEMES := {
 	"": {"name": "Bare", "cost": 0, "appeal": 0.0, "desc": "Just water."},

@@ -24,6 +24,20 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.18.0
+
+- **Paint your tanks (free)**: display tanks and the Show Tank have a Paint row: 16 colours,
+  a Custom colour mixer, and Usual colour to put it back. Breeding and holding tanks keep
+  their colour codes.
+- **Room styles (free)**: Build > Decor starts with each room's floor (14 to pick from),
+  wall finish (plain, brick, blocks, wood panels, tiled, cladding) and wall colour, plus a
+  button to put the room back as it was.
+- **Sales by star level**: Marketing > Sales can put every 1★ to 5★ fish on sale. If a fish
+  is on a species sale too, the bigger discount counts.
+- **One show list**: the Show panel and the new-show pop-up list every fish that can enter,
+  storage and tanks together, best score first, saying where each one is.
+- **Notices** no longer shows an unread count.
+
 ## New in 0.17.9
 
 - **Move fish out of storage**: Fish > Storage has a Send to tank picker (breeding tanks first,

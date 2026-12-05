@@ -80,8 +80,8 @@ func rebuild() -> void:
 # --- Floors ---------------------------------------------------------------------------
 
 func _floors() -> void:
-	var wood := Synty.material(SHOW_FLOOR_MATERIAL)
-	var tiles := Synty.material(BACK_FLOOR_MATERIAL)
+	var wood := floor_material("show")
+	var tiles := floor_material("back")
 	for ix in L.bays_x():
 		for iz in L.show_bays() + L.back_bays():
 			var at := Vector3(L.x0 + ix * L.BAY, 0.0, L.Z0 + iz * L.BAY)
@@ -92,7 +92,7 @@ func _floors() -> void:
 	Synty.solid(_structure, Vector3(b.get_center().x, -0.5, b.get_center().y), Vector3(b.size.x, 1.0, b.size.y))
 	if L.has_hall:
 		var h := L.hall()
-		var carpet := Synty.material(HALL_FLOOR_MATERIAL)
+		var carpet := floor_material("hall")
 		for ix in int(round(h.size.x / L.BAY)):
 			for iz in int(round(h.size.y / L.BAY)):
 				var tile := Synty.put(_structure, "Buildings/SM_Bld_Base_Floor_01", Vector3(h.position.x + ix * L.BAY, 0.0, h.position.y + iz * L.BAY))
@@ -119,8 +119,8 @@ func _walls_all() -> void:
 	var back: Array = []
 	for i in nx:
 		back.append("wall")
-	_wall_run(Vector3(L.x0, 0, L.Z0), 0.0, show_kinds, SHOW_PAINT)  # front
-	_wall_run(Vector3(L.x1, 0, L.z1), 180.0, back, BACK_PAINT)  # back
+	_wall_run(Vector3(L.x0, 0, L.Z0), 0.0, show_kinds, "show")  # front
+	_wall_run(Vector3(L.x1, 0, L.z1), 180.0, back, "back")  # back
 	# The side walls in two parts each, so each room gets its own paint. With the Hall of
 	# Fame the east showroom wall has its door instead of windows.
 	var east_show: Array = side.slice(0, ns)
@@ -128,32 +128,56 @@ func _walls_all() -> void:
 		for i in mini(3, ns):
 			east_show[i] = "door" if i == L.HALL_DOOR_BAY else "wall"
 	_east_show_group = _walls.size()
-	_wall_run(Vector3(L.x1, 0, L.Z0), -90.0, east_show, SHOW_PAINT)
-	_wall_run(Vector3(L.x1, 0, L.DIVIDER_Z), -90.0, side.slice(ns), BACK_PAINT, _walls.size() - 1)
+	_wall_run(Vector3(L.x1, 0, L.Z0), -90.0, east_show, "show")
+	_wall_run(Vector3(L.x1, 0, L.DIVIDER_Z), -90.0, side.slice(ns), "back", _walls.size() - 1)
 	var reversed_side := side.duplicate()
 	reversed_side.reverse()
-	_wall_run(Vector3(L.x0, 0, L.z1), 90.0, reversed_side.slice(0, nb), BACK_PAINT)
+	_wall_run(Vector3(L.x0, 0, L.z1), 90.0, reversed_side.slice(0, nb), "back")
 	_west_group = _walls.size() - 1
-	_wall_run(Vector3(L.x0, 0, L.DIVIDER_Z), 90.0, reversed_side.slice(nb), SHOW_PAINT, _west_group)
+	_wall_run(Vector3(L.x0, 0, L.DIVIDER_Z), 90.0, reversed_side.slice(nb), "show", _west_group)
 	# The divider between the rooms.
 	_divider_group = _walls.size()
-	_wall_run(Vector3(L.x0, 0, L.DIVIDER_Z), 0.0, divider, BACK_PAINT)
+	_wall_run(Vector3(L.x0, 0, L.DIVIDER_Z), 0.0, divider, "back")
 	if L.has_hall:
 		var h := L.hall()
 		_hall_front = _walls.size()
-		_wall_run(Vector3(h.position.x, 0, L.Z0), 0.0, ["wall", "window", "wall"], HALL_PAINT)
+		_wall_run(Vector3(h.position.x, 0, L.Z0), 0.0, ["wall", "window", "wall"], "hall")
 		_hall_east = _walls.size()
-		_wall_run(Vector3(h.end.x, 0, L.Z0), -90.0, ["wall", "wall", "wall"], HALL_PAINT)
+		_wall_run(Vector3(h.end.x, 0, L.Z0), -90.0, ["wall", "wall", "wall"], "hall")
 		_hall_back = _walls.size()
-		_wall_run(Vector3(h.end.x, 0, h.end.y), 180.0, ["wall", "wall", "wall"], HALL_PAINT)
+		_wall_run(Vector3(h.end.x, 0, h.end.y), 180.0, ["wall", "wall", "wall"], "hall")
+
+
+## Each room's usual floor, wall colour (before the player restyles it in Build > Decor).
+const DEFAULT_FLOOR := {"show": "wood", "back": "tiles", "hall": "carpet"}
+const DEFAULT_WALL := {"show": SHOW_PAINT, "back": BACK_PAINT, "hall": HALL_PAINT}
+
+
+static func floor_key(room: String) -> String:
+	var k := String(Game.decor.get("floor_" + room, ""))
+	return k if Data.FLOORS.has(k) else DEFAULT_FLOOR[room]
+
+
+static func wall_color(room: String) -> Color:
+	var h := String(Game.decor.get("wall_" + room, ""))
+	return Color(h) if h != "" else DEFAULT_WALL[room]
+
+
+static func finish_key(room: String) -> String:
+	var k := String(Game.decor.get("finish_" + room, ""))
+	return k if Data.WALL_FINISHES.has(k) else "plain"
+
+
+func floor_material(room: String) -> Material:
+	return Synty.material(Data.FLOORS[floor_key(room)]["mat"])
 
 
 ## One straight wall of tiles starting at `from`, heading along local +X turned `yaw_deg`,
-## inside face on local +Z. Adds to wall group `group` (or a new group).
-func _wall_run(from: Vector3, yaw_deg: float, kinds: Array, paint: Color, group: int = -1) -> void:
+## inside face on local +Z, in `room`'s wall style. Adds to wall group `group` (or a new one).
+func _wall_run(from: Vector3, yaw_deg: float, kinds: Array, room: String, group: int = -1) -> void:
 	var along := Vector3.RIGHT.rotated(Vector3.UP, deg_to_rad(yaw_deg))
 	var outward := -Vector3.BACK.rotated(Vector3.UP, deg_to_rad(yaw_deg))
-	var wall_mat := Synty.tinted(WALL_MATERIAL, paint)
+	var wall_mat := Synty.tinted(Data.WALL_FINISHES[finish_key(room)]["mat"], wall_color(room))
 	var wood := Synty.material(TRIM_MATERIAL)
 	var g: Dictionary
 	if group >= 0:

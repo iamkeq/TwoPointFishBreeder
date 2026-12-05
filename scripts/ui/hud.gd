@@ -8,6 +8,7 @@ const Tank := preload("res://scripts/world/tank.gd")
 const Shelf := preload("res://scripts/world/shelf.gd")
 const FishData := preload("res://scripts/fish_data.gd")
 const L := preload("res://scripts/world/layout.gd")
+const Building := preload("res://scripts/world/building.gd")
 const WallAward := preload("res://scripts/world/wall_award.gd")
 const BowlShelf := preload("res://scripts/world/bowl_shelf.gd")
 const Genetics := preload("res://scripts/genetics.gd")
@@ -833,6 +834,8 @@ func _build_panel() -> void:
 			_refresh_side())
 		b.toggle_mode = true
 		b.set_pressed_no_signal(cat == _build_cat)
+	if _build_cat == "Decor":
+		_room_style_ui()
 	for id in Data.ITEMS:
 		var def: Dictionary = Data.ITEMS[id]
 		if def["cat"] != _build_cat:
@@ -854,6 +857,89 @@ func _build_panel() -> void:
 	var key := _small(_side_box, "\nOrange names: back room only.")
 	key.add_theme_color_override("font_color", C_BACKROOM)
 	_small(_side_box, "Click to place, R to turn, right click to stop.\nClick anything you've built to move, turn or sell it.")
+
+
+## Colour buttons from Data.PAINTS plus a Custom colour picker; `pick` gets an HTML colour,
+## or "" from the `usual` button (left out when `usual` is "").
+func _swatches(box: Control, current: String, pick: Callable, usual: String = "") -> void:
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 4)
+	flow.add_theme_constant_override("v_separation", 4)
+	box.add_child(flow)
+	var cur := Color(current) if current != "" else Color(0, 0, 0, 0)
+	for html in Data.PAINTS:
+		var c := Color(html)
+		var on := current != "" and c.is_equal_approx(cur)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(26, 26)
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = "Paint it this colour" if not on else "The colour it is now"
+		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = c
+			sb.set_corner_radius_all(5)
+			sb.set_border_width_all(3 if on else (2 if st == "hover" else 1))
+			sb.border_color = Color.WHITE if (on or st == "hover") else Color(0, 0, 0, 0.6)
+			b.add_theme_stylebox_override(st, sb)
+		b.pressed.connect(func(): pick.call(html))
+		flow.add_child(b)
+	var cl := Label.new()
+	cl.text = "Custom:"
+	flow.add_child(cl)
+	var cp := ColorPickerButton.new()
+	cp.edit_alpha = false
+	cp.color = cur if current != "" else Color("#4da6ff")
+	cp.custom_minimum_size = Vector2(56, 26)
+	cp.focus_mode = Control.FOCUS_NONE
+	cp.tooltip_text = "Mix any colour"
+	cp.popup_closed.connect(func(): pick.call("#" + cp.color.to_html(false)))
+	flow.add_child(cp)
+	if usual != "":
+		var ub := _button(flow, usual, func(): pick.call(""))
+		ub.disabled = current == ""
+
+
+## Build > Decor: each room's floor, wall finish and wall colour (all free).
+func _room_style_ui() -> void:
+	_heading(_side_box, "Room style (free)", 16)
+	_small(_side_box, "Lay a new floor and repaint the walls of each room. It's free, so try things out.")
+	var rooms: Array = [["show", "Showroom"], ["back", "Back room"]]
+	if L.has_hall:
+		rooms.append(["hall", "Hall of Fame"])
+	for r in rooms:
+		var room: String = r[0]
+		var card := VBoxContainer.new()
+		card.add_theme_constant_override("separation", 4)
+		_side_box.add_child(card)
+		var title := Label.new()
+		title.text = r[1]
+		title.add_theme_font_size_override("font_size", 15)
+		card.add_child(title)
+		for spec in [["floor_", Data.FLOORS, Building.floor_key(room), "Floor"], ["finish_", Data.WALL_FINISHES, Building.finish_key(room), "Walls"]]:
+			var ob := OptionButton.new()
+			ob.focus_mode = Control.FOCUS_NONE
+			var keys: Array = (spec[1] as Dictionary).keys()
+			for k in keys:
+				ob.add_item("%s: %s" % [spec[3], spec[1][k]["name"]])
+				if k == spec[2]:
+					ob.select(ob.item_count - 1)
+			var key: String = spec[0] + room
+			ob.item_selected.connect(func(i):
+				world.set_decor(key, keys[i])
+				_refresh_side())
+			card.add_child(ob)
+		var wall_now := String(Game.decor.get("wall_" + room, ""))
+		_swatches(card, wall_now, func(html):
+			world.set_decor("wall_" + room, html)
+			_refresh_side(), "Usual colour")
+		var has_any: bool = Game.decor.has("floor_" + room) or Game.decor.has("finish_" + room) or Game.decor.has("wall_" + room)
+		var rb := _button(card, "Put the %s back as it was" % r[1].to_lower(), func():
+			for k in ["floor_", "finish_", "wall_"]:
+				Game.decor.erase(k + room)
+			world.set_decor("floor_" + room, "")
+			_refresh_side())
+		rb.disabled = not has_any
+	_heading(_side_box, "Decorations", 16)
 
 
 func _item_blurb(def: Dictionary) -> String:
@@ -1677,6 +1763,7 @@ func _sales_section() -> void:
 	_small(_side_box, "Too many of something? Put it on sale: it's cheaper, shoppers are likelier to buy it and pick it first, and tanks with fish on sale show a red SALE sign. Takes effect straight away.")
 	# Fish: every species in a display tank, holding tank or storage, with how many are grown.
 	var counts := {}
+	var by_stars := {}
 	var pools: Array = [Game.fish_storage]
 	for o in world.objects():
 		if o is Tank and not o.in_hall() and not o.is_breeding():
@@ -1685,13 +1772,19 @@ func _sales_section() -> void:
 		for f in pool:
 			if FishData.is_adult(f):
 				counts[f["species"]] = int(counts.get(f["species"], 0)) + 1
+				by_stars[int(f["stars"])] = int(by_stars.get(int(f["stars"]), 0)) + 1
 	for s in Game.sales:
-		if not s.begins_with("p:") and not counts.has(s):
+		if not s.begins_with("p:") and not s.begins_with("s:") and not counts.has(s):
 			counts[s] = 0
 	if counts.is_empty():
 		_small(_side_box, "No grown fish to put on sale yet.")
+	_heading(_side_box, "Fish by species", 15)
 	for s in counts:
 		_sale_row("%s  (%d grown)" % [Data.SPECIES[s]["name"], counts[s]], s)
+	_heading(_side_box, "Fish by star level", 15)
+	_small(_side_box, "Every species at that star level. If a fish is on two sales, the bigger one counts. 4★ and 5★ fish still only go with your OK.")
+	for st in range(1, 6):
+		_sale_row("%s fish  (%d grown)" % [Data.stars_text(st), int(by_stars.get(st, 0))], "s:%d" % st)
 	_heading(_side_box, "Shelf products", 15)
 	var any := false
 	for id in Data.PRODUCTS:
@@ -1919,6 +2012,11 @@ func _tank_section(tank: Node) -> void:
 			_refresh_selection())
 		_sel_box.add_child(th)
 		_small(_sel_box, Data.TANK_THEMES[tank.theme]["desc"])
+	if tank.can_paint():
+		_heading(_sel_box, "Paint (free)", 16)
+		_swatches(_sel_box, tank.paint_color, func(html):
+			tank.set_paint(html)
+			_refresh_selection(), "Usual colour")
 	if tank.is_star():
 		_star_ui(tank)
 	if tank.is_breeding():
@@ -3158,50 +3256,53 @@ func _show_panel() -> void:
 		_button(r, "Withdraw", func():
 			Game.withdraw_show()
 			_refresh_side())
-	_heading(_side_box, "Eligible fish in storage", 16)
+	# Every fish that can enter, storage and tanks together, best score first.
+	var cands := _show_candidates()
+	_heading(_side_box, "Eligible fish, best first (%d)" % cands.size(), 16)
+	if not cands.is_empty():
+		_small(_side_box, "Fish from a tank go back to it after the show.")
 	var any := false
-	var sorted := Game.fish_storage.filter(func(f): return Game.can_enter(f))
-	sorted.sort_custom(func(a, b): return Game.show_score(a) > Game.show_score(b))
-	for f in sorted:
-		any = true
-		var r := _card(_side_box)
-		r.add_child(FishIcon.make(f))
-		var l := Label.new()
-		l.text = "%s\njudges' score %d" % [Data.fish_label(f), int(roundf(Game.show_score(f)))]
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		r.add_child(l)
-		_button(r, "Enter", func():
-			Game.enter_show(Game.take_stored_fish(int(f["id"])))
-			_refresh_side())
-	var in_tanks: Array = []
-	for o in world.objects():
-		if o is Tank and not o.in_hall():
-			for f in o.fish:
-				if Game.can_enter(f):
-					in_tanks.append([f, o])
-	in_tanks.sort_custom(func(a, b): return Game.show_score(a[0]) > Game.show_score(b[0]))
-	if not in_tanks.is_empty():
-		_heading(_side_box, "Eligible fish in your tanks", 16)
-		_small(_side_box, "These go back to their own tank after the show.")
-	for p in in_tanks.slice(0, 12):
+	for p in cands.slice(0, 25):
 		any = true
 		var f: Dictionary = p[0]
 		var t: Node = p[1]
 		var r := _card(_side_box)
 		r.add_child(FishIcon.make(f))
 		var l := Label.new()
-		l.text = "%s\njudges' score %d · in %s" % [Data.fish_label(f), int(roundf(Game.show_score(f))), t.display_name()]
+		l.text = "%s\njudges' score %d · %s" % [Data.fish_label(f), int(roundf(Game.show_score(f))), "in storage" if t == null else "in " + t.display_name()]
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		r.add_child(l)
-		_button(r, "Enter", func():
-			Game.enter_show(t.remove_fish(int(f["id"])), t.number)
-			world.objects_changed()
-			_refresh_side())
+		_button(r, "Enter", func(): _enter_candidate(f, t))
 	if not any:
 		_small(_side_box, "None yet.")
 	if not Game.last_show.is_empty():
 		_button(_side_box, "Last show's results", func(): _show_show_result(Game.last_show))
+
+
+## [fish, tank or null for storage] for every fish that can enter the next show, from
+## storage and every tank (not the Hall of Fame), best judges' score first.
+func _show_candidates() -> Array:
+	var out: Array = []
+	for f in Game.fish_storage:
+		if Game.can_enter(f):
+			out.append([f, null])
+	for o in world.objects():
+		if o is Tank and not o.in_hall():
+			for f in o.fish:
+				if Game.can_enter(f):
+					out.append([f, o])
+	out.sort_custom(func(a, b): return Game.show_score(a[0]) > Game.show_score(b[0]))
+	return out
+
+
+func _enter_candidate(f: Dictionary, t: Node) -> void:
+	if t == null:
+		Game.enter_show(Game.take_stored_fish(int(f["id"])))
+	elif is_instance_valid(t):
+		Game.enter_show(t.remove_fish(int(f["id"])), t.number)
+		world.objects_changed()
+	_refresh_side()
 
 
 func _show_show_result(r: Dictionary) -> void:
@@ -3266,25 +3367,25 @@ func _next_show_popup() -> void:
 	_small(v, "In %d days (day %d). %s. Prizes $%d / $%d / $%d%s." % [left, Game.next_show_day(), cls["desc"],
 		Game.SHOW_PRIZES[0] * (3 if Game.is_grand() else 1), Game.SHOW_PRIZES[1] * (3 if Game.is_grand() else 1),
 		Game.SHOW_PRIZES[2] * (3 if Game.is_grand() else 1), "; a win unlocks a new variety" if Game.is_grand() else ""])
-	var ok := Game.fish_storage.filter(func(f): return Game.can_enter(f))
-	ok.sort_custom(func(a, b): return Game.show_score(a) > Game.show_score(b))
+	var ok := _show_candidates()
 	if not Game.show_entry.is_empty():
 		_small(v, "Entered now: " + Data.fish_label(Game.show_entry))
 	if ok.is_empty():
-		_small(v, "Nothing in storage can enter yet. Take a fish that fits out of a tank (into storage) and enter it from the Show panel.")
+		_small(v, "None of your fish can enter this class yet.")
 	else:
-		_small(v, "Your best fish in storage for this class:")
-		for f in ok.slice(0, 5):
+		_small(v, "Your best fish for this class (storage and tanks):")
+		for p in ok.slice(0, 5):
+			var f: Dictionary = p[0]
+			var t: Node = p[1]
 			var r := _card(v)
 			r.add_child(_fish_pic(f))
 			var l := Label.new()
-			l.text = Data.fish_label(f)
+			l.text = "%s\nscore %d · %s" % [Data.fish_label(f), int(roundf(Game.show_score(f))), "in storage" if t == null else "in " + t.display_name()]
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			r.add_child(l)
 			_button(r, "Enter", func():
-				Game.enter_show(Game.take_stored_fish(int(f["id"])))
-				_modal.visible = false
-				_refresh_side())
+				_enter_candidate(f, t)
+				_modal.visible = false)
 	var later := _button(v, "Decide later", func(): _modal.visible = false)
 	later.custom_minimum_size.y = 36
 	_pop(_modal)
@@ -4037,8 +4138,8 @@ func _notices_panel() -> void:
 func _update_notices_btn() -> void:
 	if _notices_btn == null:
 		return
-	var n: int = Game.unread_notices
-	_notices_btn.text = "Notices" if n <= 0 or (_side.visible and _side_mode == "notices") else "Notices (%d)" % mini(n, 99)
+	# No unread count: it just climbs to 99 when you leave notices be.
+	_notices_btn.text = "Notices"
 
 
 ## Menu > Game log: what's happened lately, and a button to copy it for Claude.

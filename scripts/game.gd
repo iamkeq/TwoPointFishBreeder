@@ -66,6 +66,9 @@ var pause_on_ask := true
 ## Sell a 4★+ fish without asking when you'd still have another of the same kind and sex
 ## outside the breeding tanks.
 var auto_sell_spares := false
+## Room styles chosen in Build > Decor: "floor_<room>" (Data.FLOORS key), "wall_<room>"
+## (HTML colour), "finish_<room>" (Data.WALL_FINISHES key). Rooms: show, back, hall.
+var decor: Dictionary = {}
 ## 0..100, rises with happy customers, falls with disappointed ones.
 var reputation := 50.0
 var marketing := ""
@@ -237,6 +240,8 @@ func from_dict(d: Dictionary) -> void:
 			set(key, v.duplicate(true) if (v is Dictionary or v is Array) else v)
 	if not d.has("sales"):
 		sales = {}
+	if not d.has("decor"):
+		decor = {}
 	if not d.has("game_log"):
 		game_log = []
 	if not d.has("notices"):
@@ -267,12 +272,17 @@ const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marke
 	"achievements_done", "stars_earned", "show_entry", "show_number", "last_show", "_day_t", "_next_fish_id",
 	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock", "sales", "game_log", "_shopper_no", "notices",
 	"challenge", "challenge_start", "challenge_state", "challenge_fail", "perks", "perks_used", "blackout", "branches",
-	"auto_enter_shows", "pause_on_ask", "auto_sell_spares"]
+	"auto_enter_shows", "pause_on_ask", "auto_sell_spares", "decor"]
 
 
 ## Percent off for a fish species or "p:" + product id (0 = full price).
 func sale_pct(key: String) -> int:
 	return int(sales.get(key, 0))
+
+
+## Percent off a fish: its species' sale or its star level's ("s:" + stars), whichever is bigger.
+func fish_sale_pct(f: Dictionary) -> int:
+	return maxi(sale_pct(String(f.get("species", ""))), sale_pct("s:%d" % int(f.get("stars", 0))))
 
 
 func set_sale(key: String, pct: int) -> void:

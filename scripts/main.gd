@@ -1501,6 +1501,39 @@ func _shoot(path: String) -> void:
 		Game.store_fish(mf)
 		hud._fish_details(int(mf["id"]))
 		await get_tree().process_frame
+	for arg in args:
+		if arg.begins_with("--decor-test="):
+			# Test only: restyle the showroom (floor,finish,wall colour), build a medium tank
+			# painted pink and a large one painted with a custom colour, and select the first.
+			var dv: PackedStringArray = arg.substr(13).split(",")
+			Game.money += 5000
+			Game.decor["floor_show"] = dv[0]
+			Game.decor["finish_show"] = dv[1]
+			Game.decor["wall_show"] = dv[2]
+			Game.decor["floor_back"] = dv[4] if dv.size() > 4 else "carpet_2"
+			building.rebuild()
+			var t1 = _build_free("tank_medium", "show")
+			var t2 = _build_free("tank_large", "show")
+			t1.set_paint("#e05a9a")
+			t2.set_paint("#203040")
+			t2.set_paint("")  # back to the usual look
+			t2.set_paint("#2a9d8f")
+			print("DECOR ", Game.decor, " paints ", t1.paint_color, " ", t2.paint_color, " saved: ", to_save()["objects"].map(func(e): return e.get("paint", "-")))
+			await get_tree().create_timer(1.0).timeout
+			if dv.size() > 3 and dv[3] == "ui":
+				hud._build_cat = "Decor"
+				hud._open("build")
+			else:
+				tool.select(t1)
+			await get_tree().create_timer(0.5).timeout
+	if args.has("--star-sale-test"):
+		# Test only: 2★ fish 25% off, guppies 10% off; print each display-tank fish's price.
+		Game.set_sale("s:2", 25)
+		Game.set_sale("guppy", 10)
+		for o in objects():
+			if o is Tank and not o.is_breeding() and not o.is_holding():
+				for f in o.fish:
+					print("STARSALE ", Data.fish_label(f), " pct ", Game.fish_sale_pct(f), " price ", o.price_of(f), " list ", Data.fish_price(f))
 	if args.has("--showtank-test"):
 		# Test only: a Show Tank in the showroom with a 3★ guppy (1 ribbon) and a 2★ betta
 		# (1 ribbon); a bowl shelf. A 5★ betta replaces the betta (retired) in code, a 5★
@@ -2181,6 +2214,8 @@ func to_save() -> Dictionary:
 			e["dirt"] = o.dirt
 			e["issue"] = o.issue
 			e["theme"] = o.theme
+			if o.paint_color != "":
+				e["paint"] = o.paint_color
 			e["issue_days"] = o.issue_days
 			e["callout"] = o.callout
 			e["breed_days"] = o.breed_days
@@ -2214,6 +2249,7 @@ func _restore(w: Dictionary) -> void:
 			o.dirt = float(e.get("dirt", 0.0))
 			o.issue = String(e.get("issue", ""))
 			o.set_theme(String(e.get("theme", "")), true)
+			o.set_paint(String(e.get("paint", "")))
 			o.issue_days = int(e.get("issue_days", 0))
 			o.callout = bool(e.get("callout", false))
 			o._update_water()
@@ -2231,6 +2267,17 @@ func _restore(w: Dictionary) -> void:
 	if cam.size() == 4:
 		rig.look_at_point(Vector3(float(cam[0]), 0, float(cam[1])), float(cam[2]), float(cam[3]))
 	_count_showcases()
+
+
+## Set one part of a room's style (Build > Decor; free) and rebuild the walls and floors.
+## `value` "" puts the room's usual look back.
+func set_decor(key: String, value: String) -> void:
+	if value == "":
+		Game.decor.erase(key)
+	else:
+		Game.decor[key] = value
+	building.rebuild()
+	Game.add_log("build", "Restyled: %s = %s" % [key, value if value != "" else "default"])
 
 
 func save_game(path: String = SaveGame.MANUAL) -> void:

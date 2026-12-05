@@ -40,6 +40,9 @@ var _issue_tag: Label3D
 ## Decoration inside the tank (a key of Data.TANK_THEMES).
 var theme := ""
 var _theme_node: Node3D
+## The player's own paint colour (HTML, "" = the tank's usual look). Free to change.
+var paint_color := ""
+var _shell: Node3D
 ## The staff member on their way to clean it (so two keepers don't both come).
 var claimed_by: Node
 ## Already told the player breeding has stopped for dirty water (until it's cleaned).
@@ -80,7 +83,7 @@ func set_number(n: int) -> void:
 func _update_number_tag() -> void:
 	if _num_tag == null:
 		return
-	var sale := has_for_sale() and fish.any(func(f): return Game.sale_pct(f["species"]) > 0 and FishData.is_adult(f))
+	var sale := has_for_sale() and fish.any(func(f): return Game.fish_sale_pct(f) > 0 and FishData.is_adult(f))
 	_num_tag.text = ("#%d  SALE" % number) if sale else "#%d" % number
 	_num_tag.modulate = Color("#ff6b5a") if sale else Color("#ffe27a")
 	_num_tag.visible = number > 0
@@ -261,16 +264,8 @@ func _build_model() -> void:
 	var s := Vector3(size.x / b.size.x, h / b.size.y, size.y / b.size.z)
 	tank.scale = s
 	tank.position = Vector3(-(b.position.x + b.size.x * 0.5) * s.x, -b.position.y * s.y, -(b.position.z + b.size.z * 0.5) * s.z)
-	if def.get("gold", false):
-		Synty.gild(tank)
-	elif def.has("paint"):
-		Synty.coat(tank, def["paint"])
-	elif def.has("tint"):
-		Synty.tint(tank, def["tint"])
-	elif is_breeding():
-		Synty.tint(tank, Color(0.6, 0.8, 1.0))
-	elif is_holding():
-		Synty.tint(tank, Color(0.7, 0.95, 0.75))
+	_shell = tank
+	_style_shell()
 	var lo := tank.position + INSIDE_MIN * s
 	var hi := tank.position + INSIDE_MAX * s
 	_inside = AABB(lo, hi - lo)
@@ -290,6 +285,45 @@ func _build_model() -> void:
 	_update_water()
 	if def.get("rainbow", false):
 		_rainbow_backdrop()
+
+
+## The tank's colours: the player's paint, else gold / its kind's paint / tint.
+func _style_shell() -> void:
+	var tank := _shell
+	if paint_color != "":
+		Synty.coat(tank, Color(paint_color))
+	elif def.get("gold", false):
+		Synty.gild(tank)
+	elif def.has("paint"):
+		Synty.coat(tank, def["paint"])
+	elif def.has("tint"):
+		Synty.tint(tank, def["tint"])
+	elif is_breeding():
+		Synty.tint(tank, Color(0.6, 0.8, 1.0))
+	elif is_holding():
+		Synty.tint(tank, Color(0.7, 0.95, 0.75))
+
+
+## Paint the tank (free). "" puts its usual colours back.
+func set_paint(html: String) -> void:
+	if html == paint_color:
+		return
+	paint_color = html
+	if _shell == null:
+		return
+	# A fresh copy of the model, so going back to the usual look starts clean.
+	var fresh := Synty.office_tank()
+	fresh.transform = _shell.transform
+	model.add_child(fresh)
+	model.move_child(fresh, _shell.get_index())
+	_shell.queue_free()
+	_shell = fresh
+	_style_shell()
+
+
+## Tanks you can paint: the ones customers look at (not the colour-coded back-room kinds).
+func can_paint() -> bool:
+	return not is_breeding() and not is_holding()
 
 
 ## Pick a decoration for inside the tank (paid for unless `free`, e.g. loading a save).
@@ -758,7 +792,7 @@ func price_of(f: Dictionary) -> int:
 	var p := Data.fish_price(f) * (1.0 + price_bonus()) * float(Game.rule("fish_price_mult", 1.0))
 	if def.get("bargain", false):
 		p *= 0.9
-	p *= 1.0 - Game.sale_pct(f["species"]) / 100.0
+	p *= 1.0 - Game.fish_sale_pct(f) / 100.0
 	return int(round(p))
 
 
@@ -807,10 +841,10 @@ func try_sell(rng: RandomNumberGenerator, favourite: String = "", prefs: Diction
 	# Fish on sale: likelier to sell, and picked first (25% off: about +15%).
 	var best_off := 0
 	for f in adults:
-		best_off = maxi(best_off, Game.sale_pct(f["species"]))
+		best_off = maxi(best_off, Game.fish_sale_pct(f))
 	if best_off > 0:
 		chance += best_off / 100.0 * 0.6
-		adults = adults.filter(func(f): return Game.sale_pct(f["species"]) == best_off)
+		adults = adults.filter(func(f): return Game.fish_sale_pct(f) == best_off)
 	if rng.randf() > chance:
 		return {}
 	var f: Dictionary = adults[rng.randi() % adults.size()]
