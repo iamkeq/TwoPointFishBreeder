@@ -602,7 +602,7 @@ func _top_bar(root: Control) -> void:
 	get_viewport().size_changed.connect(_fit_top)
 	var title := Label.new()
 	_title = title
-	title.text = "Fig Tree Fish Store"
+	title.text = "Fig Point Fish Breeder"
 	title.add_theme_color_override("font_color", C_ACCENT)
 	title.add_theme_font_size_override("font_size", 20)
 	h.add_child(title)
@@ -1628,7 +1628,7 @@ func _start_screen(root: Control) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	panel.add_child(v)
-	_heading(v, "Fig Tree Fish Store", 30)
+	_heading(v, "Fig Point Fish Breeder", 30)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	v.add_child(tabs)

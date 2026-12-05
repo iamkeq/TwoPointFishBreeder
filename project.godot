@@ -10,8 +10,10 @@ config_version=5
 
 [application]
 
-config/name="Fig Tree Fish Store"
-config/version="0.18.3"
+config/name="Fig Point Fish Breeder"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Fig Tree Fish Store"
+config/version="0.18.4"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"

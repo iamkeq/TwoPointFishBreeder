@@ -1753,6 +1753,9 @@ func _shoot(path: String) -> void:
 				tool.select(o)
 				break
 		await get_tree().process_frame
+	if args.has("--userdir"):
+		# Test only: where saves live, and what's there.
+		print("USERDIR ", OS.get_user_data_dir(), " files ", DirAccess.get_files_at("user://"))
 	if args.has("--dropdown-test"):
 		# Test only: open a dropdown in Fish > Storage, then a notice + fish change arrive.
 		hud._fish_tab = "Storage"

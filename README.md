@@ -1,4 +1,4 @@
-# Fig Tree Fish Store
+# Fig Point Fish Breeder
 
 A management sim about running a fish shop, viewed from an angled overhead camera.
 Customers come into the showroom to look at tanks and buy fish or supplies; the back room
@@ -23,6 +23,11 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed (a day is 10 seconds at 1x) |
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
+
+## New in 0.18.4
+
+- **New name: Fig Point Fish Breeder.** The window, title bar, start screen and file names
+  use it; the shop itself is still the Fig Tree Fish Store. Saves stay where they were.
 
 ## New in 0.18.3
 
@@ -512,8 +517,8 @@ needs Godot's `macos.zip` export template and the project setting
 `rendering/textures/vram_compression/import_etc2_astc` (Godot's check for Apple Silicon builds).
 Mac players will see a "Not Opened" warning the first time, because the app isn't notarized by
 Apple. Click Done, open System Settings > Privacy & Security, scroll down and click "Open Anyway"
-next to Fig Tree Fish Store, then confirm. (On macOS 15 and later, right-click > Open no longer
-skips this.) Or in Terminal: `xattr -dr com.apple.quarantine "/path/to/Fig Tree Fish Store.app"`.
+next to Fig Point Fish Breeder, then confirm. (On macOS 15 and later, right-click > Open no longer
+skips this.) Or in Terminal: `xattr -dr com.apple.quarantine "/path/to/Fig Point Fish Breeder.app"`.
 
 A **Web** preset (`build/web/`, single-threaded so it needs no special server headers) is for
 private play-testing on a draft itch page. itch allows at most 200 MB per file, so this preset
