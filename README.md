@@ -24,6 +24,12 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.18.5
+
+- **Challenge goals up front**: in a challenge, the top-left box shows the challenge (days
+  left, reward, each goal with a bar, its rules) instead of First steps, and the Goals panel
+  lists the shop goals after it as a bonus.
+
 ## New in 0.18.4
 
 - **New name: Fig Point Fish Breeder.** The window, title bar, start screen and file names

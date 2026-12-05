@@ -520,14 +520,18 @@ func _step_done(id: String) -> bool:
 
 
 func _update_steps() -> void:
-	if Game.first_steps.size() >= FIRST_STEPS.size():
-		_steps.visible = false
-		return
+	# First steps still count (and pay) in a challenge; the box shows the challenge instead.
 	for s in FIRST_STEPS:
 		if not Game.first_steps.has(s[0]) and _step_done(s[0]):
 			Game.finish_step(s[0], s[1].get_slice(" (", 0).get_slice(":", 0), int(s[2]))
-			if Game.first_steps.size() >= FIRST_STEPS.size():
+			if Game.first_steps.size() >= FIRST_STEPS.size() and Game.challenge_def().is_empty():
 				toast("All first steps done. Your shop is up and running!")
+	if not Game.challenge_def().is_empty():
+		_update_challenge_box()
+		return
+	if Game.first_steps.size() >= FIRST_STEPS.size():
+		_steps.visible = false
+		return
 	_steps.visible = Game.first_steps.size() < FIRST_STEPS.size() and not _side.visible and not _start.visible
 	if not _steps.visible:
 		return
@@ -564,6 +568,73 @@ func _update_steps() -> void:
 			l.add_theme_color_override("font_color", Color(C_GOOD, 0.7))
 		_steps_box.add_child(l)
 	_steps.reset_size()
+
+
+## The top-left box in a challenge: its name, days left, each goal with a bar, and its rules.
+func _update_challenge_box() -> void:
+	var ch: Dictionary = Game.challenge_def()
+	_steps.visible = not _side.visible and not _start.visible
+	if not _steps.visible:
+		return
+	var vals: Array = ch["goals"].map(func(g): return int(Game.stat_value(g[0])))
+	var key := "ch|%s|%s|%s|%d|%s|%d|%d|%s" % [Game.challenge, Game.challenge_state, Game.challenge_fail, Game.challenge_days_left(),
+		str(vals), int(Game.steps_minimized), int(Game.totals.get("rainbow_streak", 0)), int(Game.stats.get("unhappy", 0)), str(Game.stats.get("customers", 0))]
+	if _steps.get_meta("key", "") == key:
+		return
+	_steps.set_meta("key", key)
+	_clear(_steps_box)
+	var head := HBoxContainer.new()
+	_steps_box.add_child(head)
+	var h := Label.new()
+	h.text = "♛ Challenge: %s" % ch["name"]
+	h.add_theme_color_override("font_color", C_ACCENT)
+	h.add_theme_font_size_override("font_size", 17)
+	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(h)
+	var fold := _button(head, "+" if Game.steps_minimized else "–", func():
+		Game.steps_minimized = not Game.steps_minimized
+		_update_steps())
+	fold.tooltip_text = "Show the challenge goals" if Game.steps_minimized else "Minimize"
+	fold.custom_minimum_size = Vector2(30, 26)
+	_steps.custom_minimum_size.x = 0 if Game.steps_minimized else 330
+	if Game.steps_minimized:
+		_steps.reset_size()
+		return
+	var state: String
+	match Game.challenge_state:
+		"won":
+			state = "Complete! Unlocked: %s." % Challenges.reward_text(ch)
+		"failed":
+			state = ("Lost: %s." % Challenges.fail_text(Game.challenge_fail, ch).to_lower()) if Game.challenge_fail != "" else "Out of time."
+		_:
+			state = "%d of %d days left · reward: %s" % [Game.challenge_days_left(), int(ch["days"]), Challenges.reward_text(ch)]
+	var sl := _small(_steps_box, state)
+	sl.custom_minimum_size.x = 310
+	if Game.challenge_state == "won":
+		sl.add_theme_color_override("font_color", C_GOOD)
+	elif Game.challenge_state == "failed":
+		sl.add_theme_color_override("font_color", C_BAD)
+	if ch.get("survive", false):
+		var surv := _small(_steps_box, "☐ Last %s" % Challenges.days_text(int(ch["days"])))
+		surv.custom_minimum_size.x = 310
+	for g in ch["goals"]:
+		_goal_bar(g, _steps_box)
+		if g[0] == "rainbow_days" and Game.challenge_state == "active":
+			var k: int = world.kinds_for_sale()
+			var need := int(Game.rule("rainbow_kinds", 12))
+			var rl := _small(_steps_box, "On sale now: %d kinds (%d needed)" % [k, need])
+			rl.add_theme_color_override("font_color", C_GOOD if k >= need else C_ACCENT)
+		if g[0] == "perfect_months" and Game.challenge_state == "active":
+			var n := int(Game.stats.get("unhappy", 0))
+			var pl := _small(_steps_box, "This month: %d disappointed (%d allowed), %d customers (%d needed)" % [n,
+				Game.PERFECT_ALLOWANCE, int(Game.stats.get("customers", 0)), Game.PERFECT_CUSTOMERS])
+			pl.add_theme_color_override("font_color", C_GOOD if n <= Game.PERFECT_ALLOWANCE else C_ACCENT)
+	for r in Challenges.rules_text(ch):
+		var rl2 := _small(_steps_box, "Rule: " + r)
+		rl2.custom_minimum_size.x = 310
+		rl2.add_theme_color_override("font_color", Color("#a9c6cf"))
+	_steps.reset_size()
+	_steps.reset_size.call_deferred()  # again once the wrapped lines know their height
 
 
 ## Where your grown goldfish are, for the "breed a pair of goldfish" first step.
@@ -3514,7 +3585,11 @@ func _goals_panel() -> void:
 				var l := _small(_side_box, "This month: %d disappointed (%d allowed), %d customers (%d needed)." % [n,
 					Game.PERFECT_ALLOWANCE, int(Game.stats.get("customers", 0)), Game.PERFECT_CUSTOMERS])
 				l.add_theme_color_override("font_color", C_GOOD if n <= Game.PERFECT_ALLOWANCE else C_ACCENT)
-	_heading(_side_box, "Goals  %s" % ("★".repeat(Game.stars_earned) + "☆".repeat(Goals.STARS.size() - Game.stars_earned)))
+	if not ch.is_empty():
+		_heading(_side_box, "Shop goals (bonus)  %s" % ("★".repeat(Game.stars_earned) + "☆".repeat(Goals.STARS.size() - Game.stars_earned)), 16)
+		_small(_side_box, "Not needed to win the challenge; they still pay their reward if you reach them.")
+	else:
+		_heading(_side_box, "Goals  %s" % ("★".repeat(Game.stars_earned) + "☆".repeat(Goals.STARS.size() - Game.stars_earned)))
 	for i in Goals.STARS.size():
 		var star: Dictionary = Goals.STARS[i]
 		var done := i < Game.stars_earned
@@ -3572,11 +3647,13 @@ func _goals_panel() -> void:
 
 
 ## A goal line with a progress bar: [stat, target, text].
-func _goal_bar(g: Array) -> void:
+func _goal_bar(g: Array, box: Control = null) -> void:
+	if box == null:
+		box = _side_box
 	var have: float = Game.stat_value(g[0])
 	var row := VBoxContainer.new()
 	row.add_theme_constant_override("separation", 0)
-	_side_box.add_child(row)
+	box.add_child(row)
 	var l := Label.new()
 	l.text = "%s  %s / %s" % [g[2], _commas(int(minf(have, g[1]))), _commas(int(g[1]))]
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
