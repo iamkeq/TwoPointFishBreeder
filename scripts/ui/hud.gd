@@ -102,7 +102,7 @@ var _steps_box: VBoxContainer
 const FIRST_STEPS := [
 	["keeper", "Hire a Fish Keeper (Staff) so your breeding tank stays clean", 250],
 	["bred_on_show", "Put a fish you bred into a display tank (Fish, then click its picture)", 250],
-	["goldfish", "Breed the goldfish pair waiting in storage (Fish): build a green Pair Breeding Tank ($200) and move them in", 250],
+	["goldfish", "Breed a pair of goldfish: build a green Pair Breeding Tank ($200) and move a ♂ and a ♀ in", 250],
 	["second_tank", "Build a second display tank in the showroom", 250],
 ]
 
@@ -518,7 +518,7 @@ func _update_steps() -> void:
 	_steps.visible = Game.first_steps.size() < FIRST_STEPS.size() and not _side.visible and not _start.visible
 	if not _steps.visible:
 		return
-	var key := str(Game.first_steps) + str(Game.steps_minimized)
+	var key := str(Game.first_steps) + str(Game.steps_minimized) + _goldfish_hint()
 	if _steps.get_meta("key", "") == key:
 		return
 	_steps.set_meta("key", key)
@@ -543,7 +543,7 @@ func _update_steps() -> void:
 	for s in FIRST_STEPS:
 		var done: bool = Game.first_steps.has(s[0])
 		var l := Label.new()
-		l.text = "%s %s  +$%d" % ["✔" if done else "☐", s[1], s[2]]
+		l.text = "%s %s%s  +$%d" % ["✔" if done else "☐", s[1], "" if done or s[0] != "goldfish" else _goldfish_hint(), s[2]]
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 310
 		l.add_theme_font_size_override("font_size", 13)
@@ -551,6 +551,30 @@ func _update_steps() -> void:
 			l.add_theme_color_override("font_color", Color(C_GOOD, 0.7))
 		_steps_box.add_child(l)
 	_steps.reset_size()
+
+
+## Where your grown goldfish are, for the "breed a pair of goldfish" first step.
+func _goldfish_hint() -> String:
+	if Game.first_steps.has("goldfish"):
+		return ""
+	var where := {}
+	var sexes := {}
+	for f in Game.fish_storage:
+		if f["species"] == "goldfish" and FishData.is_adult(f):
+			where["storage (Fish > Storage)"] = true
+			sexes[f.get("sex", "m")] = true
+	for o in world.objects():
+		if o is Tank:
+			for f in o.fish:
+				if f["species"] == "goldfish" and FishData.is_adult(f):
+					where[o.display_name()] = true
+					sexes[f.get("sex", "m")] = true
+	if where.is_empty():
+		return ". You have no grown goldfish now: buy a ♂ and a ♀ (Order > Fish)"
+	var places := ", ".join(PackedStringArray(where.keys().slice(0, 3)))
+	if sexes.size() < 2:
+		return ". Your goldfish are all %s, in %s: buy a %s (Order > Fish)" % ["♂" if sexes.has("m") else "♀", places, "♀" if sexes.has("m") else "♂"]
+	return ". Yours are in %s" % places
 
 
 func _top_bar(root: Control) -> void:
@@ -1006,21 +1030,57 @@ func _fish_panel() -> void:
 	_heading(_side_box, "Fish storage (back room)")
 	if Game.fish_storage.is_empty():
 		_small(_side_box, "No fish waiting. Order some, or breed them in a breeding tank.")
-	_small(_side_box, "Click a fish's picture for a closer look and to put it in a tank. Fry grow up in %d days." % FishData.ADULT_AGE)
+	_small(_side_box, "Storage is where fish wait when they aren't in a tank (new fry, show prizes, the fish you start with). Customers can't see them here. Pick a tank under Send to and use Move on a fish, or click its picture for a closer look. Fry grow up in %d days." % FishData.ADULT_AGE)
 	_market_sell_row()
 	var sorted := _filtered_storage(_side_box)
+	# Pick a tank (breeding tanks first), then move fish into it from their rows.
+	var dest: Node = _send_to_pick(null, _side_box, _refresh_side) if not Game.fish_storage.is_empty() else null
+	var dest_room: int = dest.capacity() - dest.fish.size() if dest != null else 0
 	if not sorted.is_empty():
-		_bulk_fish_actions(sorted)
+		_bulk_fish_actions(sorted, null, null, dest)
+	var send := func(list: Array):
+		if dest == null or not is_instance_valid(dest):
+			return
+		var moved := _move_to_tank(list, dest)
+		if moved == 0 and dest.is_pair():
+			toast("A Pair Breeding Tank takes one male and one female of the same species")
+		elif moved == 0:
+			toast("The %s is full" % _tank_name(dest))
+		else:
+			toast("Moved %d fish into the %s" % [moved, _tank_name(dest)])
+		_refresh_side()
+		_refresh_selection()
 	var one_st := func(f):
 		var r := _card(_side_box)
 		r.add_child(_fish_pic(f))
 		var price: String = "" if not FishData.is_adult(f) else "\n$%d" % Data.fish_price(f)
 		_tip(_wrap_label(r, Data.fish_label(f) + price), f)
+		if dest != null:
+			var out: Dictionary = _swap_out(dest, f)
+			if not out.is_empty():
+				var sb := _button(r, "Swap\ninto #%d" % dest.number, func(): _move_fish(int(f["id"]), dest, false))
+				sb.tooltip_text = "%s comes out of %s and this one goes in" % [Data.fish_label(out), dest.display_name()]
+			else:
+				var mb := _button(r, "Move\nto #%d" % dest.number, func(): send.call([f]))
+				mb.disabled = dest_room <= 0 or not dest.accepts(f)
 		if Game.can_enter(f):
 			_button(r, "Enter\nshow", func():
 				Game.enter_show(Game.take_stored_fish(int(f["id"])))
 				_refresh_side())
 	var pile_st := func(r, fs):
+		if dest != null:
+			var males: Array = fs.filter(func(x): return x.get("sex", "m") == "m")
+			var females: Array = fs.filter(func(x): return x.get("sex", "m") != "m")
+			for grp in [[males, "♂"], [females, "♀"]]:
+				if grp[0].is_empty():
+					continue
+				var one: Dictionary = grp[0][0]
+				if not _swap_out(dest, one).is_empty():
+					_button(r, "Swap 1 %s into #%d" % [grp[1], dest.number], func(): _move_fish(int(one["id"]), dest, false))
+				else:
+					_button(r, "Move 1 %s to #%d" % [grp[1], dest.number], func(): send.call([one])).disabled = dest_room <= 0 or not dest.accepts(one)
+			if not dest.is_pair():
+				_button(r, "Move all to #%d" % dest.number, func(): send.call(fs)).disabled = dest_room <= 0
 		var ok: Array = fs.filter(func(x): return Game.can_enter(x))
 		if not ok.is_empty():
 			ok.sort_custom(func(a, b): return Game.show_score(a) > Game.show_score(b))
@@ -1999,7 +2059,7 @@ func _tank_section(tank: Node) -> void:
 		var r := _card(_sel_box)
 		r.add_child(_fish_pic(f, tank))
 		var hold: Node = _holder_of(f)
-		var where: String = "\n(in %s)" % hold.display_name() if hold != null else ""
+		var where: String = "\n(in %s)" % hold.display_name() if hold != null else "\n(in storage: Fish > Storage)"
 		_tip(_wrap_label(r, Data.fish_label(f) + where), f)
 		var b := _button(r, "Put\nin", func(): put_in.call([f]))
 		b.disabled = full
@@ -2017,7 +2077,11 @@ func _tank_section(tank: Node) -> void:
 
 ## The "Send to" drop-down over a holding or Order Tank's fish: breeding tanks first (pair
 ## tanks, then regular), then display tanks. Returns the picked tank, or null if there's none.
-func _send_to_pick(from: Node) -> Node:
+func _send_to_pick(from: Node, box: Control = null, refresh: Callable = Callable()) -> Node:
+	if box == null:
+		box = _sel_box
+	if not refresh.is_valid():
+		refresh = _refresh_selection
 	var breeders: Array = []
 	var displays: Array = []
 	var holders: Array = []
@@ -2036,7 +2100,7 @@ func _send_to_pick(from: Node) -> Node:
 	holders.sort_custom(func(a, b): return a.number < b.number)
 	var tanks: Array = breeders + displays + holders
 	if tanks.is_empty():
-		_small(_sel_box, "Build a breeding tank (Tanks) to move fish into.")
+		_small(box, "Build a breeding tank (Tanks) to move fish into.")
 		return null
 	if not tanks.has(_send_to):
 		_send_to = null
@@ -2048,7 +2112,7 @@ func _send_to_pick(from: Node) -> Node:
 			_send_to = tanks[0]
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	_sel_box.add_child(row)
+	box.add_child(row)
 	var l := Label.new()
 	l.text = "Send to:"
 	row.add_child(l)
@@ -2068,7 +2132,7 @@ func _send_to_pick(from: Node) -> Node:
 			pick.select(pick.item_count - 1)
 	pick.item_selected.connect(func(i):
 		_send_to = tanks[i]
-		_refresh_selection())
+		refresh.call())
 	row.add_child(pick)
 	return _send_to
 
@@ -2281,9 +2345,25 @@ func _holder_of(f: Dictionary) -> Node:
 
 
 ## Fish panel: move the filtered fish into a chosen tank, or sell them to the market.
-func _bulk_fish_actions(list: Array, box: Control = null, from: Node = null) -> void:
+func _bulk_fish_actions(list: Array, box: Control = null, from: Node = null, to: Node = null) -> void:
 	if box == null:
 		box = _side_box
+	if to != null and is_instance_valid(to):
+		# A tank's already picked (Storage's Send to): one button moves them all there.
+		var room: int = to.capacity() - to.fish.size()
+		var mb := _button(box, "Move all %d listed to #%d (room for %d)" % [list.size(), to.number, maxi(room, 0)], func():
+			var moved := _move_to_tank(list, to)
+			if moved == 0 and to.is_pair():
+				toast("A Pair Breeding Tank takes one male and one female of the same species")
+			else:
+				toast("Moved %d fish into the %s" % [moved, _tank_name(to)])
+			_refresh_side()
+			_refresh_selection())
+		mb.disabled = room <= 0
+		list = list.duplicate()
+		from = null
+		_bulk_sell(list, box)
+		return
 	var tanks: Array = []
 	for o in world.objects():
 		if o is Tank and o != from and not o.in_hall():
@@ -2329,6 +2409,10 @@ func _bulk_fish_actions(list: Array, box: Control = null, from: Node = null) -> 
 			mv.tooltip_text = "Every tank is full"
 	if from != null:
 		return  # selling to the market is from storage only
+	_bulk_sell(list, box)
+
+
+func _bulk_sell(list: Array, box: Control) -> void:
 	var adults := list.filter(func(f): return FishData.is_adult(f) and int(f.get("ribbon", 0)) == 0)
 	if adults.is_empty():
 		return

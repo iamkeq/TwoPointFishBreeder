@@ -24,6 +24,14 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.17.9
+
+- **Move fish out of storage**: Fish > Storage has a Send to tank picker (breeding tanks first,
+  then showroom and holding tanks), Move / Swap buttons on every fish, Move 1 ♂ / ♀ on groups,
+  and Move all listed. The top of the list explains what storage is.
+- **Where is that fish?**: fish in storage say "(in storage: Fish > Storage)" in a tank's add
+  list, and the goldfish first step says where your grown goldfish are (or to buy a pair).
+
 ## New in 0.17.8
 
 - **Mutations can't be bought**: a fish's close-up no longer offers a market price for fish the
