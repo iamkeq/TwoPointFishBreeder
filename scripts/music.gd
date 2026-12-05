@@ -10,6 +10,8 @@ const RATE := 22050
 const BPM := 80.0
 const STEP := 60.0 / BPM / 2.0  # an eighth note, in seconds
 const BUS := "Music"
+## Overall loudness: the volume slider's setting times this (half, so it sits under the game).
+const LEVEL := 0.5
 ## In the browser an extra audio bus ends up wired in a loop with no way out to the speakers
 ## (silence), so there the music plays on Master and its volume is set note by note.
 var _web := OS.has_feature("web")
@@ -87,6 +89,22 @@ func volume() -> float:
 	return float(Profile.data().get("music_volume", 0.45))
 
 
+## The Menu's Music on/off switch (the volume is kept while it's off).
+func is_on() -> bool:
+	return bool(Profile.data().get("music_on", true))
+
+
+func set_on(on: bool) -> void:
+	Profile.data()["music_on"] = on
+	Profile.save_settings()
+	apply_volume()
+
+
+## Volume actually playing: 0 when switched off.
+func _level() -> float:
+	return volume() if is_on() else 0.0
+
+
 func set_volume(v: float) -> void:
 	Profile.data()["music_volume"] = clampf(v, 0.0, 1.0)
 	Profile.save_settings()
@@ -94,12 +112,12 @@ func set_volume(v: float) -> void:
 
 
 func apply_volume() -> void:
-	var v := volume()
+	var v := _level()
 	# Test runs stay quiet unless they're recording the music.
 	var args := Array(OS.get_cmdline_user_args())
 	if args.any(func(a): return String(a).begins_with("--screenshot")) and not args.any(func(a): return String(a).begins_with("--music-record")):
 		v = 0.0
-	_gain_db = linear_to_db(maxf(v, 0.001)) + 1.0
+	_gain_db = linear_to_db(maxf(v * LEVEL, 0.001)) + 1.0
 	if _web:
 		if v <= 0.001:
 			for p in _voices:
@@ -173,7 +191,7 @@ func _play(stream: AudioStream, midi: int, base_midi: int, loud: float) -> Audio
 	p.stream = stream
 	p.pitch_scale = pow(2.0, (midi - base_midi) / 12.0)
 	p.volume_db = linear_to_db(loud) + (_gain_db if _web else 0.0)
-	if _web and volume() <= 0.001:
+	if _web and _level() <= 0.001:
 		return p
 	p.play()
 	return p

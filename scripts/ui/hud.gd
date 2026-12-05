@@ -2593,6 +2593,14 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 		var left := FishData.days_left(f)
 		life = (", %d days left" % left) + ("  ⚠ old!" if left <= FishData.OLD_WARN_DAYS else "")
 	var origin := "Bought from the market"
+	match String(f.get("origin", "")):
+		"grand":
+			origin = "Won at a Grand Show (a newly unlocked variety)"
+		"prize":
+			origin = "A show prize"
+		_:
+			if v["kind"] == "mutation":
+				origin = "Won at a show"  # the market never sells these
 	if f.get("bred", false):
 		origin = "Bred in your shop" + (" (generation %d)" % int(f["gen"]) if int(f.get("gen", 0)) > 0 else "")
 	var rows := [
@@ -2602,7 +2610,9 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 		["Quality", "%d of 5 stars" % int(f["stars"])],
 		["Age", ("%d days%s" % [age, life]) if adult else ("%d days, grows up in %d" % [age, FishData.ADULT_AGE - age])],
 		["Sells for", sells],
-		["Market price", "$%d to buy one like it, pays $%d for this one" % [Data.wholesale_price(f["species"], f.get("variety", ""), int(f["stars"])), Data.market_buy_price(f)]],
+		["Market price", ("$%d to buy one like it, pays $%d for this one" % [Data.wholesale_price(f["species"], f.get("variety", ""), int(f["stars"])), Data.market_buy_price(f)])
+			if Game.market_varieties(f["species"]).has(f.get("variety", "")) and int(f["stars"]) <= 3
+			else "Can't be bought: you can only breed one. Pays $%d for this one" % Data.market_buy_price(f)],
 		["Where from", origin],
 		["Show ribbons", str(int(f.get("ribbon", 0)))],
 		["Now in", "Storage (back room)" if home == null else _tank_name(home)],
@@ -3868,9 +3878,11 @@ func _game_menu() -> void:
 	var mrow := HBoxContainer.new()
 	mrow.add_theme_constant_override("separation", 10)
 	v.add_child(mrow)
-	var ml := Label.new()
-	ml.text = "Music volume"
-	mrow.add_child(ml)
+	var mon := CheckButton.new()
+	mon.text = "Music"
+	mon.focus_mode = Control.FOCUS_NONE
+	mon.button_pressed = Music.is_on()
+	mrow.add_child(mon)
 	var ms := HSlider.new()
 	ms.min_value = 0.0
 	ms.max_value = 1.0
@@ -3884,9 +3896,16 @@ func _game_menu() -> void:
 	mv.text = "Off" if ms.value <= 0.0 else "%d%%" % int(round(ms.value * 100))
 	mv.custom_minimum_size.x = 44
 	mrow.add_child(mv)
+	ms.editable = Music.is_on()
 	ms.value_changed.connect(func(x):
 		Music.set_volume(x)
 		mv.text = "Off" if x <= 0.0 else "%d%%" % int(round(x * 100)))
+	mon.toggled.connect(func(on):
+		Music.set_on(on)
+		ms.editable = on
+		mv.text = "Off" if not on or ms.value <= 0.0 else "%d%%" % int(round(ms.value * 100)))
+	if not Music.is_on():
+		mv.text = "Off"
 	var ng := _button(v, "New game", world.new_game)
 	ng.custom_minimum_size.y = 40
 	var q := _button(v, "Quit to desktop", func(): get_tree().quit())

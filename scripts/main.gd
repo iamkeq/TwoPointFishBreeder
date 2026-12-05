@@ -1484,6 +1484,23 @@ func _shoot(path: String) -> void:
 			ht._on_day()
 		print("HALLFRY fry age ", fry["age"], " adult: ", Data.FishData.is_adult(fry), "; old fish age ", old["age"])
 		await get_tree().process_frame
+	if args.has("--music-menu"):
+		# Test only: switch the music off, open the menu.
+		Music.set_on(false)
+		print("MUSICMENU on=", Music.is_on(), " bus muted=", AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")))
+		Music.set_on(true)
+		print("MUSICMENU on=", Music.is_on(), " bus muted=", AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")), " db=", AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music")))
+		hud._game_menu()
+		await get_tree().process_frame
+	if args.has("--mut-closeup"):
+		# Test only: what the market sells (no mutations), and an albino guppy's close-up.
+		for sp in Data.FishData.MARKET:
+			print("MARKET ", sp, ": ", Game.market_varieties(sp).map(func(v): return Data.FishData.variety(sp, v)["kind"]))
+		var mf: Dictionary = Game.new_fish("guppy", 3, "albino", "f")
+		mf["age"] = 10
+		Game.store_fish(mf)
+		hud._fish_details(int(mf["id"]))
+		await get_tree().process_frame
 	if args.has("--showtank-test"):
 		# Test only: a Show Tank in the showroom with a 3★ guppy (1 ribbon) and a 2★ betta
 		# (1 ribbon); a bowl shelf. A 5★ betta replaces the betta (retired) in code, a 5★

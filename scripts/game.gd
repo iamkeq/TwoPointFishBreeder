@@ -1407,11 +1407,13 @@ func _run_show() -> void:
 				for sex in ["m", "f"]:
 					var u := new_fish(next[0], 3, next[1], sex)
 					u["keep"] = true  # a newly unlocked pair is never auto-stocked and sold
+					u["origin"] = "grand"
 					fish_storage.append(u)
 				prizes.append("unlocked %s (a pair is in storage)" % FishData.full_name({"species": next[0], "variety": next[1]}, Data.SPECIES[next[0]]["name"]))
 		if rng.randf() < 0.6 or grand:
 			var gift := _prize_fish(rng, mine["species"])
 			gift["keep"] = true
+			gift["origin"] = "prize"
 			fish_storage.append(gift)
 			prizes.append("a prize fish (in storage): " + fish_label(gift))
 		else:
