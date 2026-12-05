@@ -24,6 +24,17 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.17.0
+
+- Background music: soft, relaxed music the game makes itself (it never repeats exactly). Menu > Music volume (0 turns it off).
+- Star Breeding Tank ($500, gold, back room): pick a breed, variety and lowest star rating, and it fills itself with the best pair you own. Assign a Fish Keeper to tend it: they keep it spotless and swap in better parents as soon as you own them.
+- Top Stars Tank ($300, purple, back room): new 4★ and 5★ fry go straight in and stay until you move them, so they never get sold.
+- Fish > Best fish: your best fish of each breed (or each variety), with their traits and where they are.
+- Favourites: ♡ Favourite in a fish's close-up. A favourite ♥ can't be sold anywhere until you un-favourite it.
+- Hover over a fish's picture or name to see what its symbols mean.
+- Build menu: back-room-only things have orange names.
+- Breeding tanks list fish waiting in your New Variety and Top Stars Tanks first, and say which tank they're in.
+
 ## New in 0.16.18
 
 - Rush Hour is fairer: you start at 70% reputation, and it only checks the 60% line after the first 20 days (it used to start at 50%, below the line, with 10 days to fix it).

@@ -271,6 +271,15 @@ func _find_work() -> bool:
 				_go(world.stockroom_spot())
 				return true
 		"keeper":
+			# The Star Breeding Tank they're assigned to comes first, and they keep it spotless
+			# (clean water gives every brood its best chance).
+			for o in world.objects():
+				if o is Tank and o.is_star() and o.tender == int(info["id"]) and o.claimed_by == null and o.dirt >= 5.0:
+					_task = o
+					o.claimed_by = self
+					state = "to_tank"
+					_go(o.visit_point())
+					return true
 			var best: Node3D = null
 			for o in world.objects():
 				if o is Tank and o.claimed_by == null and o.needs_cleaning():

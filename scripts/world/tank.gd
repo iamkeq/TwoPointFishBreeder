@@ -86,7 +86,106 @@ func _update_number_tag() -> void:
 
 ## A Timeout Tank: fish wait here, growing, until you move them.
 func is_timeout() -> bool:
-	return def.get("keep", false) and not is_finds()
+	return def.get("keep", false) and not is_finds() and not is_top()
+
+
+## A Top Stars Tank: new 4- and 5-star fry land here when they're bred.
+func is_top() -> bool:
+	return def.get("top", false)
+
+
+## A Star Breeding Tank: keeps itself stocked with the best pair of the breed you pick.
+func is_star() -> bool:
+	return def.get("star", false)
+
+
+## Star Breeding Tank: what to breed {"species", "variety" ("" = any), "stars" (lowest)},
+## and the Fish Keeper (staff id) assigned to tend it, or -1.
+var star_want := {}
+var tender := -1
+
+
+## The Fish Keeper tending this tank (their staff entry), or {} if nobody is.
+func tender_info() -> Dictionary:
+	if tender < 0:
+		return {}
+	for s in Game.staff:
+		if int(s["id"]) == tender and s["role"] == "keeper":
+			return s
+	return {}
+
+
+func star_matches(f: Dictionary) -> bool:
+	if star_want.is_empty() or not FishData.is_adult(f):
+		return false
+	var v: String = star_want.get("variety", "")
+	return f["species"] == star_want.get("species", "") and (v == "" or f["variety"] == v) \
+		and int(f["stars"]) >= int(star_want.get("stars", 0))
+
+
+## Star Breeding Tank: fish that don't match make way, an empty place is filled with the
+## best match you own (from storage and holding tanks), and with `upgrade` a better fish
+## replaces the one in here. Returns how many fish moved in.
+func star_fill(upgrade: bool = false) -> int:
+	if not is_star() or world == null or not Data.SPECIES.has(star_want.get("species", "")):
+		return 0
+	for f in fish.duplicate():
+		if not star_matches(f):
+			_star_out(f)
+	var cands: Array = []
+	for f in Game.fish_storage:
+		if star_matches(f):
+			cands.append([f, null])
+	for h in world.open_holding_tanks():
+		for f in h.fish:
+			if star_matches(f):
+				cands.append([f, h])
+	var moved := 0
+	var who: Dictionary = tender_info()
+	for sex in ["m", "f"]:
+		var best: Array = []
+		var best_q := -1.0
+		for c in cands:
+			if c[0].get("sex", "m") == sex and Genetics.quality(c[0]) > best_q:
+				best = c
+				best_q = Genetics.quality(c[0])
+		if best.is_empty():
+			continue
+		var cur: Array = fish.filter(func(g): return g.get("sex", "m") == sex)
+		if cur.is_empty():
+			if _star_in(best):
+				moved += 1
+		elif upgrade and best_q > Genetics.quality(cur[0]) + 0.01:
+			_star_out(cur[0])
+			if _star_in(best):
+				moved += 1
+				Game.notify.emit("%s put a better %s in %s: %s" % [who.get("name", "You"), "♂" if sex == "m" else "♀", display_name(), Data.fish_label(best[0])])
+	if moved > 0:
+		Game.add_log("fish", "%s stocked itself with %d fish" % [display_name(), moved])
+		world.objects_changed()
+		Game.fish_changed.emit()
+	return moved
+
+
+func _star_in(c: Array) -> bool:
+	var id := int(c[0]["id"])
+	var got: Dictionary = Game.take_stored_fish(id) if c[1] == null else c[1].remove_fish(id)
+	if got.is_empty():
+		return false
+	if add_fish(got):
+		return true
+	Game.store_fish(got)
+	return false
+
+
+func _star_out(f: Dictionary) -> void:
+	var got: Dictionary = remove_fish(int(f["id"]))
+	if got.is_empty():
+		return
+	for h in world.open_holding_tanks():
+		if h.fish.size() < h.capacity() and h.add_fish(got):
+			return
+	Game.store_fish(got)
 
 
 ## A New Variety Tank: new-to-you varieties land here when they're bred.
@@ -742,6 +841,8 @@ func _on_day() -> void:
 		remove_fish(id)
 	if not is_breeding():
 		return
+	if is_star():
+		star_fill(not tender_info().is_empty())
 	var p := breeding_plan()
 	if not p["ok"]:
 		breed_days = 0
@@ -775,6 +876,7 @@ func _on_day() -> void:
 		fry.append(Genetics.brood(rng, females[0], p["males"][0], dirt, Game.unlocked)[0])  # plants shelter one more
 	Game.add_bred(fry)
 	var to_finds: int = world.house_new_finds(fry) if world != null else 0
+	var to_top: int = world.house_top_fry(fry) if world != null else 0
 	var names := {}
 	for f in fry:
 		names[FishData.full_name(f, Data.SPECIES[f["species"]]["name"])] = true
@@ -782,7 +884,8 @@ func _on_day() -> void:
 	if is_pair() and world != null:
 		# The pair stays put; the fry go to a holding tank to grow (storage if they're full).
 		var held := 0
-		for f in fry:
+		var left: Array = fry.filter(func(f): return Game.fish_storage.any(func(g): return int(g["id"]) == int(f["id"])))
+		for f in left:
 			for h in world.open_holding_tanks():
 				if h.fish.size() < h.capacity():
 					var got: Dictionary = Game.take_stored_fish(int(f["id"]))
@@ -791,19 +894,23 @@ func _on_day() -> void:
 					elif not got.is_empty():
 						Game.store_fish(got)
 					break
-		where = "in the holding tank" if held == fry.size() else ("%d in the holding tank, %d in storage" % [held, fry.size() - held] if held > 0 else "in storage: the holding tanks are full")
+		where = "in the holding tank" if held == left.size() else ("%d in the holding tank, %d in storage" % [held, left.size() - held] if held > 0 else "in storage: the holding tanks are full")
 		if held > 0:
 			world.objects_changed()
 			Game.fish_changed.emit()
 	if to_finds > 0:
 		where += ", %d new-variety fry in the New Variety Tank" % to_finds
+	if to_top > 0:
+		where += ", %d top-star fry in the Top Stars Tank" % to_top
 	Game.notify.emit("%d fry hatched: %s (%s)" % [fry.size(), ", ".join(PackedStringArray(names.keys())), where])
 
 
 func info_text() -> String:
 	var lines: Array[String] = []
 	lines.append("Fish: %d / %d   ·   running cost $%d/month" % [fish.size(), capacity(), int(def.get("upkeep", 0))])
-	if is_finds():
+	if is_top():
+		lines.append("Top stars tank: new 4★ and 5★ fry come straight here, so they never get sold. They grow, but don't breed, and nothing takes them out until you move them yourself.")
+	elif is_finds():
 		lines.append("New variety tank: the first fish of any variety you've never bred before come straight here. They grow, but don't breed, and nothing takes them out until you move them yourself.")
 	elif is_timeout():
 		lines.append("Timeout tank: fish wait here while you decide what to do with them. They grow, but don't breed, and nothing takes them out (not auto-stock, not branches, not sales) until you move them yourself.")
@@ -811,7 +918,14 @@ func info_text() -> String:
 		lines.append("Order tank: fish you buy from the market arrive here first. Nothing takes them out (not auto-stock, not branches) until you move them yourself. Nothing breeds in here.")
 	elif is_holding():
 		lines.append("Fish grow here and wait for the showroom: display tanks set to auto-stock take grown fish from it. Nothing breeds in a holding tank.")
-	if is_pair():
+	if is_star():
+		var sw := star_want
+		lines.append("Star breeding: %s" % ("pick a breed below" if sw.is_empty() else "%s%s, %s" % [
+			"" if String(sw.get("variety", "")) == "" else FishData.variety(sw["species"], sw["variety"])["name"] + " ",
+			Data.SPECIES[sw["species"]]["name"], "any stars" if int(sw.get("stars", 0)) <= 0 else "%d★ or better" % int(sw["stars"])]))
+		var who: Dictionary = tender_info()
+		lines.append("Tended by %s (Fish Keeper)" % who["name"] if not who.is_empty() else "No keeper assigned")
+	elif is_pair():
 		lines.append("Pair tank: one male and one female of the same species. They're never taken for stock; their fry go to the holding tank to grow, ready for display tanks.")
 	if in_hall():
 		lines.append("Hall of Fame: these fish never grow old and the water never gets dirty. They aren't for sale.")

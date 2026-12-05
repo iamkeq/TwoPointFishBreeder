@@ -601,8 +601,8 @@ func sell_to_market(id: int) -> int:
 	for f in fish_storage:
 		if int(f["id"]) == id:
 			var pay := Data.market_buy_price(f)
-			if pay <= 0:
-				return 0
+			if pay <= 0 or f.get("fav", false):
+				return 0  # favourites are never sold
 			take_stored_fish(id)
 			earn(pay, "market_sales")
 			return pay
@@ -624,7 +624,7 @@ func market_surplus(max_stars: int, exact: bool = false) -> Array:
 			keep[key] = true
 			continue
 		var s := int(f["stars"])
-		if (s == max_stars if exact else s <= max_stars) and int(f.get("ribbon", 0)) == 0 and not f.get("keep", false) and not f.get("new_find", false):
+		if (s == max_stars if exact else s <= max_stars) and int(f.get("ribbon", 0)) == 0 and not f.get("keep", false) and not f.get("new_find", false) and not f.get("fav", false):
 			out.append(f)
 	return out
 

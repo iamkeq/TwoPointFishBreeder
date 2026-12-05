@@ -478,6 +478,33 @@ func house_new_finds(fry: Array) -> int:
 	return n
 
 
+## New 4- and 5-star fry go into a Top Stars Tank (if you have one with room), where they
+## stay until you move them, so they never get sold. Returns how many moved.
+func house_top_fry(fry: Array) -> int:
+	var tanks: Array = objects().filter(func(o): return o is Tank and o.is_top())
+	if tanks.is_empty():
+		return 0
+	var n := 0
+	for f in fry:
+		if int(f.get("stars", 0)) < 4:
+			continue
+		for t in tanks:
+			if t.fish.size() < t.capacity():
+				var got: Dictionary = Game.take_stored_fish(int(f["id"]))
+				if got.is_empty():
+					break  # already gone (to the New Variety Tank)
+				if t.add_fish(got):
+					n += 1
+				else:
+					Game.store_fish(got)
+				break
+	if n > 0:
+		Game.add_log("fish", "%d top-star fry moved to the Top Stars Tank" % n)
+		objects_changed()
+		Game.fish_changed.emit()
+	return n
+
+
 func order_tanks() -> Array:
 	return objects().filter(func(o): return o is Tank and o.is_order())
 
@@ -1233,7 +1260,12 @@ func _shoot(path: String) -> void:
 				if not ft.fish.is_empty():
 					break
 			print("FINDS TEST: finds tank #", ft.number, " holds ", ft.fish.map(func(f): return f["variety"]), " discovered ", Game.discovered)
-			hud._open("notices")
+			if args.has("--finds-select-bt"):
+				tool.select(bt)
+			elif args.has("--finds-select"):
+				tool.select(ft)
+			else:
+				hud._open("notices")
 			await get_tree().process_frame
 			await get_tree().process_frame
 	if args.has("--variety-notice"):
@@ -1242,6 +1274,19 @@ func _shoot(path: String) -> void:
 			Game.notify.emit("New variety bred: test fish! (+$40) Open Notices (N) to find it.")
 			Game.notices[-1]["fish"] = int(Game.fish_storage[0]["id"])
 		hud._open("notices")
+	for a in args:
+		if String(a).begins_with("--music-record="):
+			# Test only: record the music bus for N seconds to a WAV next to the screenshot.
+			var secs := float(String(a).substr(15))
+			var rec := AudioEffectRecord.new()
+			AudioServer.add_bus_effect(AudioServer.get_bus_index("Music"), rec)
+			rec.set_recording_active(true)
+			await get_tree().create_timer(secs).timeout
+			rec.set_recording_active(false)
+			var wav := rec.get_recording()
+			var out := path.get_basename() + ".wav"
+			wav.save_to_wav(out)
+			print("MUSIC saved ", out, " ", wav.get_length(), "s")
 	if args.has("--show-test"):
 		# Test only: enter a 5-star fish in six regular shows and print what each win gave.
 		for i in 6:
@@ -1259,6 +1304,37 @@ func _shoot(path: String) -> void:
 					Game.discovered.append(sp + ":" + v)
 					break
 		hud._fish_tab = "Breeding book"
+		hud._open("fish")
+		await get_tree().process_frame
+	if args.has("--star-test"):
+		# Test only: a Star Breeding Tank set to 3★+ guppies with a keeper, and a Top Stars Tank.
+		Game.money += 5000
+		var st = _build_free("tank_star", "back")
+		var tt = _build_free("tank_top", "back")
+		var k: Dictionary = Game.hire("keeper")
+		for spec in [["m", 2], ["m", 4], ["f", 3], ["f", 5], ["f", 1]]:
+			Game.store_fish(Game.new_fish("guppy", spec[1], "red", spec[0]))
+		var top := Game.new_fish("guppy", 4, "blue", "f")
+		top["age"] = 0
+		Game.store_fish(top)
+		print("TOP moved ", house_top_fry([top]), " into ", tt.display_name() if tt != null else "none")
+		if st != null:
+			st.star_want = {"species": "guppy", "variety": "", "stars": 3}
+			st.tender = int(k.get("id", -1))
+			print("STAR filled ", st.star_fill(true), ": ", st.fish.map(func(f): return Data.fish_label(f)))
+			tool.select(st)
+		await get_tree().process_frame
+	if args.has("--fav-test"):
+		# Test only: favourite the first grown fish in storage, try to sell it, and open its close-up.
+		for f in Game.fish_storage:
+			if Data.FishData.is_adult(f):
+				f["fav"] = true
+				print("FAV sell gives $", Game.sell_to_market(int(f["id"])), ", still stored: ", Game.fish_storage.has(f), ", for sale: ", Data.for_sale(f))
+				hud._fish_details(int(f["id"]))
+				break
+		await get_tree().process_frame
+	if args.has("--best-test"):
+		hud._fish_tab = "Best fish"
 		hud._open("fish")
 		await get_tree().process_frame
 	if args.has("--takeout-test"):
@@ -1753,6 +1829,9 @@ func to_save() -> Dictionary:
 			e["callout"] = o.callout
 			e["breed_days"] = o.breed_days
 			e["num"] = o.number
+			if o.is_star():
+				e["star_want"] = o.star_want.duplicate()
+				e["tender"] = o.tender
 		elif o is Shelf:
 			e["slots"] = o.to_save()
 		elif o is BowlShelf:
@@ -1772,6 +1851,10 @@ func _restore(w: Dictionary) -> void:
 			o.breed_days = int(e.get("breed_days", 0))
 			if int(e.get("num", 0)) > 0:
 				o.set_number(int(e["num"]))
+			var sw: Dictionary = e.get("star_want", {})
+			if Data.SPECIES.has(sw.get("species", "")):
+				o.star_want = sw
+			o.tender = int(e.get("tender", -1))
 			o.dirt = float(e.get("dirt", 0.0))
 			o.issue = String(e.get("issue", ""))
 			o.set_theme(String(e.get("theme", "")), true)

@@ -32,6 +32,11 @@ static func _write() -> void:
 		f.close()
 
 
+## Save settings kept in the profile (like the music volume).
+static func save_settings() -> void:
+	_write()
+
+
 ## Ids of every challenge beaten.
 static func beaten() -> Array:
 	return data()["challenges"].keys().filter(func(id): return Challenges.LIST.has(id))

@@ -24,6 +24,8 @@ const C_ACCENT := Color("#f5a524")
 const C_GOOD := Color("#7ee08a")
 const C_BAD := Color("#ff7a6b")
 const C_TEXT := Color("#f2f7f8")
+## Build menu: things that only go in the back room.
+const C_BACKROOM := Color("#ff9440")
 
 var world: Node
 
@@ -52,6 +54,10 @@ var _send_to: Node = null
 var _pop_scope := "month"
 ## Breeding tank panel: only list fish that can breed with the ones already in it.
 var _breed_match := true
+## Fish panel > Best fish filters.
+var _best_species := ""
+var _best_by_variety := false
+var _best_adults := true
 var _notices_btn: Button
 ## Fish market picks per species: {"variety", "sex", "stars"}.
 var _market := {}
@@ -800,8 +806,15 @@ func _build_panel() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = locked or not Game.can_afford(int(def["cost"]))
 		b.tooltip_text = _item_blurb(def)
+		if Array(def["rooms"]) == ["back"]:
+			# Back-room-only things in orange, so you know where they go.
+			for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+				b.add_theme_color_override(st, C_BACKROOM)
+			b.add_theme_color_override("font_disabled_color", C_BACKROOM.darkened(0.4))
 		_small(_side_box, ("Win %s (Challenge) to unlock. " % Profile.unlocked_by(id) if locked else "") + _item_blurb(def))
-	_small(_side_box, "\nClick to place, R to turn, right click to stop.\nClick anything you've built to move, turn or sell it.")
+	var key := _small(_side_box, "\nOrange names: back room only.")
+	key.add_theme_color_override("font_color", C_BACKROOM)
+	_small(_side_box, "Click to place, R to turn, right click to stop.\nClick anything you've built to move, turn or sell it.")
 
 
 func _item_blurb(def: Dictionary) -> String:
@@ -809,6 +822,14 @@ func _item_blurb(def: Dictionary) -> String:
 	match def["kind"]:
 		"tank":
 			return "Holds %d fish. Base appeal %d. Costs $%d/month to run. %s" % [def["capacity"], int(def["appeal"]), int(def.get("upkeep", 0)), rooms]
+		"breeding" when def.get("star", false):
+			return "Pick a breed and star rating: it fills itself with the best pair you own that match, and a Fish Keeper can be assigned to tend it. Fry go to the holding tank. %s only" % rooms
+		"holding" when def.get("finds", false):
+			return "Holds %d fish. The first fry of any variety you've never bred go straight in here and stay until you move them. %s only" % [def["capacity"], rooms]
+		"holding" when def.get("keep", false) and not def.get("top", false):
+			return "Holds %d fish. Park fish here while you decide: they grow, but don't breed and can't be sold or taken until you move them. %s only" % [def["capacity"], rooms]
+		"holding" when def.get("top", false):
+			return "Holds %d fish. New 4★ and 5★ fry go straight in here and stay until you move them, so they never get sold. %s only" % [def["capacity"], rooms]
 		"breeding":
 			return "Breeds a pair of fish into fry every %d days. %s only" % [int(def.get("breed_days", Data.BREED_DAYS)), rooms]
 		"holding":
@@ -950,7 +971,7 @@ func _order_panel() -> void:
 func _fish_panel() -> void:
 	var tabs := HBoxContainer.new()
 	_side_box.add_child(tabs)
-	for tab in ["Storage", "Retired", "Breeding book"]:
+	for tab in ["Storage", "Best fish", "Retired", "Breeding book"]:
 		var b := _button(tabs, tab, func():
 			_fish_tab = tab
 			_refresh_side())
@@ -961,6 +982,9 @@ func _fish_panel() -> void:
 		return
 	if _fish_tab == "Retired":
 		_retired_panel()
+		return
+	if _fish_tab == "Best fish":
+		_best_panel()
 		return
 	_heading(_side_box, "Fish storage (back room)")
 	if Game.fish_storage.is_empty():
@@ -974,7 +998,7 @@ func _fish_panel() -> void:
 		var r := _card(_side_box)
 		r.add_child(_fish_pic(f))
 		var price: String = "" if not FishData.is_adult(f) else "\n$%d" % Data.fish_price(f)
-		_wrap_label(r, Data.fish_label(f) + price)
+		_tip(_wrap_label(r, Data.fish_label(f) + price), f)
 		if Game.can_enter(f):
 			_button(r, "Enter\nshow", func():
 				Game.enter_show(Game.take_stored_fish(int(f["id"])))
@@ -1066,7 +1090,7 @@ func _pile_rows(box: Control, list: Array, for_tank: Node, refresh: Callable, si
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r.add_child(col)
-		_wrap_label(col, text)
+		_tip(_wrap_label(col, text), f)
 		var btns := HFlowContainer.new()
 		btns.add_theme_constant_override("h_separation", 4)
 		btns.add_theme_constant_override("v_separation", 4)
@@ -1818,6 +1842,8 @@ func _tank_section(tank: Node) -> void:
 			_refresh_selection())
 		_sel_box.add_child(th)
 		_small(_sel_box, Data.TANK_THEMES[tank.theme]["desc"])
+	if tank.is_star():
+		_star_ui(tank)
 	if tank.is_breeding():
 		_button(_sel_box, "Breeding forecast", func(): _breeding_forecast(tank))
 	if tank.is_holding() and not tank.fish.is_empty():
@@ -1842,9 +1868,10 @@ func _tank_section(tank: Node) -> void:
 		if sexes.size() == 1 or tank.is_pair():
 			want_sex = "f" if sexes.has("m") else "m"
 		var mc := CheckBox.new()
-		mc.text = "Only fish that can breed with these (%s%s)" % [", ".join(PackedStringArray(kinds.keys().map(func(k): return Data.SPECIES[k]["name"]))),
+		mc.text = "Only mates for these (%s%s)" % [", ".join(PackedStringArray(kinds.keys().map(func(k): return Data.SPECIES[k]["name"]))),
 			"" if want_sex == "" else (" ♀" if want_sex == "f" else " ♂")]
 		mc.button_pressed = _breed_match
+		mc.tooltip_text = "Only list fish that can breed with the ones already in this tank (same species, and the other sex while it has only one)"
 		mc.toggled.connect(func(on):
 			_breed_match = on
 			_refresh_selection())
@@ -1856,6 +1883,13 @@ func _tank_section(tank: Node) -> void:
 		_small(_sel_box, "No fish that can breed with these in storage or holding tanks. Untick the box to see every fish." if matching else "No fish in storage or holding tanks. Order fish or breed them.")
 	var full: bool = tank.fish.size() >= tank.capacity()
 	var sorted: Array = _filtered_storage(_sel_box, pool) if takes_in and not pool.is_empty() else []
+	# Fish waiting in a New Variety or Top Stars Tank come first: they're why you're here.
+	var special := func(f):
+		var h: Node = _holder_of(f)
+		return h != null and (h.is_finds() or h.is_top())
+	var firsts: Array = sorted.filter(special)
+	if not firsts.is_empty():
+		sorted = firsts + sorted.filter(func(f): return not special.call(f))
 	if not sorted.is_empty():
 		var room: int = tank.capacity() - tank.fish.size()
 		var n := mini(room, sorted.size())
@@ -1893,7 +1927,7 @@ func _tank_section(tank: Node) -> void:
 		var r := _card(_sel_box)
 		r.add_child(_fish_pic(f))
 		var price: String = "\n$%d" % tank.price_of(f) if priced and FishData.is_adult(f) else ""
-		_wrap_label(r, Data.fish_label(f) + price)
+		_tip(_wrap_label(r, Data.fish_label(f) + price), f)
 		if dest != null:
 			var mb := _button(r, "Move\nto #%d" % dest.number, func(): send.call([f]))
 			mb.disabled = dest_room <= 0 or not dest.accepts(f)
@@ -1938,8 +1972,9 @@ func _tank_section(tank: Node) -> void:
 	var one_match := func(f):
 		var r := _card(_sel_box)
 		r.add_child(_fish_pic(f, tank))
-		var where: String = "\n(holding tank)" if _holder_of(f) != null else ""
-		_wrap_label(r, Data.fish_label(f) + where)
+		var hold: Node = _holder_of(f)
+		var where: String = "\n(in %s)" % hold.display_name() if hold != null else ""
+		_tip(_wrap_label(r, Data.fish_label(f) + where), f)
 		var b := _button(r, "Put\nin", func(): put_in.call([f]))
 		b.disabled = full
 	var pile_match := func(r, fs):
@@ -2108,6 +2143,88 @@ func _move_to_tank(list: Array, tank: Node) -> int:
 		world.objects_changed()
 		Game.fish_changed.emit()
 	return moved
+
+
+## Star Breeding Tank: pick the breed and stars, and the keeper who tends it.
+func _star_ui(tank: Node) -> void:
+	_heading(_sel_box, "Star breeding", 16)
+	_small(_sel_box, "Pick a breed and the lowest star rating. The tank fills itself with the best ♂ and ♀ you own that match (from storage and holding tanks). Its fry go to the holding tank, like a Pair tank.")
+	var want: Dictionary = tank.star_want
+	var species: Array = Data.SPECIES.keys().filter(func(s): return FishData.VARIETIES.has(s))
+	var sp := OptionButton.new()
+	sp.focus_mode = Control.FOCUS_NONE
+	sp.add_item("Choose a breed…")
+	for s in species:
+		sp.add_item(Data.SPECIES[s]["name"])
+		if want.get("species", "") == s:
+			sp.select(sp.item_count - 1)
+	sp.item_selected.connect(func(i):
+		tank.star_want = {} if i == 0 else {"species": species[i - 1], "variety": "", "stars": int(want.get("stars", 0))}
+		tank.star_fill(true)
+		_refresh_selection())
+	_sel_box.add_child(sp)
+	if want.is_empty():
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_sel_box.add_child(row)
+	var vids: Array = FishData.VARIETIES[want["species"]].keys().filter(func(v): return Genetics.is_unlocked(want["species"], v, Game.unlocked))
+	var vb := OptionButton.new()
+	vb.focus_mode = Control.FOCUS_NONE
+	vb.add_item("Any variety")
+	for v in vids:
+		vb.add_item(FishData.variety(want["species"], v)["name"])
+		if want.get("variety", "") == v:
+			vb.select(vb.item_count - 1)
+	vb.item_selected.connect(func(i):
+		tank.star_want["variety"] = "" if i == 0 else vids[i - 1]
+		tank.star_fill(true)
+		_refresh_selection())
+	row.add_child(vb)
+	var stb := OptionButton.new()
+	stb.focus_mode = Control.FOCUS_NONE
+	stb.add_item("Any stars")
+	for s in range(1, 6):
+		stb.add_item("%d★ or better" % s)
+	stb.select(clampi(int(want.get("stars", 0)), 0, 5))
+	stb.item_selected.connect(func(i):
+		tank.star_want["stars"] = i
+		tank.star_fill(true)
+		_refresh_selection())
+	row.add_child(stb)
+	# Who's in it now, or what's missing.
+	for sex in ["m", "f"]:
+		var cur: Array = tank.fish.filter(func(g): return g.get("sex", "m") == sex)
+		if cur.is_empty():
+			_small(_sel_box, "No matching %s in storage or your holding tanks yet." % ("male ♂" if sex == "m" else "female ♀"))
+	_button(_sel_box, "Put in the best pair I own", func():
+		var n: int = tank.star_fill(true)
+		toast("Moved %d fish in" % n if n > 0 else "Already the best pair you own")
+		_refresh_selection())
+	# The keeper who tends it.
+	var keepers: Array = Game.staff.filter(func(s): return s["role"] == "keeper")
+	var kb := OptionButton.new()
+	kb.focus_mode = Control.FOCUS_NONE
+	kb.fit_to_longest_item = false
+	kb.clip_text = true
+	kb.add_item("Keeper: nobody assigned")
+	for k in keepers:
+		var others: Array = world.objects().filter(func(o): return o is Tank and o != tank and o.is_star() and o.tender == int(k["id"]))
+		kb.add_item("Keeper: %s%s" % [k["name"], "  (also tends %s)" % others[0].display_name() if not others.is_empty() else ""])
+		if int(k["id"]) == tank.tender:
+			kb.select(kb.item_count - 1)
+	kb.item_selected.connect(func(i):
+		tank.tender = -1 if i == 0 else int(keepers[i - 1]["id"])
+		if tank.tender >= 0:
+			tank.star_fill(true)
+		_refresh_selection())
+	_sel_box.add_child(kb)
+	if keepers.is_empty():
+		_small(_sel_box, "Hire a Fish Keeper (Staff) to tend this tank.")
+	elif tank.tender_info().is_empty():
+		_small(_sel_box, "Assign a keeper and they look after this tank first: they clean it whenever it gets even a little dirty (clean water gives every brood its best chance), and every day they swap in a better ♂ or ♀ as soon as you own one.")
+	else:
+		_small(_sel_box, "%s looks after this tank first: they keep the water spotless, and every day they swap in a better ♂ or ♀ as soon as you own one." % tank.tender_info()["name"])
 
 
 ## Fish that can be moved into `target`: everything in storage plus the fish in holding tanks
@@ -2286,12 +2403,43 @@ func _fish_pic(f: Dictionary, for_tank: Node = null, size: Vector2 = Vector2(58,
 	var icon := FishIcon.make(f, size)
 	icon.mouse_filter = Control.MOUSE_FILTER_STOP
 	icon.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	icon.tooltip_text = "Click for a closer look"
+	icon.tooltip_text = _fish_tip(f) + "\n\nClick for a closer look"
 	var id := int(f["id"])
 	icon.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			_fish_details(id, for_tank))
 	return icon
+
+
+## What the symbols on a fish mean, for its hover tip.
+func _fish_tip(f: Dictionary) -> String:
+	var lines: Array = []
+	var t: Dictionary = Genetics.ensure_traits(f)
+	lines.append("%s  %d star%s: quality %d (Size %d, Fins %d, Colour %d)" % [Data.stars_text(int(f["stars"])), int(f["stars"]),
+		"" if int(f["stars"]) == 1 else "s", int(round(Genetics.quality(f))), int(t["size"]), int(t["fins"]), int(t["colour"])])
+	lines.append("♂  male" if f.get("sex", "m") == "m" else "♀  female")
+	if not FishData.is_adult(f):
+		lines.append("Fry: grows up in %d days" % (FishData.ADULT_AGE - int(f.get("age", 0))))
+	if int(f.get("ribbon", 0)) > 0:
+		lines.append("✿  show ribbon%s: placed in the top three %d time%s" % ["" if int(f["ribbon"]) == 1 else "s", int(f["ribbon"]), "" if int(f["ribbon"]) == 1 else "s"])
+	if f.get("fav", false):
+		lines.append("♥  favourite: never sold (un-favourite it in its close-up)")
+	elif not Data.for_sale(f):
+		lines.append("⚑  kept back: customers can't buy it")
+	if f.get("new_find", false):
+		lines.append("✦  new: a variety you'd never bred before")
+	if FishData.is_adult(f) and FishData.days_left(f) <= FishData.OLD_WARN_DAYS:
+		lines.append("⚠  getting old: %d days left" % FishData.days_left(f))
+	if String(f.get("nick", "")) != "":
+		lines.append("“%s”: its name" % f["nick"])
+	return "\n".join(PackedStringArray(lines))
+
+
+## Give a fish's text the same hover tip as its picture.
+func _tip(c: Control, f: Dictionary) -> Control:
+	c.tooltip_text = _fish_tip(f)
+	c.mouse_filter = Control.MOUSE_FILTER_PASS
+	return c
 
 
 ## Where a fish is: [fish, tank] (tank null when it's in storage), or [] if it's gone.
@@ -2398,7 +2546,9 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 		sells = "Not for sale (Hall of Fame)"
 	elif adult:
 		sells = "$%d" % (home.price_of(f) if home != null and not home.is_breeding() and not home.is_holding() else Data.fish_price(f))
-		if not Data.for_sale(f):
+		if f.get("fav", false):
+			sells = "Never: a favourite ♥"
+		elif not Data.for_sale(f):
 			sells += "  ·  kept back ⚑ (customers can't buy it)"
 	var life := ""
 	if retired:
@@ -2471,7 +2621,7 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 	if home != null:
 		_button(row2, "Take out", func():
 			_after_fish_move(_take_out(home, [id]), id)).tooltip_text = "Into a holding tank with room (or storage if none)"
-	elif adult:
+	elif adult and not f.get("fav", false):
 		_button(row2, "Sell to the market ($%d)" % Data.market_buy_price(f), func():
 			var got := Game.sell_to_market(id)
 			toast("%s sold to the market for $%d" % [fname, got])
@@ -2482,7 +2632,17 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 			Game.enter_show(Game.take_stored_fish(id))
 			_modal.visible = false
 			_refresh_side())
-	if adult and home is Tank and not home.is_breeding() and not home.is_holding() and not home.in_hall():
+	var fv := _button(row2, "♥ Favourite" if f.get("fav", false) else "♡ Favourite", func():
+		f["fav"] = not f.get("fav", false)
+		toast("%s is %s" % [fname, "a favourite ♥: it can't be sold" if f["fav"] else "no longer a favourite"])
+		Game.add_log("fish", "%s %s" % [fname, "made a favourite" if f["fav"] else "un-favourited"])
+		Game.fish_changed.emit()
+		world.objects_changed()
+		_fish_details(id, for_tank))
+	fv.tooltip_text = "A favourite can't be sold: not to customers, the market, branches, or auto-stock. Click again to un-favourite."
+	if f.get("fav", false):
+		fv.add_theme_color_override("font_color", Color("#ff7aa8"))
+	if adult and home is Tank and not home.is_breeding() and not home.is_holding() and not home.in_hall() and not f.get("fav", false):
 		var kb := _button(row2, "Put up for sale" if not Data.for_sale(f) else "Keep (not for sale) ⚑", func():
 			f["keep"] = Data.for_sale(f)
 			toast("%s is %s" % [fname, "kept back: customers can't buy it" if f["keep"] else "for sale again"])
@@ -2529,6 +2689,78 @@ func _confirm_retire(id: int) -> void:
 	no.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	no.custom_minimum_size.y = 36
 	_pop(_modal)
+
+
+## Fish panel > Best fish: your best fish of each breed, wherever they are.
+func _best_panel() -> void:
+	_heading(_side_box, "Best fish")
+	_small(_side_box, "Your best fish of each breed, by quality (the average of Size, Fins and Colour), from storage and every tank. Click a picture to see it up close.")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_side_box.add_child(row)
+	var species: Array = Data.SPECIES.keys().filter(func(s): return FishData.VARIETIES.has(s))
+	var sp := OptionButton.new()
+	sp.focus_mode = Control.FOCUS_NONE
+	sp.add_item("All breeds")
+	for s in species:
+		sp.add_item(Data.SPECIES[s]["name"])
+		if _best_species == s:
+			sp.select(sp.item_count - 1)
+	sp.item_selected.connect(func(i):
+		_best_species = "" if i == 0 else species[i - 1]
+		_refresh_side())
+	row.add_child(sp)
+	var bv := CheckBox.new()
+	bv.text = "Each variety"
+	bv.button_pressed = _best_by_variety
+	bv.toggled.connect(func(on):
+		_best_by_variety = on
+		_refresh_side())
+	row.add_child(bv)
+	var ad := CheckBox.new()
+	ad.text = "Adults only"
+	ad.button_pressed = _best_adults
+	ad.toggled.connect(func(on):
+		_best_adults = on
+		_refresh_side())
+	row.add_child(ad)
+	# Every fish you have, and where it is.
+	var all: Array = []
+	for f in Game.fish_storage:
+		all.append([f, null])
+	for o in world.objects():
+		if o is Tank and not o.in_hall():
+			for f in o.fish:
+				all.append([f, o])
+	var groups := {}
+	for pair in all:
+		var f: Dictionary = pair[0]
+		if (_best_species != "" and f["species"] != _best_species) or (_best_adults and not FishData.is_adult(f)):
+			continue
+		var key: String = f["species"] + (":" + String(f["variety"]) if _best_by_variety else "")
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(pair)
+	if groups.is_empty():
+		_small(_side_box, "No fish to show.")
+	var keys: Array = groups.keys()
+	keys.sort()
+	var top := 1 if _best_by_variety else 3
+	for key in keys:
+		var list: Array = groups[key]
+		list.sort_custom(func(a, b): return Genetics.quality(a[0]) > Genetics.quality(b[0]))
+		var f0: Dictionary = list[0][0]
+		var title: String = Data.SPECIES[f0["species"]]["name"] if not _best_by_variety else FishData.full_name({"species": f0["species"], "variety": f0["variety"]}, Data.SPECIES[f0["species"]]["name"])
+		_heading(_side_box, "%s  (%d)" % [title, list.size()], 15)
+		for i in mini(top, list.size()):
+			var f: Dictionary = list[i][0]
+			var home: Node = list[i][1]
+			var t: Dictionary = Genetics.ensure_traits(f)
+			var r := _card(_side_box)
+			r.add_child(_fish_pic(f))
+			var l := _wrap_label(r, "%s  %s\nSize %d · Fins %d · Colour %d  (quality %d)\n%s" % [Data.fish_label(f), "♂" if f.get("sex", "m") == "m" else "♀",
+				int(t["size"]), int(t["fins"]), int(t["colour"]), int(round(Genetics.quality(f))), "In storage" if home == null else "In " + _tank_name(home)])
+			_tip(l, f)
 
 
 func _retired_panel() -> void:
@@ -3305,6 +3537,28 @@ func _game_menu() -> void:
 		b.disabled = desc == ""
 		b.custom_minimum_size.y = 40
 	_small(v, "The game autosaves at the end of every month.")
+	var mrow := HBoxContainer.new()
+	mrow.add_theme_constant_override("separation", 10)
+	v.add_child(mrow)
+	var ml := Label.new()
+	ml.text = "Music volume"
+	mrow.add_child(ml)
+	var ms := HSlider.new()
+	ms.min_value = 0.0
+	ms.max_value = 1.0
+	ms.step = 0.05
+	ms.value = Music.volume()
+	ms.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ms.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ms.custom_minimum_size.x = 200
+	mrow.add_child(ms)
+	var mv := Label.new()
+	mv.text = "Off" if ms.value <= 0.0 else "%d%%" % int(round(ms.value * 100))
+	mv.custom_minimum_size.x = 44
+	mrow.add_child(mv)
+	ms.value_changed.connect(func(x):
+		Music.set_volume(x)
+		mv.text = "Off" if x <= 0.0 else "%d%%" % int(round(x * 100)))
 	var ng := _button(v, "New game", world.new_game)
 	ng.custom_minimum_size.y = 40
 	var q := _button(v, "Quit to desktop", func(): get_tree().quit())

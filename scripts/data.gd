@@ -79,6 +79,15 @@ const ITEMS := {
 	"tank_finds": {"name": "New Variety Tank", "cat": "Tanks", "cost": 300, "size": Vector2(1.5, 0.75),
 		"kind": "holding", "keep": true, "finds": true, "capacity": 8, "upkeep": 12, "appeal": 0.0, "height": 1.25,
 		"paint": Color("#e05a9a"), "rooms": ["back"]},
+	# Pick a breed and star rating: it keeps itself stocked with the best pair you own that match.
+	# A Fish Keeper can be assigned to tend it. Its fry go to the holding tank, like a Pair tank. Gold.
+	"tank_star": {"name": "Star Breeding Tank", "cat": "Tanks", "cost": 500, "size": Vector2(1.0, 0.5),
+		"kind": "breeding", "pair": true, "star": true, "capacity": 2, "upkeep": 12, "appeal": 0.0, "height": 1.1,
+		"paint": Color("#d9a520"), "rooms": ["back"]},
+	# New 4- and 5-star fry go straight in here and stay until you move them (never sold). Purple.
+	"tank_top": {"name": "Top Stars Tank", "cat": "Tanks", "cost": 300, "size": Vector2(1.5, 0.75),
+		"kind": "holding", "keep": true, "top": true, "capacity": 8, "upkeep": 12, "appeal": 0.0, "height": 1.25,
+		"paint": Color("#8a63e8"), "rooms": ["back"]},
 	"tank_pair": {"name": "Pair Breeding Tank", "cat": "Tanks", "cost": 200, "size": Vector2(1.0, 0.5),
 		"kind": "breeding", "pair": true, "capacity": 2, "upkeep": 8, "appeal": 0.0, "height": 1.1,
 		"paint": Color("#3fb85a"), "rooms": ["back"]},
@@ -354,7 +363,7 @@ static func fish_label(f: Dictionary) -> String:
 			"" if FishData.ADULT_AGE - int(f.get("age", 0)) == 1 else "s"]
 	var ribbon := "  ✿" if int(f.get("ribbon", 0)) > 0 else ""
 	var old := "  ⚠" if FishData.days_left(f) <= FishData.OLD_WARN_DAYS else ""
-	var keep := "  ⚑" if not for_sale(f) else ""
+	var keep := "  ♥" if f.get("fav", false) else ("  ⚑" if not for_sale(f) else "")
 	var new := "  ✦ new" if f.get("new_find", false) else ""
 	var nick := "“%s” " % f["nick"] if String(f.get("nick", "")) != "" else ""
 	return "%s %s%s%s%s%s%s" % [stars_text(int(f["stars"])), nick, name, ribbon, keep, new, old]
@@ -363,6 +372,8 @@ static func fish_label(f: Dictionary) -> String:
 ## Whether customers may buy this fish from a display tank. Show winners (a ribbon) are
 ## kept back unless you say otherwise; any fish can be marked "keep" from its close-up.
 static func for_sale(f: Dictionary) -> bool:
+	if f.get("fav", false):
+		return false  # a favourite is never sold
 	return not bool(f.get("keep", int(f.get("ribbon", 0)) > 0))
 
 
