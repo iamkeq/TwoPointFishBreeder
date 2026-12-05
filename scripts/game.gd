@@ -1638,6 +1638,19 @@ func challenge_days_left() -> int:
 	return maxi(0, challenge_deadline() - abs_day)
 
 
+## After a challenge ends (won or lost): carry on this shop in free play, with the normal
+## goals and no challenge on screen. The win (and its unlock) is already in the profile.
+func leave_challenge() -> void:
+	if challenge == "":
+		return
+	add_log("notice", "Left the %s challenge for free play" % challenge_def().get("name", challenge))
+	challenge = ""
+	challenge_state = ""
+	challenge_fail = ""
+	goals_changed.emit()
+	fish_changed.emit()
+
+
 ## Every challenge goal met right now?
 func challenge_met() -> bool:
 	for g in challenge_def().get("goals", []):

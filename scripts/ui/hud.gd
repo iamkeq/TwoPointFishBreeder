@@ -4200,17 +4200,31 @@ func _challenge_popup(won: bool) -> void:
 			_small(v, Challenges.fail_text(Game.challenge_fail, Game.challenge_def()) + ".")
 		for g in ch["goals"]:
 			_small(v, "%s: %s of %s" % [g[2], _commas(int(Game.stat_value(g[0]))), _commas(int(g[1]))])
-	var keep := _button(v, "Keep playing this shop", func():
+	_small(v, "What now?")
+	var keep := _button(v, "Keep playing this shop in free play", func():
+		Game.leave_challenge()
 		_modal.visible = false
+		_steps.set_meta("key", "")
+		_update_steps()
+		_update_challenge_btn()
+		_refresh_side()
 		Game.set_speed(1))
 	keep.custom_minimum_size.y = 40
+	keep.tooltip_text = "The challenge's rules are lifted and you're back to the normal goals"
+	_small(v, "Free play: the challenge's rules are lifted and the normal goals come back.")
 	if not won:
-		var again := _button(v, "Try again", func():
+		var again := _button(v, "Try this challenge again", func():
 			Game.retry_challenge = Game.challenge
 			world.new_game())
 		again.custom_minimum_size.y = 40
-	var other := _button(v, "Choose another challenge", world.new_game)
+	var other := _button(v, "End this game", world.new_game)
 	other.custom_minimum_size.y = 40
+	other.tooltip_text = "Back to the start screen to pick another challenge or free play"
+	_small(v, "End this game: back to the start screen to pick another challenge or free play. Save first (Menu) if you want to come back to this shop.")
+	# Wrapped lines measured at their full width, so the pop-up isn't padded out below.
+	for l in v.find_children("*", "Label", true, false):
+		if (l as Label).autowrap_mode != TextServer.AUTOWRAP_OFF:
+			(l as Label).custom_minimum_size.x = 520
 	Game.set_speed(0)
 	_pop(_modal)
 

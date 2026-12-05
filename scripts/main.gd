@@ -1753,6 +1753,22 @@ func _shoot(path: String) -> void:
 				tool.select(o)
 				break
 		await get_tree().process_frame
+	for arg in args:
+		if arg.begins_with("--ch-end="):
+			# Test only: end the current challenge (won / lost); with --ch-keep, pick free play.
+			await get_tree().create_timer(0.5).timeout
+			var won: bool = arg.substr(9) == "won"
+			Game.challenge_state = "won" if won else "failed"
+			if not won:
+				Game.challenge_fail = "broke"
+			Game.challenge_over.emit(won)
+			await get_tree().process_frame
+			await get_tree().create_timer(0.5).timeout
+			if args.has("--ch-keep"):
+				var kb: Button = hud._modal.find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with("Keep playing"))[0]
+				kb.pressed.emit()
+				await get_tree().create_timer(0.5).timeout
+				print("CHEND kept: challenge='", Game.challenge, "' state='", Game.challenge_state, "' modal ", hud._modal.visible, " speed ", Game.speed)
 	if args.has("--userdir"):
 		# Test only: where saves live, and what's there.
 		print("USERDIR ", OS.get_user_data_dir(), " files ", DirAccess.get_files_at("user://"))

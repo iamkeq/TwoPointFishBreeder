@@ -24,6 +24,12 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.18.6
+
+- **What now? after a challenge**: when a challenge is won or lost, a pop-up lets you keep
+  playing the shop in free play (rules lifted, normal goals back), try the challenge again
+  (after a loss), or end the game and go back to the start screen.
+
 ## New in 0.18.5
 
 - **Challenge goals up front**: in a challenge, the top-left box shows the challenge (days
