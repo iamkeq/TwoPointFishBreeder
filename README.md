@@ -24,6 +24,11 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.17.6
+
+- **Fewer Show Tank questions**: a new fry only replaces the Show Tank fish of its species if it
+  scores 3 or more points higher (no more asking about 1 or 2 point gains).
+
 ## New in 0.17.5
 
 - **Show Tank** (Build > Tanks, $600, showroom, back room or Hall of Fame): your best show fish,

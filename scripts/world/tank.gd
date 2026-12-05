@@ -953,7 +953,7 @@ func info_text() -> String:
 	var lines: Array[String] = []
 	lines.append("Fish: %d / %d   ·   running cost $%d/month" % [fish.size(), capacity(), int(def.get("upkeep", 0))])
 	if is_showfish():
-		lines.append("Show tank: your best show fish, one of each species, kept for shows. Never for sale (they still grow old, except in the Hall of Fame). When a fry is born with a show score of %d or more (the rivals' level right now), you're asked if it should go in here, or replace a lower-scoring fish of its species. Your best fish here is entered in shows automatically, and comes back after." % int(Game.rival_strength()))
+		lines.append("Show tank: your best show fish, one of each species, kept for shows. Never for sale (they still grow old, except in the Hall of Fame). When a fry is born with a show score of %d or more (the rivals' level right now), you're asked if it should go in here, or replace the fish of its species here if it scores 3 or more points higher. Your best fish here is entered in shows automatically, and comes back after." % int(Game.rival_strength()))
 		for f in fish:
 			var rib := int(f.get("ribbon", 0))
 			lines.append("  %s: show score %d%s" % [Data.fish_label(f), int(round(Game.show_score(f))), "" if rib == 0 else ", %d ribbon%s" % [rib, "" if rib == 1 else "s"]])

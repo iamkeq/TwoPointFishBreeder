@@ -677,8 +677,13 @@ func show_fish_of(species: String) -> Array:
 	return best
 
 
+## A fry must beat the Show Tank fish of its species by this many show points to be offered.
+const SHOW_OFFER_GAIN := 3
+
+
 ## New fry: the best of each species with a show score at the rivals' level is offered a
-## place in a Show Tank, if it has room for that species or would beat the one already there.
+## place in a Show Tank, if it has room for that species or would beat the one already there
+## by SHOW_OFFER_GAIN points or more.
 func offer_show_fry(fry: Array) -> int:
 	var tanks := show_tanks()
 	if tanks.is_empty() or Game.autoplay:
@@ -695,7 +700,7 @@ func offer_show_fry(fry: Array) -> int:
 		if find_fish(int(f["id"])).is_empty():
 			continue
 		var cur := show_fish_of(sp)
-		if not cur.is_empty() and Game.show_score(f) <= Game.show_score(cur[0]):
+		if not cur.is_empty() and roundi(Game.show_score(f)) - roundi(Game.show_score(cur[0])) < SHOW_OFFER_GAIN:
 			continue
 		if cur.is_empty() and not tanks.any(func(t): return t.fish.size() < t.capacity()):
 			continue
@@ -1510,6 +1515,14 @@ func _shoot(path: String) -> void:
 		for x in [fg, fgold, weak]:
 			Game.store_fish(x)
 		print("SHOWTANK offers made: ", offer_show_fry([fg, fgold, weak]), " (weak neon score ", Game.show_score(weak), ")")
+		for gain in [2, 3]:
+			var twin: Dictionary = mk.call("guppy", 3, 0, 0)
+			var tr: Dictionary = preload("res://scripts/genetics.gd").ensure_traits(old_g).duplicate()
+			for k in tr:
+				tr[k] = float(tr[k]) + gain
+			twin["traits"] = tr
+			Game.store_fish(twin)
+			print("SHOWTANK guppy +", Game.show_score(twin) - Game.show_score(old_g), " offers: ", offer_show_fry([twin]))
 		Game.show_number = 1
 		Game._run_show()
 		print("SHOWTANK show entered ", Game.last_show.get("fish_id", -1), " (old guppy ", old_g["id"], "), came home to ", Game.last_show.get("home", "?"), "; tank has it: ", sh.fish.has(old_g))
