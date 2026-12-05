@@ -320,13 +320,13 @@ const LOANS := {
 }
 ## Plots you can buy to grow the shop (see layout.gd). Each also adds to the monthly rent.
 const PLOTS := {
-	"west": {"name": "West wing", "cost": 9000, "rent": 120, "desc": "3 bays more width on the left, for both rooms."},
-	"east": {"name": "East wing", "cost": 9000, "rent": 120, "desc": "3 bays more width on the right, for both rooms."},
-	"back": {"name": "Rear extension", "cost": 12000, "rent": 150, "desc": "3 bays more depth for the back room."},
-	"west2": {"name": "Far west wing", "cost": 16000, "rent": 180, "needs": "west", "desc": "3 more bays on the left, past the west wing."},
-	"east2": {"name": "Far east wing", "cost": 16000, "rent": 180, "needs": "east", "desc": "3 more bays on the right, past the east wing (the Hall of Fame moves out with it)."},
-	"back2": {"name": "Second rear extension", "cost": 20000, "rent": 220, "needs": "back", "desc": "3 more bays of back room behind the rear extension."},
-	"hall": {"name": "Hall of Fame", "cost": 6000, "rent": 80, "desc": "A room off the showroom for your best fish and your show trophies (trophy cabinets and fish bowls also work in the showroom). Fish in it never grow old and its tanks never get dirty. Customers come to see it."},
+	"west": {"name": "West wing", "cost": 4500, "rent": 120, "desc": "3 bays more width on the left, for both rooms."},
+	"east": {"name": "East wing", "cost": 4500, "rent": 120, "desc": "3 bays more width on the right, for both rooms."},
+	"back": {"name": "Rear extension", "cost": 6000, "rent": 150, "desc": "3 bays more depth for the back room."},
+	"west2": {"name": "Far west wing", "cost": 8000, "rent": 180, "needs": "west", "desc": "3 more bays on the left, past the west wing."},
+	"east2": {"name": "Far east wing", "cost": 8000, "rent": 180, "needs": "east", "desc": "3 more bays on the right, past the east wing (the Hall of Fame moves out with it)."},
+	"back2": {"name": "Second rear extension", "cost": 10000, "rent": 220, "needs": "back", "desc": "3 more bays of back room behind the rear extension."},
+	"hall": {"name": "Hall of Fame", "cost": 3000, "rent": 80, "desc": "A room off the showroom for your best fish and your show trophies (trophy cabinets and fish bowls also work in the showroom). Fish in it never grow old and its tanks never get dirty. Customers come to see it."},
 }
 
 ## After this many months of trading the bank will lend again, up to EXTRA_LOANS more times.

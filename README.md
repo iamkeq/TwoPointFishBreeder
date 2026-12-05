@@ -24,6 +24,15 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.17.1
+
+- **Show fish are safe**: a fish you enter in a show comes home kept off sale (⚑), placed or
+  not, so auto-stock can't put it out for a customer to buy. Prize fish and a newly unlocked
+  pair are kept too. Open the fish and click Put up for sale if you want to sell it.
+- **Cheaper expansions**: land is half price. Wings $4,500, rear extension $6,000, far wings
+  $8,000, second rear extension $10,000, Hall of Fame $3,000. Rent is unchanged.
+- Speedrun and Empire Builder keep their old land prices, so they're no easier.
+
 ## New in 0.17.0
 
 - Background music: soft, relaxed music the game makes itself (it never repeats exactly). Menu > Music volume (0 turns it off).

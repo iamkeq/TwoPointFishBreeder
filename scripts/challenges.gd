@@ -101,8 +101,8 @@ const LIST := {
 		"desc": "Beat the fancy breeders with an ordinary fish. The rivals at these shows are a lot better than usual.",
 		"goals": [["underdog_wins", 1, "Win a show with a common-variety fish"]]},
 	"speedrun": {"stars": 5, "name": "Speedrun", "days": 90, "perk": "expansion_10", "unlock": "gold_plant",
-		"rules": {"plot_price_mult": 0.67},
-		"desc": "Grow fast: buy a new wing within 3 months. Land is a third cheaper (a side wing is about $6,000).",
+		"rules": {"plot_price_mult": 1.3333},
+		"desc": "Grow fast: buy a new wing within 3 months. Land costs a third more here (a side wing is $6,000).",
 		"goals": [["wings", 1, "Buy a wing or rear extension (Expand; the Hall of Fame doesn't count)"]]},
 	"ironman": {"stars": 2, "name": "Ironman", "days": 360, "survive": true, "rules": {"speed_lock": true}, "unlock": "gilded_goldfish",
 		"desc": "One full year at normal speed: no pausing, no fast-forward.", "goals": []},
@@ -117,8 +117,8 @@ const LIST := {
 		"desc": "Fish food, filters, plushies: sell, sell, sell.",
 		"goals": [["items_sold", 600, "Sell 600 supplies and gifts"]]},
 	"empire": {"stars": 5, "name": "Empire Builder", "days": 360, "unlock": "gold_statue",
-		"rules": {"loan": "small", "plot_price_mult": 0.7},
-		"desc": "Grow the shop into something big. You start with the small loan, and land is 30% cheaper.",
+		"rules": {"loan": "small", "plot_price_mult": 1.4},
+		"desc": "Grow the shop into something big. You start with the small loan, and land costs 40% more here.",
 		"goals": [["plots", 3, "Own 3 plots of land (Expand)"]]},
 	"hall_famer": {"stars": 4, "name": "Hall of Famer", "days": 360, "unlock": "gold_tank_medium",
 		"desc": "Win ribbons and retire the winners in style.",
@@ -235,7 +235,8 @@ static func rules_text(c: Dictionary) -> Array:
 	if r.has("rainbow_kinds"):
 		out.append("Only fish on sale in showroom display tanks count")
 	if r.has("plot_price_mult"):
-		out.append("Plots cost %d%% less" % int(round((1.0 - float(r["plot_price_mult"])) * 100.0)))
+		var m := float(r["plot_price_mult"])
+		out.append(("Plots cost %d%% less" % int(round((1.0 - m) * 100.0))) if m < 1.0 else ("Plots cost %d%% more" % int(round((m - 1.0) * 100.0))))
 	if r.has("payoff_lock_days"):
 		out.append("No early loan payoff for the first %s" % days_text(int(r["payoff_lock_days"])))
 	if r.has("rival_bonus"):

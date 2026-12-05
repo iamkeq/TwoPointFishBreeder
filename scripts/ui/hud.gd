@@ -2949,7 +2949,7 @@ func _place_popup(p: Control) -> void:
 
 func _show_panel() -> void:
 	_heading(_side_box, "Fish shows")
-	_small(_side_box, "A show every %d days, and every 4th is a Grand Show. The top three win money and a trophy. A win sometimes brings a prize fish too (always at a Grand Show), and the results say if you got one. Winning a Grand Show unlocks the next locked variety of the species you entered (and gives you a pair)." % Game.SHOW_EVERY)
+	_small(_side_box, "A show every %d days, and every 4th is a Grand Show. The top three win money and a trophy. A win sometimes brings a prize fish too (always at a Grand Show), and the results say if you got one. Winning a Grand Show unlocks the next locked variety of the species you entered (and gives you a pair). Your fish comes home kept off sale ⚑, placed or not." % Game.SHOW_EVERY)
 	var cls: String = Game.show_class()
 	_heading(_side_box, "%s  (day %d, in %d days)" % [Game.show_title(), Game.next_show_day(), maxi(0, Game.next_show_day() - Game.abs_day)], 16)
 	_small(_side_box, "Entry: " + Game.SHOW_CLASSES[cls]["desc"] + ". Judges score stars first, then how rare the variety is.")
@@ -3021,6 +3021,7 @@ func _show_show_result(r: Dictionary) -> void:
 		b.text = str(int(e["score"]))
 		grid.add_child(b)
 	_small(v, "Prize: " + r["prize"])
+	_small(v, "Your fish is back in storage, kept off sale ⚑ so it won't be sold. To sell it, open it and click Put up for sale.")
 	var fid := int(r.get("fish_id", -1))
 	var fnd := _find_fish(fid) if fid >= 0 else []
 	if not fnd.is_empty() and fnd[1] == null and Game.can_retire(fnd[0]):

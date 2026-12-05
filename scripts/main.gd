@@ -1291,9 +1291,13 @@ func _shoot(path: String) -> void:
 		# Test only: enter a 5-star fish in six regular shows and print what each win gave.
 		for i in 6:
 			Game.show_number = 1
-			Game.show_entry = Game.new_fish("guppy", 5, "normal")
+			Game.show_entry = Game.new_fish("guppy", 5 if i < 5 else 1, "normal")
+			var eid := int(Game.show_entry["id"])
 			Game._run_show()
 			print("SHOW place=", Game.last_show["place"], " prize=", Game.last_show["prize"])
+			for f in Game.fish_storage:
+				if int(f["id"]) == eid:
+					print("  entry back home, for sale: ", Data.for_sale(f), ", auto-stockable: ", auto_stock_match(f, {"species": "*"}))
 			print("  storage now ", Game.fish_storage.size(), ", last two: ", Game.fish_storage.slice(-2).map(func(f): return Game.fish_label(f)))
 		await get_tree().process_frame
 	if args.has("--book-test"):

@@ -1360,17 +1360,23 @@ func _run_show() -> void:
 			if not next.is_empty():
 				unlocked.append(next[0] + ":" + next[1])
 				for sex in ["m", "f"]:
-					fish_storage.append(new_fish(next[0], 3, next[1], sex))
+					var u := new_fish(next[0], 3, next[1], sex)
+					u["keep"] = true  # a newly unlocked pair is never auto-stocked and sold
+					fish_storage.append(u)
 				prizes.append("unlocked %s (a pair is in storage)" % FishData.full_name({"species": next[0], "variety": next[1]}, Data.SPECIES[next[0]]["name"]))
 		if rng.randf() < 0.6 or grand:
 			var gift := _prize_fish(rng, mine["species"])
+			gift["keep"] = true
 			fish_storage.append(gift)
 			prizes.append("a prize fish (in storage): " + fish_label(gift))
 		else:
 			prizes.append("no prize fish this time")
 	result["prize"] = ", ".join(prizes) if not prizes.is_empty() else "nothing this time"
-	# The entry comes home.
+	# The entry comes home, kept off sale (placed or not) so auto-stock doesn't put it out
+	# for a customer to buy. Put it up for sale from its close-up if you want to.
+	mine["keep"] = true
 	fish_storage.append(mine)
+	add_log("fish", "%s came home from the %s (kept, not for sale)" % [fish_label(mine), show_title(n)])
 	show_entry = {}
 	last_show = result
 	fish_changed.emit()
