@@ -66,6 +66,11 @@ var _sel_panel: PanelContainer
 var _sel_box: VBoxContainer
 var _status: Label
 var _toasts: VBoxContainer
+## "A shopper wants your 4★ fish" cards, top middle. Each: customer -> card.
+var _asks: VBoxContainer
+var _ask_cards := {}
+## The speed to go back to once every request is answered (-1: we didn't pause).
+var _ask_resume := -1
 var _report: PanelContainer
 var _start: Control
 ## Start screen: "free" or "challenge", and the three challenges dealt.
@@ -144,6 +149,15 @@ func _ready() -> void:
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toasts.alignment = BoxContainer.ALIGNMENT_BEGIN
 	root.add_child(_toasts)
+	_asks = VBoxContainer.new()
+	_asks.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_asks.offset_top = 124  # under the PAUSED banner
+	_asks.offset_left = -250
+	_asks.offset_right = 250
+	_asks.add_theme_constant_override("separation", 6)
+	root.add_child(_asks)
+	Game.sale_asked.connect(_on_sale_asked)
+	Game.sale_ask_done.connect(_on_sale_ask_done)
 	_report = _panel(root, Control.PRESET_CENTER)
 	_report.custom_minimum_size = Vector2(460, 0)
 	_report.visible = false
@@ -1929,8 +1943,13 @@ func _tank_section(tank: Node) -> void:
 		var price: String = "\n$%d" % tank.price_of(f) if priced and FishData.is_adult(f) else ""
 		_tip(_wrap_label(r, Data.fish_label(f) + price), f)
 		if dest != null:
-			var mb := _button(r, "Move\nto #%d" % dest.number, func(): send.call([f]))
-			mb.disabled = dest_room <= 0 or not dest.accepts(f)
+			var out: Dictionary = _swap_out(dest, f)
+			if not out.is_empty():
+				var sb := _button(r, "Swap\ninto #%d" % dest.number, func(): _move_fish(int(f["id"]), dest, false))
+				sb.tooltip_text = "%s comes out of %s and this one goes in" % [Data.fish_label(out), dest.display_name()]
+			else:
+				var mb := _button(r, "Move\nto #%d" % dest.number, func(): send.call([f]))
+				mb.disabled = dest_room <= 0 or not dest.accepts(f)
 		elif timeout != null:
 			var tb := _button(r, "Time-\nout", func():
 				var got: Dictionary = tank.remove_fish(int(f["id"]))
@@ -1949,10 +1968,14 @@ func _tank_section(tank: Node) -> void:
 		if dest != null:
 			var males: Array = fs.filter(func(x): return x.get("sex", "m") == "m")
 			var females: Array = fs.filter(func(x): return x.get("sex", "m") != "m")
-			if not males.is_empty():
-				_button(r, "Move 1 ♂ to #%d" % dest.number, func(): send.call([males[0]])).disabled = dest_room <= 0 or not dest.accepts(males[0])
-			if not females.is_empty():
-				_button(r, "Move 1 ♀ to #%d" % dest.number, func(): send.call([females[0]])).disabled = dest_room <= 0 or not dest.accepts(females[0])
+			for grp in [[males, "♂"], [females, "♀"]]:
+				if grp[0].is_empty():
+					continue
+				var one: Dictionary = grp[0][0]
+				if not _swap_out(dest, one).is_empty():
+					_button(r, "Swap 1 %s into #%d" % [grp[1], dest.number], func(): _move_fish(int(one["id"]), dest, false))
+				else:
+					_button(r, "Move 1 %s to #%d" % [grp[1], dest.number], func(): send.call([one])).disabled = dest_room <= 0 or not dest.accepts(one)
 			if not dest.is_pair():
 				_button(r, "Move all to #%d" % dest.number, func(): send.call(fs)).disabled = dest_room <= 0
 		_button(r, "Take out 1", func():
@@ -1994,15 +2017,21 @@ func _tank_section(tank: Node) -> void:
 func _send_to_pick(from: Node) -> Node:
 	var breeders: Array = []
 	var displays: Array = []
+	var holders: Array = []
 	for o in world.objects():
-		if o is Tank and o != from and not o.in_hall() and (not o.is_holding() or o.is_timeout()):
+		if o is Tank and o != from and not o.is_order():
 			if o.is_breeding() or o.is_timeout():
 				breeders.append(o)
+			elif o.is_holding():
+				holders.append(o)
 			else:
 				displays.append(o)
-	breeders.sort_custom(func(a, b): return (0 if a.is_pair() else 1) * 1000 + a.number < (0 if b.is_pair() else 1) * 1000 + b.number)
+	# Star Breeding Tanks first, then Pair tanks, then the rest.
+	var rank := func(t): return (0 if t.is_star() else (1 if t.is_pair() else 2)) * 1000 + t.number
+	breeders.sort_custom(func(a, b): return rank.call(a) < rank.call(b))
 	displays.sort_custom(func(a, b): return a.number < b.number)
-	var tanks: Array = breeders + displays
+	holders.sort_custom(func(a, b): return a.number < b.number)
+	var tanks: Array = breeders + displays + holders
 	if tanks.is_empty():
 		_small(_sel_box, "Build a breeding tank (Tanks) to move fish into.")
 		return null
@@ -2132,6 +2161,8 @@ func _move_to_tank(list: Array, tank: Node) -> int:
 			continue
 		if tank.add_fish(got):
 			moved += 1
+			if tank.is_star():
+				got["star_pin"] = true
 			if not tank.is_breeding() and not tank.is_holding():
 				got.erase("new_find")
 		elif holder != null:
@@ -2198,7 +2229,7 @@ func _star_ui(tank: Node) -> void:
 		if cur.is_empty():
 			_small(_sel_box, "No matching %s in storage or your holding tanks yet." % ("male ♂" if sex == "m" else "female ♀"))
 	_button(_sel_box, "Put in the best pair I own", func():
-		var n: int = tank.star_fill(true)
+		var n: int = tank.star_fill(true, true)
 		toast("Moved %d fish in" % n if n > 0 else "Already the best pair you own")
 		_refresh_selection())
 	# The keeper who tends it.
@@ -2611,9 +2642,15 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 	box.add_child(list)
 	for t in tanks:
 		var full: bool = t.fish.size() >= t.capacity()
-		var b := _button(list, "%s  %d/%d%s" % [_tank_name(t), t.fish.size(), t.capacity(), "  full" if full else ""], func():
+		var out: Dictionary = _swap_out(t, f)
+		var label := "%s  %d/%d%s" % [_tank_name(t), t.fish.size(), t.capacity(), "  full" if full else ""]
+		if not out.is_empty():
+			label = "%s  swap for its %s" % [_tank_name(t), "♂" if out.get("sex", "m") == "m" else "♀"]
+		var b := _button(list, label, func():
 			_move_fish(id, t))
-		b.disabled = full
+		b.disabled = full and out.is_empty()
+		if not out.is_empty():
+			b.tooltip_text = "%s comes out and %s goes in its place" % [Data.fish_label(out), Data.fish_label(f)]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 10)
@@ -2833,20 +2870,63 @@ func _retired_panel() -> void:
 		r.add_child(l)
 
 
-func _move_fish(id: int, to: Node) -> void:
+## In a pair tank (Pair or Star Breeding Tank) that can't take `f` as it is: the fish of the
+## same sex that would make way for it, or {} if a swap doesn't help.
+func _swap_out(t: Node, f: Dictionary) -> Dictionary:
+	if not (t is Tank) or not t.is_pair() or t.fish.has(f) or t.accepts(f):
+		return {}
+	var same: Array = t.fish.filter(func(g): return g.get("sex", "") == f.get("sex", ""))
+	if same.is_empty():
+		return {}
+	var others: Array = t.fish.filter(func(g): return g != same[0])
+	if others.any(func(g): return g["species"] != f["species"] or g.get("sex", "") == f.get("sex", "")):
+		return {}
+	return same[0]
+
+
+func _move_fish(id: int, to: Node, details: bool = true) -> void:
 	var found := _find_fish(id)
-	if found.is_empty() or to.fish.size() >= to.capacity():
+	if found.is_empty():
 		return
 	var f: Dictionary = found[0]
+	var out: Dictionary = _swap_out(to, f)
+	if out.is_empty() and to.fish.size() >= to.capacity():
+		return
 	var got: Dictionary = Game.take_stored_fish(id) if found[1] == null else found[1].remove_fish(id)
 	if got.is_empty():
 		return
+	var swapped := ""
+	if not out.is_empty():
+		# The fish making way goes where the new one came from (else a holding tank, else storage).
+		var gone: Dictionary = to.remove_fish(int(out["id"]))
+		var put := "storage"
+		if found[1] != null and found[1].add_fish(gone):
+			put = found[1].display_name()
+		else:
+			for h in world.open_holding_tanks():
+				if h != to and h.fish.size() < h.capacity() and h.add_fish(gone):
+					put = h.display_name()
+					break
+			if put == "storage":
+				Game.store_fish(gone)
+		swapped = "; %s went to %s" % [Data.fish_label(gone), "storage" if put == "storage" else "the " + put]
 	if not to.add_fish(got):
 		Game.store_fish(got)
 		return
+	if to.is_star():
+		got["star_pin"] = true  # you chose it: the tank's auto-fill leaves it be
 	if not to.is_breeding() and not to.is_holding():
 		got.erase("new_find")
-	_after_fish_move("%s moved to %s" % [FishData.full_name(f, Data.SPECIES[f["species"]]["name"]), _tank_name(to)], id)
+	var msg := "%s moved to %s%s" % [FishData.full_name(f, Data.SPECIES[f["species"]]["name"]), _tank_name(to), swapped]
+	Game.add_log("fish", msg)
+	world.objects_changed()
+	Game.fish_changed.emit()
+	if details:
+		_after_fish_move(msg, id)
+	else:
+		toast(msg)
+		_refresh_selection()
+		_refresh_side()
 
 
 ## "Take out": fish go into your holding tanks (ones with room, not the tank they came from),
@@ -3330,6 +3410,76 @@ var _toast_queue: Array[String] = []
 ## A message at the top of the screen. At most TOAST_MAX at once, each up for TOAST_TIME
 ## seconds (real time, whatever the game speed); more wait their turn, and the same
 ## message again just counts up ("x2") on the one showing.
+## A shopper wants a 4★+ fish: a card with Sell / Keep it (and the game pauses, if you like).
+func _on_sale_asked(req: Dictionary) -> void:
+	var c: Node = req["customer"]
+	var f: Dictionary = req["fish"]
+	if Game.autoplay:
+		c.answer_ask.call_deferred(true)  # balance test runs: the test player always sells
+		return
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(C_PANEL, 0.97)
+	sb.set_corner_radius_all(10)
+	sb.border_color = C_ACCENT
+	sb.set_border_width_all(2)
+	sb.set_content_margin_all(10)
+	p.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	p.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	v.add_child(top)
+	top.add_child(_fish_pic(f))
+	var l := Label.new()
+	l.text = "A shopper wants to buy your\n%s for $%d\n(in %s)" % [Data.fish_label(f), int(req["price"]), req["tank"].display_name()]
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	top.add_child(l)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	v.add_child(row)
+	var sell := _button(row, "Sell it ($%d)" % int(req["price"]), func():
+		if is_instance_valid(c):
+			c.answer_ask(true)
+		else:
+			_on_sale_ask_done(c))
+	sell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var keep := _button(row, "Keep it", func():
+		if is_instance_valid(c):
+			c.answer_ask(false)
+		else:
+			_on_sale_ask_done(c))
+	keep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var pa := CheckBox.new()
+	pa.text = "Pause the game when a shopper asks"
+	pa.button_pressed = Game.pause_on_ask
+	pa.focus_mode = Control.FOCUS_NONE
+	pa.add_theme_font_size_override("font_size", 12)
+	pa.toggled.connect(func(on): Game.pause_on_ask = on)
+	v.add_child(pa)
+	_small(v, "Fish of %d★ or more only sell with your OK. No answer by the end of the day: you keep it." % Game.ASK_STARS)
+	_asks.add_child(p)
+	_ask_cards[c] = p
+	if Game.pause_on_ask and Game.speed > 0 and not Game.rule("speed_lock", false):
+		if _ask_resume < 0:
+			_ask_resume = Game.speed
+		Game.set_speed(0)
+
+
+func _on_sale_ask_done(c: Node) -> void:
+	if _ask_cards.has(c):
+		var p: Node = _ask_cards[c]
+		_ask_cards.erase(c)
+		if is_instance_valid(p):
+			p.queue_free()
+	if _ask_cards.is_empty() and _ask_resume >= 0:
+		if Game.speed == 0:
+			Game.set_speed(_ask_resume)
+		_ask_resume = -1
+
+
 func toast(text: String) -> void:
 	for p in _toasts.get_children():
 		if p.get_meta("text", "") == text and not p.is_queued_for_deletion():

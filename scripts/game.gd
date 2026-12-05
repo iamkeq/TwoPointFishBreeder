@@ -22,6 +22,10 @@ signal loans_changed
 signal plots_changed
 signal started
 signal show_result(result: Dictionary)
+## A shopper wants a 4★+ fish: {customer, tank, fish, price}. You say yes or no.
+signal sale_asked(req: Dictionary)
+## That request is over (answered, or the shopper gave up waiting).
+signal sale_ask_done(customer: Node)
 signal goals_changed
 signal autosave_wanted
 signal awards_changed
@@ -53,6 +57,10 @@ var hold := false
 var preferred_speed := 1
 ## On show day with nothing entered, enter your best eligible fish from storage.
 var auto_enter_shows := true
+## Fish of this many stars or more need your OK before a shopper can buy one.
+const ASK_STARS := 4
+## Pause the game while a shopper is waiting for your OK.
+var pause_on_ask := true
 ## 0..100, rises with happy customers, falls with disappointed ones.
 var reputation := 50.0
 var marketing := ""
@@ -252,7 +260,7 @@ const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marke
 	"achievements_done", "stars_earned", "show_entry", "show_number", "last_show", "_day_t", "_next_fish_id",
 	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock", "sales", "game_log", "_shopper_no", "notices",
 	"challenge", "challenge_start", "challenge_state", "challenge_fail", "perks", "perks_used", "blackout", "branches",
-	"auto_enter_shows"]
+	"auto_enter_shows", "pause_on_ask"]
 
 
 ## Percent off for a fish species or "p:" + product id (0 = full price).

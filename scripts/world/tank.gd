@@ -55,6 +55,8 @@ var _sign: Label3D
 ## Shop-wide tank number (#1, #2...), shown on a badge over the tank and in every tank name.
 var number := 0
 var _num_tag: Label3D
+## Ids of fish a shopper is asking you about right now (no one else can take them meanwhile).
+var asked_ids := {}
 
 
 func is_breeding() -> bool:
@@ -124,19 +126,24 @@ func star_matches(f: Dictionary) -> bool:
 
 
 ## Star Breeding Tank: fish that don't match make way, an empty place is filled with the
-## best match you own (from storage and holding tanks), and with `upgrade` a better fish
-## replaces the one in here. Returns how many fish moved in.
-func star_fill(upgrade: bool = false) -> int:
+## best match you own (from storage, holding tanks and the Top Stars and New Variety Tanks),
+## and with `upgrade` a better fish replaces the one in here. A fish you put in yourself
+## (`star_pin`) stays unless `force` (the "Put in the best pair I own" button).
+## Returns how many fish moved in.
+func star_fill(upgrade: bool = false, force: bool = false) -> int:
 	if not is_star() or world == null or not Data.SPECIES.has(star_want.get("species", "")):
 		return 0
+	if force:
+		for f in fish:
+			f.erase("star_pin")
 	for f in fish.duplicate():
-		if not star_matches(f):
+		if not star_matches(f) and not f.get("star_pin", false):
 			_star_out(f)
 	var cands: Array = []
 	for f in Game.fish_storage:
 		if star_matches(f):
 			cands.append([f, null])
-	for h in world.open_holding_tanks():
+	for h in world.holding_tanks().filter(func(o): return not o.is_locked() or o.is_top() or o.is_finds()):
 		for f in h.fish:
 			if star_matches(f):
 				cands.append([f, h])
@@ -155,7 +162,7 @@ func star_fill(upgrade: bool = false) -> int:
 		if cur.is_empty():
 			if _star_in(best):
 				moved += 1
-		elif upgrade and best_q > Genetics.quality(cur[0]) + 0.01:
+		elif upgrade and not cur[0].get("star_pin", false) and best_q > Genetics.quality(cur[0]) + 0.01:
 			_star_out(cur[0])
 			if _star_in(best):
 				moved += 1
@@ -668,6 +675,7 @@ func remove_fish(id: int) -> Dictionary:
 		if int(fish[i]["id"]) == id:
 			var f: Dictionary = fish[i]
 			fish.remove_at(i)
+			f.erase("star_pin")
 			refresh_tags()
 			if _swimmers.has(id):
 				(_swimmers[id] as Node).queue_free()
@@ -752,7 +760,7 @@ func has_species_for_sale(species: String) -> bool:
 func try_sell(rng: RandomNumberGenerator, favourite: String = "", prefs: Dictionary = {}) -> Dictionary:
 	if is_breeding() or is_holding() or in_hall() or issue == "sick":
 		return {}
-	var adults := fish.filter(func(f): return FishData.is_adult(f) and Data.for_sale(f))
+	var adults := fish.filter(func(f): return FishData.is_adult(f) and Data.for_sale(f) and not asked_ids.has(int(f["id"])))
 	# Challenge rules: customers who'll only buy one species.
 	var only := Game.only_species()
 	if only == "" and Game.rule("picky", false):
@@ -785,6 +793,10 @@ func try_sell(rng: RandomNumberGenerator, favourite: String = "", prefs: Diction
 		return {}
 	var f: Dictionary = adults[rng.randi() % adults.size()]
 	var price := int(round(price_of(f) * float(prefs.get("price", 1.0))))
+	if int(f["stars"]) >= Game.ASK_STARS:
+		# A 4★ or 5★ fish only goes with your OK: the shopper asks and waits.
+		asked_ids[int(f["id"])] = true
+		return {"kind": "ask", "fish": f, "name": Data.fish_label(f), "price": price}
 	remove_fish(int(f["id"]))
 	return {"kind": "fish", "fish": f, "name": Data.fish_label(f), "price": price}
 

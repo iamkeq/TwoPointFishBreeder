@@ -1370,6 +1370,77 @@ func _shoot(path: String) -> void:
 			ht._on_day()
 		print("HALLFRY fry age ", fry["age"], " adult: ", Data.FishData.is_adult(fry), "; old fish age ", old["age"])
 		await get_tree().process_frame
+	if args.has("--top-move-test"):
+		# Test only: a full Star Breeding Tank (3★ pair) and a 5★ male in the Top Stars Tank.
+		Game.money += 5000
+		var tt = _build_free("tank_top", "back")
+		var st = _build_free("tank_star", "back")
+		st.star_want = {"species": "guppy", "variety": "", "stars": 3}
+		var mk := func(sex, stars):
+			var nf: Dictionary = Game.new_fish("guppy", stars, "normal", sex)
+			nf["age"] = 10
+			return nf
+		st.add_fish(mk.call("m", 3))
+		st.add_fish(mk.call("f", 3))
+		var star_m: Dictionary = mk.call("m", 5)
+		tt.add_fish(star_m)
+		var lone: Dictionary = mk.call("f", 4)
+		Game.store_fish(lone)
+		print("TOPMOVE swap offered: ", not hud._swap_out(st, star_m).is_empty())
+		hud._move_fish(int(star_m["id"]), st, false)
+		print("TOPMOVE star tank now: ", st.fish.map(func(x): return Data.fish_label(x)), "; top tank now: ", tt.fish.map(func(x): return Data.fish_label(x)))
+		# A worse fish of a different species picked by hand stays through the daily refill.
+		var mine_f: Dictionary = mk.call("f", 3)
+		hud._move_fish(int(st.fish.filter(func(x): return x["sex"] == "f")[0]["id"]), tt, false)
+		Game.store_fish(mine_f)
+		hud._move_fish(int(mine_f["id"]), st, false)
+		st.star_fill(true)
+		print("TOPMOVE after refill (4★ ♀ in storage): ", st.fish.map(func(x): return Data.fish_label(x) + (" pinned" if x.get("star_pin", false) else "")))
+		tool.select(tt)
+		await get_tree().process_frame
+	if args.has("--ask-test"):
+		# Test only: showroom tanks hold only 4★ guppies; shoppers come in. The first request is
+		# answered yes in code, the second is left open on screen (the game pauses).
+		for o in objects():
+			if o is Tank and o.room() == "show" and not o.is_breeding() and not o.is_holding():
+				for g in o.fish.duplicate():
+					o.remove_fish(int(g["id"]))
+				for i in 3:
+					var nf: Dictionary = Game.new_fish("guppy", 4, "normal")
+					nf["age"] = 10
+					o.add_fish(nf)
+		var asks := [0]
+		Game.sale_asked.connect(func(req):
+			asks[0] += 1
+			print("ASK #", asks[0], ": ", req["name"], " $", req["price"], " in ", req["tank"].display_name(), "; game speed now ", Game.speed)
+			if asks[0] == 1:
+				var c = req["customer"]
+				c.answer_ask.call_deferred(true)
+				(func(): print("ASK yes -> basket: ", c.basket.map(func(b): return b["name"]), ", still in tank: ", req["tank"].fish.has(req["fish"]), ", speed back to ", Game.speed)).call_deferred())
+		Game.set_speed(3)
+		var disp: Node = null
+		for o in objects():
+			if o is Tank and o.room() == "show" and not o.is_breeding() and not o.is_holding():
+				disp = o
+				break
+		for k in 2:
+			var tries := 0
+			while asks[0] <= k and tries < 400:
+				tries += 1
+				var c := Customer.new()
+				c.position = disp.global_position + Vector3(0, 0, 1.2)
+				c.setup(self, 1000 + tries * 7 + k * 1000)
+				c.ctype = "collector"
+				c.wants_fish = true
+				c.favourite = "guppy"
+				customers_root.add_child(c)
+				c._target_obj = disp
+				c._decide()
+				if c.state != "ask":
+					c.queue_free()
+			print("ASK tries for request ", k + 1, ": ", tries)
+			await get_tree().process_frame
+		await get_tree().process_frame
 	if args.has("--book-test"):
 		# Test only: discover a variety of each species, then open the Breeding book.
 		for sp in Data.FishData.VARIETIES:

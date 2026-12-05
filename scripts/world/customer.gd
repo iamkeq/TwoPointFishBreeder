@@ -24,6 +24,9 @@ var _saw_favourite := false
 var wants_supplies := false
 ## [{"kind": "fish"/"item", "name", "price", "fish": {...} or "product": id}]
 var basket: Array = []
+## Asking you about a 4★+ fish: {fish, name, price} and the tank it's in.
+var _ask: Dictionary = {}
+var _ask_tank: Node = null
 var done := false
 ## walk, look, queue, waiting (at their queue spot), pay, leave
 var state := "walk"
@@ -263,7 +266,15 @@ func _physics_process(delta: float) -> void:
 				_face(_target_obj.global_position)
 			if _timer <= 0.0:
 				_decide()
-				_next_stop()
+				if state != "ask":
+					_next_stop()
+		"ask":
+			# Waiting for your OK; gives up after a day (the fish stays yours).
+			if _ask_tank != null and is_instance_valid(_ask_tank):
+				_face(_ask_tank.global_position)
+			_timer -= delta
+			if _timer <= 0.0:
+				answer_ask(false, true)
 		"waiting":
 			var counter: Node3D = world.counter()
 			if counter != null:
@@ -305,6 +316,16 @@ func _decide() -> void:
 		if _target_obj.has_species_for_sale(favourite):
 			_saw_favourite = true
 		var got: Dictionary = _target_obj.try_sell(_rng, favourite, _prefs())
+		if got.get("kind", "") == "ask":
+			_ask = got
+			_ask_tank = _target_obj
+			state = "ask"
+			_timer = Game.DAY_SECONDS
+			_play("idle")
+			_say("? " + String(got["name"]), Color("#ffd45c"))
+			Game.add_log("shopper", "Shopper #%d asked to buy %s for $%d" % [shopper_no, got["name"], int(got["price"])])
+			Game.sale_asked.emit({"customer": self, "tank": _target_obj, "fish": got["fish"], "price": int(got["price"]), "name": got["name"]})
+			return
 		if not got.is_empty():
 			basket.append(got)
 			_say("♥", Color("#ff8fb0"))
@@ -330,6 +351,34 @@ func _decide() -> void:
 			for i in n:
 				basket.append({"kind": "item", "name": p["name"], "price": sale_price(id), "product": id})
 			_say("✓", Color("#9dffa8"))
+
+
+## Your answer about the 4★+ fish they asked for. Yes: it goes in their basket (if it's
+## still there). No, or no answer in time: it stays.
+func answer_ask(yes: bool, timed_out: bool = false) -> void:
+	if state != "ask":
+		return
+	var f: Dictionary = _ask.get("fish", {})
+	var t: Node = _ask_tank
+	var ok: bool = t != null and is_instance_valid(t) and not f.is_empty() and t.fish.has(f)
+	if ok:
+		t.asked_ids.erase(int(f["id"]))
+	if yes and ok:
+		t.remove_fish(int(f["id"]))
+		basket.append({"kind": "fish", "fish": f, "name": _ask["name"], "price": int(_ask["price"])})
+		_say("♥", Color("#ff8fb0"))
+		Game.add_log("shopper", "You let shopper #%d buy %s" % [shopper_no, _ask["name"]])
+		world.auto_stock(t)
+		world.objects_changed()
+		Game.fish_changed.emit()
+	else:
+		_say("Oh well", Color("#cfd8dc"))
+		Game.add_log("shopper", "Shopper #%d %s %s" % [shopper_no, "gave up waiting for" if timed_out else "was told no to", _ask.get("name", "a fish")])
+	_ask = {}
+	_ask_tank = null
+	state = "look"
+	Game.sale_ask_done.emit(self)
+	_next_stop()
 
 
 ## A product's shelf price after any sale.

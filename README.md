@@ -24,6 +24,17 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.17.3
+
+- **4★ and 5★ fish need your OK to sell**: a shopper who wants one asks first. A card shows
+  the fish and price with Sell it / Keep it, and the game pauses while you decide (untick the
+  box on the card to stop pausing). No answer by the end of the day: you keep it.
+- **Top Stars Tank to anywhere**: its "Send to" list has every tank, Star Breeding Tanks first.
+  A full Star Breeding Tank offers a Swap: your fish goes in and the one of the same sex comes
+  out. The close-up has the swap too.
+- **Star Breeding Tank**: fish you put in yourself stay through its daily refill, and "Put in
+  the best pair I own" now looks in the Top Stars and New Variety Tanks as well.
+
 ## New in 0.17.2
 
 - **Show fish go home to their tank**: enter a fish straight from any tank (its close-up, or
