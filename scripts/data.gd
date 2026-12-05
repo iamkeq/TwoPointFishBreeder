@@ -122,6 +122,8 @@ const ITEMS := {
 		"kind": "decor", "appeal": 0.0, "model": "Props/SM_Prop_Warehouse_Pallet_Stacked_01", "rooms": ["back"]},
 	"desk": {"name": "Office Desk", "cat": "Back Room", "cost": 150, "size": Vector2(1.5, 1.0),
 		"kind": "decor", "appeal": 0.0, "model": "Props/SM_Prop_Shop_Desk_03", "rooms": ["back"]},
+	"storage_pool": {"name": "Storage Pool", "cat": "Back Room", "cost": 0, "size": Vector2(3.0, 2.0),
+		"kind": "pool", "height": 0.6, "rooms": ["back", "show"]},
 	"bowl_shelf": {"name": "Fish Bowl Shelf", "cat": "Displays", "cost": 250, "size": Vector2(1.5, 0.5),
 		"kind": "bowls", "capacity": 6, "height": 1.5, "rooms": ["show", "hall"]},
 	"trophy_case": {"name": "Trophy Cabinet", "cat": "Displays", "cost": 300, "size": Vector2(1.5, 0.6),

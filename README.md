@@ -24,6 +24,13 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.18.1
+
+- **Storage Pool** (free, Build > Back Room): your stored fish swim in it, with a sign
+  showing how many are in storage. Click it to open Fish > Storage and move them into tanks.
+- **Sort staff**: the Staff panel sorts by role (grouped, best level first), level, wage, or
+  the order you hired them.
+
 ## New in 0.18.0
 
 - **Paint your tanks (free)**: display tanks and the Show Tank have a Paint row: 16 colours,

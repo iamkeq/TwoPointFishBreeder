@@ -11,6 +11,7 @@ const L := preload("res://scripts/world/layout.gd")
 const Building := preload("res://scripts/world/building.gd")
 const WallAward := preload("res://scripts/world/wall_award.gd")
 const BowlShelf := preload("res://scripts/world/bowl_shelf.gd")
+const StoragePool := preload("res://scripts/world/storage_pool.gd")
 const Genetics := preload("res://scripts/genetics.gd")
 const Goals := preload("res://scripts/goals.gd")
 const FishIcon := preload("res://scripts/ui/fish_icon.gd")
@@ -967,6 +968,8 @@ func _item_blurb(def: Dictionary) -> String:
 			return "Customers pay here. %s" % rooms
 		"trophies":
 			return "Shows up to 9 of your fish show trophies; each adds prestige. %s only" % rooms
+		"pool":
+			return "Free. Your stored fish swim here so you can see how many there are; click it to move them into tanks. %s" % rooms
 		"bowls":
 			return "6 bowls for retired show winners: they never age or need care. %s only" % rooms
 		"pedestal":
@@ -1401,6 +1404,10 @@ func _book_panel() -> void:
 			cell.add_child(l)
 
 
+## How the Staff panel lists people: "role", "level", "wage" or "hired".
+var _staff_sort := "role"
+
+
 func _staff_panel() -> void:
 	_heading(_side_box, "Staff")
 	_small(_side_box, "Wages this month: $%d (paid at the end of the month)." % Game.wage_bill())
@@ -1409,8 +1416,44 @@ func _staff_panel() -> void:
 	var nodes := {}
 	for n in world.staff_nodes():
 		nodes[int(n.info["id"])] = n
-	for person in Game.staff:
+	# Sort: by role (grouped, best level first), level, wage, or the order you hired them.
+	var sorts := [["role", "Sort: by role"], ["level", "Sort: by level"], ["wage", "Sort: by wage"], ["hired", "Sort: order hired"]]
+	if Game.staff.size() > 1:
+		var sp := OptionButton.new()
+		sp.focus_mode = Control.FOCUS_NONE
+		for so in sorts:
+			sp.add_item(so[1])
+			if so[0] == _staff_sort:
+				sp.select(sp.item_count - 1)
+		sp.item_selected.connect(func(i):
+			_staff_sort = sorts[i][0]
+			_refresh_side())
+		_side_box.add_child(sp)
+	var roles: Array = Data.STAFF.keys()
+	var people: Array = Game.staff.duplicate()
+	match _staff_sort:
+		"role":
+			people.sort_custom(func(a, b):
+				var ra := roles.find(a["role"])
+				var rb := roles.find(b["role"])
+				if ra != rb:
+					return ra < rb
+				return Game.staff_level(a) > Game.staff_level(b))
+		"level":
+			people.sort_custom(func(a, b): return Game.staff_level(a) > Game.staff_level(b))
+		"wage":
+			people.sort_custom(func(a, b): return int(a["wage"]) > int(b["wage"]))
+	var last_role := ""
+	for person in people:
 		var r: Dictionary = Data.STAFF[person["role"]]
+		if _staff_sort == "role" and person["role"] != last_role:
+			last_role = person["role"]
+			var n_role := people.filter(func(x): return x["role"] == last_role).size()
+			var rh := Label.new()
+			rh.text = "%s  ×%d" % [r["name"], n_role]
+			rh.add_theme_font_size_override("font_size", 15)
+			rh.add_theme_color_override("font_color", r["color"])
+			_side_box.add_child(rh)
 		var box := _card(_side_box)
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1963,6 +2006,19 @@ func _refresh_selection() -> void:
 		_shelf_section(obj)
 	elif obj is BowlShelf:
 		_bowl_section(obj)
+	elif obj is StoragePool:
+		var mb := _button(_sel_box, "Move fish out of storage", func(): _open_storage())
+		mb.custom_minimum_size.y = 34
+		_open_storage.call_deferred()
+
+
+## Fish > Storage in the side panel (pick a tank under Send to, then Move).
+func _open_storage() -> void:
+	_fish_tab = "Storage"
+	if _side.visible and _side_mode == "fish":
+		_refresh_side()
+	else:
+		_open("fish")
 
 
 func _bowl_section(shelf: Node) -> void:

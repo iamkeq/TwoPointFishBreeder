@@ -14,6 +14,7 @@ const Tank := preload("res://scripts/world/tank.gd")
 const Shelf := preload("res://scripts/world/shelf.gd")
 const TrophyCase := preload("res://scripts/world/trophy_case.gd")
 const BowlShelf := preload("res://scripts/world/bowl_shelf.gd")
+const StoragePool := preload("res://scripts/world/storage_pool.gd")
 const Customer := preload("res://scripts/world/customer.gd")
 const Staff := preload("res://scripts/world/staff.gd")
 const Hud := preload("res://scripts/ui/hud.gd")
@@ -811,6 +812,8 @@ func make_object(id: String, ghost: bool = false) -> Node3D:
 		obj = TrophyCase.new()
 	elif kind == "bowls":
 		obj = BowlShelf.new()
+	elif kind == "pool":
+		obj = StoragePool.new()
 	else:
 		obj = Placeable.new()
 	obj.world = self
@@ -1526,6 +1529,20 @@ func _shoot(path: String) -> void:
 			else:
 				tool.select(t1)
 			await get_tree().create_timer(0.5).timeout
+	if args.has("--pool-test"):
+		# Test only: a Storage Pool in the back room, 30 more fish in storage, pool selected.
+		var pool = _build_free("storage_pool", "back")
+		var sp := ["guppy", "goldfish", "betta", "neon", "angelfish"]
+		for i in 30:
+			var nf: Dictionary = Game.new_fish(sp[i % sp.size()], 1 + i % 4, FishData.commons(sp[i % sp.size()])[0], "m" if i % 2 == 0 else "f")
+			nf["age"] = 20
+			Game.store_fish(nf)
+		print("POOL ", pool != null, " storage ", Game.fish_storage.size(), " swimmers ", pool._swim.get_child_count() if pool != null else -1)
+		await get_tree().create_timer(1.0).timeout
+		print("POOL swimmers now ", pool._swim.get_child_count(), " sign ", pool._sign.text)
+		rig.look_at_point(pool.global_position, 9.0 if args.has("--close") else -1.0)
+		tool.select(pool)
+		await get_tree().create_timer(0.5).timeout
 	if args.has("--star-sale-test"):
 		# Test only: 2★ fish 25% off, guppies 10% off; print each display-tank fish's price.
 		Game.set_sale("s:2", 25)
