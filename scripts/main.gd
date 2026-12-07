@@ -1387,6 +1387,8 @@ func _shoot(path: String) -> void:
 					print("AUTOSTOCK set ", o.auto_stock, " fish=", o.fish.size(), "/", o.capacity())
 					Game.day_passed.connect(func(): print("AUTOSTOCK day=", Game.abs_day, " fish=", o.fish.size(), "/", o.capacity(), " ", o.fish.map(func(f): return "%s%d" % [f["variety"], int(f["stars"])])))
 					break
+		elif arg == "--auto-open":
+			hud._auto_open = true  # test only: auto-stock variety list unfolded
 		elif arg == "--labels-off":
 			# Test only: hide the name labels as the top bar's button does.
 			hud._toggle_labels()

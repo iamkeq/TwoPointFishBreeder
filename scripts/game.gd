@@ -127,6 +127,8 @@ var challenge_start := 1
 var challenge_state := ""
 ## Set before a new game to start straight into this challenge (Try again).
 var retry_challenge := ""
+## Mono-Species: the species picked (at random) for this game's challenge.
+var challenge_species := ""
 ## Why the challenge was lost ("" = not lost, or ran out of time): a key of Challenges.FAIL_TEXT.
 var challenge_fail := ""
 ## Perks picked for this game (free play, see Challenges.PERKS) and one-time ones used up.
@@ -242,6 +244,8 @@ func from_dict(d: Dictionary) -> void:
 		sales = {}
 	if not d.has("decor"):
 		decor = {}
+	if not d.has("challenge_species"):
+		challenge_species = ""
 	if not d.has("game_log"):
 		game_log = []
 	if not d.has("notices"):
@@ -272,7 +276,7 @@ const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marke
 	"achievements_done", "stars_earned", "show_entry", "show_number", "last_show", "_day_t", "_next_fish_id",
 	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock", "sales", "game_log", "_shopper_no", "notices",
 	"challenge", "challenge_start", "challenge_state", "challenge_fail", "perks", "perks_used", "blackout", "branches",
-	"auto_enter_shows", "pause_on_ask", "auto_sell_spares", "decor"]
+	"auto_enter_shows", "pause_on_ask", "auto_sell_spares", "decor", "challenge_species"]
 
 
 ## Percent off for a fish species or "p:" + product id (0 = full price).
@@ -1272,6 +1276,8 @@ func next_show_day() -> int:
 func show_class(n: int = -1) -> String:
 	if n < 0:
 		n = show_number
+	if only_species() != "":
+		return only_species()  # Mono-Species: every show is for your species
 	return SHOW_ORDER[(n - 1) % SHOW_ORDER.size()]
 
 
@@ -1613,6 +1619,12 @@ func choose_challenge(id: String) -> void:
 	challenge_fail = ""
 	start_choice = "challenge"
 	var r: Dictionary = c.get("rules", {})
+	challenge_species = ""
+	if String(r.get("only_species", "")) == "random":
+		var keys: Array = Data.SPECIES.keys()
+		challenge_species = keys[randi() % keys.size()]
+	elif r.has("only_species"):
+		challenge_species = r["only_species"]
 	money = int(r.get("start_money", Data.START_MONEY))
 	if r.has("loan"):
 		_add_loan(r["loan"])
@@ -1625,7 +1637,8 @@ func choose_challenge(id: String) -> void:
 		staff.pop_back()
 	staff_changed.emit()
 	money_changed.emit()
-	notify.emit("Challenge: %s. %s Time limit: %s." % [c["name"], c["desc"], Challenges.days_text(int(c["days"]))])
+	var pick := ("Your species: %s. " % species_plural(challenge_species)) if challenge_species != "" else ""
+	notify.emit("Challenge: %s. %s %sTime limit: %s." % [c["name"], c["desc"], pick, Challenges.days_text(int(c["days"]))])
 	started.emit()
 	_start_speed()
 
@@ -1667,7 +1680,17 @@ func note_dirty_tank() -> void:
 
 ## Picked customers buy only this species ("" = any): Mono-Species.
 func only_species() -> String:
-	return String(rule("only_species", ""))
+	var r := String(rule("only_species", ""))
+	if r == "":
+		return ""
+	if challenge_species != "":
+		return challenge_species
+	return "guppy" if r == "random" else r  # a save from before the species was random
+
+
+## "Guppies", "Goldfish", "Tetras"... (the species shows' own wording).
+func species_plural(sp: String) -> String:
+	return String(SHOW_CLASSES.get(sp, {}).get("desc", sp + "s")).trim_suffix(" only")
 
 
 func _check_challenge() -> void:

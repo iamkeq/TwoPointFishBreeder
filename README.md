@@ -24,6 +24,13 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.18.8
+
+- **Mono-Species is random**: the challenge picks one species when you start (it tells you
+  which), and every fish show is for that species until you carry on in free play.
+- **Auto-stock varieties fold away**: the variety list sits behind one bar that shows what's
+  picked; click it to open the list.
+
 ## New in 0.18.7
 
 - **Labels button**: "Labels: on / off" in the top bar (or L) hides tank numbers and signs,

@@ -46,9 +46,9 @@ const LIST := {
 		"desc": "Fish sell for 30% less. Have one month with $500 operating profit.",
 		"goals": [["best_month", 500, "A month with $500 operating profit"]]},
 	# --- Breeding ---
-	"mono_species": {"stars": 4, "name": "Mono-Species", "days": 180, "rules": {"only_species": "guppy"}, "unlock": "royal_guppy",
-		"desc": "Only guppies: customers won't buy anything else here.",
-		"goals": [["fish_income", 5000, "Sell $5,000 of guppies"]]},
+	"mono_species": {"stars": 4, "name": "Mono-Species", "days": 180, "rules": {"only_species": "random"}, "unlock": "royal_guppy",
+		"desc": "One species, picked at random when you start: customers won't buy anything else here, and every fish show is for that species.",
+		"goals": [["fish_income", 5000, "Sell $5,000 of {species}"]]},
 	"rainbow_shop": {"stars": 1, "name": "Rainbow Shop", "days": 180, "unlock": "rainbow_tank",
 		"rules": {"rainbow_kinds": 12},
 		"desc": "A showroom with something for everyone, every day: 12 kinds of fish on sale for a whole week.",
@@ -254,7 +254,12 @@ static func rules_text(c: Dictionary) -> Array:
 	if r.has("fish_price_mult"):
 		out.append("Fish sell for %d%% less" % int(round((1.0 - float(r["fish_price_mult"])) * 100.0)))
 	if r.has("only_species"):
-		out.append("Customers only buy %s" % String(Data.SPECIES[r["only_species"]]["name"]).to_lower() + "s")
+		var sp: String = Game.only_species()
+		if sp == "":
+			out.append("Customers only buy one species, picked at random when you start; every show is for it")
+		else:
+			var pl: String = Game.species_plural(sp).to_lower()
+			out.append("Customers only buy %s; every show is %s only" % [pl, pl])
 	if r.has("traffic_mult"):
 		out.append("x%d customers" % int(r["traffic_mult"]))
 	if r.get("picky", false):
@@ -302,3 +307,12 @@ static func prize_variety_name(unlock: String) -> String:
 		return unlock
 	const FishData := preload("res://scripts/fish_data.gd")
 	return "%s %s (in the fish market)" % [FishData.VARIETIES[sv[0]][sv[1]]["name"], Data.SPECIES[sv[0]]["name"]]
+
+
+## A goal's label, with {species} filled in (the Mono-Species pick, once you've started).
+static func goal_label(g: Array) -> String:
+	var t: String = g[2]
+	if t.contains("{species}"):
+		var sp: String = Game.only_species()
+		t = t.replace("{species}", Game.species_plural(sp).to_lower() if sp != "" else "the chosen species")
+	return t

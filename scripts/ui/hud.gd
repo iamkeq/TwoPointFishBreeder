@@ -43,6 +43,8 @@ var _show_btn: Button  # top bar: countdown to the next fish show
 var _speed_buttons: Array[Button] = []
 var _walls_btn: Button
 var _labels_btn: Button
+## Whether a tank's auto-stock variety list is unfolded (it's long, so it starts folded).
+var _auto_open := false
 var _side: PanelContainer  # the left-hand panel (build, order, fish, marketing, reports)
 var _side_box: VBoxContainer
 var _side_mode := ""
@@ -1428,7 +1430,18 @@ func _auto_stock_ui(tank: Node) -> void:
 		return
 	var sp: String = want["species"]
 	var picked: Array = world.auto_varieties(want).duplicate()
-	_small(_sel_box, "Varieties (pick any number; none picked = any). The ones you have now come first, with how many:")
+	# The variety list is long, so it folds away; the header says what's picked.
+	var names: Array = picked.map(func(v): return FishData.variety(sp, v)["name"])
+	var summary: String = "any variety" if names.is_empty() else ", ".join(PackedStringArray(names))
+	var fold := _button(_sel_box, ("▾ " if _auto_open else "▸ ") + "Varieties: " + summary, func():
+		_auto_open = not _auto_open
+		_refresh_selection())
+	fold.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	fold.clip_text = true
+	fold.tooltip_text = "Hide the variety list" if _auto_open else "Show the variety list to pick colours and patterns"
+	if not _auto_open:
+		return
+	_small(_sel_box, "Pick any number (none picked = any). The ones you have now come first, with how many:")
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 4)
 	flow.add_theme_constant_override("v_separation", 4)
@@ -1860,7 +1873,7 @@ func _challenge_cards(box: Control) -> void:
 		diff.add_theme_color_override("font_color", C_ACCENT)
 		c.add_child(diff)
 		_small(c, ch["desc"])
-		var aims: Array = ch["goals"].map(func(g): return g[2])
+		var aims: Array = ch["goals"].map(func(g): return Challenges.goal_label(g))
 		if ch.get("survive", false):
 			aims.append("Keep going until the time limit")
 		for g in aims:
@@ -3629,7 +3642,7 @@ func _goals_panel() -> void:
 			row.add_theme_constant_override("separation", 0)
 			_side_box.add_child(row)
 			var l := Label.new()
-			l.text = "%s  %s / %s" % [g[2], _commas(int(minf(have, g[1]))), _commas(int(g[1]))]
+			l.text = "%s  %s / %s" % [Challenges.goal_label(g), _commas(int(minf(have, g[1]))), _commas(int(g[1]))]
 			l.add_theme_font_size_override("font_size", 13)
 			if have >= float(g[1]):
 				l.add_theme_color_override("font_color", C_GOOD)
@@ -3655,7 +3668,7 @@ func _goals_panel() -> void:
 		var c: Dictionary = Challenges.LIST[id]
 		var got := Profile.has_beaten(id)
 		var l := Label.new()
-		var aims: Array = c["goals"].map(func(g): return g[2])
+		var aims: Array = c["goals"].map(func(g): return Challenges.goal_label(g))
 		if c.get("survive", false):
 			aims.append("last %s" % Challenges.days_text(int(c["days"])))
 		l.text = "%s %s (%s): %s  →  %s" % ["♛" if got else "▫", c["name"], "★".repeat(int(c.get("stars", 3))),
@@ -3684,7 +3697,7 @@ func _goal_bar(g: Array, box: Control = null) -> void:
 	row.add_theme_constant_override("separation", 0)
 	box.add_child(row)
 	var l := Label.new()
-	l.text = "%s  %s / %s" % [g[2], _commas(int(minf(have, g[1]))), _commas(int(g[1]))]
+	l.text = "%s  %s / %s" % [Challenges.goal_label(g), _commas(int(minf(have, g[1]))), _commas(int(g[1]))]
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 200
 	l.add_theme_font_size_override("font_size", 13)
@@ -4228,7 +4241,7 @@ func _challenge_popup(won: bool) -> void:
 		if Game.challenge_fail != "":
 			_small(v, Challenges.fail_text(Game.challenge_fail, Game.challenge_def()) + ".")
 		for g in ch["goals"]:
-			_small(v, "%s: %s of %s" % [g[2], _commas(int(Game.stat_value(g[0]))), _commas(int(g[1]))])
+			_small(v, "%s: %s of %s" % [Challenges.goal_label(g), _commas(int(Game.stat_value(g[0]))), _commas(int(g[1]))])
 	_small(v, "What now?")
 	var keep := _button(v, "Keep playing this shop in free play", func():
 		Game.leave_challenge()
