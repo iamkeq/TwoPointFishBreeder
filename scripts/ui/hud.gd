@@ -582,7 +582,7 @@ func _update_challenge_box() -> void:
 	if not _steps.visible:
 		return
 	var vals: Array = ch["goals"].map(func(g): return int(Game.stat_value(g[0])))
-	var key := "ch|%s|%s|%s|%d|%s|%d|%d|%s" % [Game.challenge, Game.challenge_state, Game.challenge_fail, Game.challenge_days_left(),
+	var key := "ch|%s|%s|%s|%d|%s|%d|%d|%d|%s" % [Game.challenge, Game.challenge_state, Game.challenge_fail, Game.challenge_days_left(),
 		str(vals), int(Game.steps_minimized), int(Game.totals.get("rainbow_streak", 0)), int(Game.stats.get("unhappy", 0)), str(Game.stats.get("customers", 0))]
 	if _steps.get_meta("key", "") == key:
 		return

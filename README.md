@@ -24,6 +24,10 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.18.9
+
+- Fixed: the challenge box in the top-left stayed stuck on its starting numbers (0 wins, full days left). It now updates as you make progress.
+
 ## New in 0.18.8
 
 - **Mono-Species is random**: the challenge picks one species when you start (it tells you
