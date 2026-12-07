@@ -19,6 +19,7 @@ const Customer := preload("res://scripts/world/customer.gd")
 const Staff := preload("res://scripts/world/staff.gd")
 const Hud := preload("res://scripts/ui/hud.gd")
 const BuildUtil := preload("res://scripts/lib/build_util.gd")
+const Profile := preload("res://scripts/profile.gd")
 const SaveGame := preload("res://scripts/save_game.gd")
 
 ## Seconds (game time at 1x) between customers with no reputation or marketing. Scales with
@@ -42,6 +43,8 @@ var rig: Node3D
 var tool: Node
 var hud: CanvasLayer
 var walls_down := false
+## Name labels over tanks, staff and shoppers (the top bar's Labels button; kept between games).
+var labels_on := true
 
 var _till_queue: Array = []
 var _spawn_t := 3.0
@@ -110,6 +113,7 @@ func _ready() -> void:
 	rig.name = "Camera"
 	add_child(rig)
 	rig.look_at_point(Vector3(0, 0, -0.5), 30.0, 25.0)
+	set_labels(bool(Profile.data().get("labels_on", true)), false)
 	tool = BuildTool.new()
 	tool.name = "BuildTool"
 	tool.world = self
@@ -360,6 +364,15 @@ func _show_fish_home(f: Dictionary, num: int, keep_was: Variant) -> String:
 			f["keep"] = true
 			return ""
 	return ""
+
+
+## Show or hide the name labels (their own render layer, so nothing else changes).
+func set_labels(on: bool, remember: bool = true) -> void:
+	labels_on = on
+	rig.camera.set_cull_mask_value(BuildUtil.LABEL_LAYER, on)
+	if remember:
+		Profile.data()["labels_on"] = on
+		Profile.save_settings()
 
 
 ## Display tanks set to auto-stock take grown fish of the chosen kind from storage and the
@@ -1374,6 +1387,10 @@ func _shoot(path: String) -> void:
 					print("AUTOSTOCK set ", o.auto_stock, " fish=", o.fish.size(), "/", o.capacity())
 					Game.day_passed.connect(func(): print("AUTOSTOCK day=", Game.abs_day, " fish=", o.fish.size(), "/", o.capacity(), " ", o.fish.map(func(f): return "%s%d" % [f["variety"], int(f["stars"])])))
 					break
+		elif arg == "--labels-off":
+			# Test only: hide the name labels as the top bar's button does.
+			hud._toggle_labels()
+			print("LABELS on=", labels_on, " mask2=", rig.camera.get_cull_mask_value(BuildUtil.LABEL_LAYER))
 		elif arg.begins_with("--select-tank="):
 			# Test only: select the first tank of this kind (tank, breeding, holding).
 			for o in objects():

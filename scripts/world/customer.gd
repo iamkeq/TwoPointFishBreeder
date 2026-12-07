@@ -72,7 +72,8 @@ func setup(p_world: Node, seed_value: int) -> void:
 	_make_body(PEOPLE[_rng.randi() % PEOPLE.size()])
 	var t: Dictionary = Data.CUSTOMER_TYPES[ctype]
 	if t["icon"] != "":
-		var tag := BuildUtil.label(self, t["icon"], Vector3(0, 2.05, 0), 0.006)
+		var tag := BuildUtil.label(self, t["icon"], Vector3(0, 2.05, 0), 0.005)
+		BuildUtil.hideable(tag)
 		tag.modulate = t["color"]
 	_plan_visits()
 

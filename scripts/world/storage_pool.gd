@@ -45,7 +45,8 @@ func _build_model() -> void:
 	model.add_child(_swim)
 	if ghost:
 		return
-	_sign = BuildUtil.label(self, "", Vector3(0, h + 0.5, 0), 0.006)
+	_sign = BuildUtil.label(self, "", Vector3(0, h + 0.5, 0), 0.0045)
+	BuildUtil.hideable(_sign)
 	_sign.modulate = Color("#9fe0ff")
 	refresh.call_deferred()  # once it's in the shop
 	Game.fish_changed.connect(refresh)

@@ -39,6 +39,7 @@ func setup(p_world: Node, p_info: Dictionary) -> void:
 	_make_body(models[_rng.randi() % models.size()])
 	_pace()
 	_tag = BuildUtil.label(self, "", Vector3(0, 2.0, 0), 0.0028)
+	BuildUtil.hideable(_tag)
 	_tag.modulate = r["color"]
 	_update_tag()
 	Game.staff_changed.connect(_update_tag)

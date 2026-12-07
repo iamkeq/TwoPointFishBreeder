@@ -414,11 +414,13 @@ func _after_setup() -> void:
 	_top = Node3D.new()
 	_top.name = "LidPictures"
 	add_child(_top)
-	_tag = BuildUtil.label(self, "", Vector3(0, float(def["height"]) + 0.8, 0), 0.006)
+	_tag = BuildUtil.label(self, "", Vector3(0, float(def["height"]) + 0.7, 0), 0.0045)
+	BuildUtil.hideable(_tag)
 	_tag.visible = false
 	# Number badge over the front-left corner.
 	var sz: Vector2 = def["size"]
-	_num_tag = BuildUtil.label(self, "", Vector3(-sz.x * 0.5 + 0.1, float(def["height"]) + 0.2, sz.y * 0.5), 0.005)
+	_num_tag = BuildUtil.label(self, "", Vector3(-sz.x * 0.5 + 0.1, float(def["height"]) + 0.2, sz.y * 0.5), 0.0038)
+	BuildUtil.hideable(_num_tag)
 	_num_tag.font_size = 52
 	_num_tag.modulate = Color("#ffe27a")
 	set_number(number)
@@ -461,6 +463,7 @@ func _redraw_tags() -> void:
 		_top.add_child(pic)
 		if int(groups[keys[i]][1]) > 1:
 			var n := BuildUtil.label(_top, "%d" % groups[keys[i]][1], Vector3(x + 0.17, y + 0.01, 0.08), 0.0022, false)
+			BuildUtil.hideable(n)
 			n.rotation_degrees.x = -90.0
 	_update_sign()
 
@@ -885,7 +888,8 @@ func set_showcase(on: bool) -> void:
 		_spot.light_color = Color("#fff1c9")
 		_spot.shadow_enabled = false
 		add_child(_spot)
-		_sign = BuildUtil.label(self, "★ Showcase ★", Vector3(0, float(def["height"]) + 0.35, 0), 0.0035)
+		_sign = BuildUtil.label(self, "★ Showcase ★", Vector3(0, float(def["height"]) + 0.35, 0), 0.003)
+		BuildUtil.hideable(_sign)
 		_sign.modulate = Color("#ffd45c")
 	if _spot != null:
 		_spot.visible = on

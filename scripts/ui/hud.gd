@@ -42,6 +42,7 @@ var _flt := {"species": "", "variety": "", "stars": 0, "sex": "", "age": ""}
 var _show_btn: Button  # top bar: countdown to the next fish show
 var _speed_buttons: Array[Button] = []
 var _walls_btn: Button
+var _labels_btn: Button
 var _side: PanelContainer  # the left-hand panel (build, order, fish, marketing, reports)
 var _side_box: VBoxContainer
 var _side_mode := ""
@@ -280,6 +281,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_open("goals")
 		KEY_V:
 			_toggle_walls()
+		KEY_L:
+			_toggle_labels()
 		KEY_F8:
 			_copy_log()
 		KEY_N:
@@ -714,6 +717,10 @@ for a while. More reputation brings more customers. A message explains big daily
 	_notices_btn.tooltip_text = "Every pop-up message, newest first [N]"
 	_button(h, "Menu", _game_menu)
 	_walls_btn = _button(h, "Walls: auto", _toggle_walls)
+	_walls_btn.tooltip_text = "Lower the walls in the way of the camera, or all of them [V]"
+	_labels_btn = _button(h, "Labels: on" if world.labels_on else "Labels: off", _toggle_labels)
+	_labels_btn.tooltip_text = "Show or hide the tank numbers and signs, staff names and shopper icons [L]. Problem warnings always show."
+	_labels_btn.custom_minimum_size.x = 110
 	for i in 4:
 		var b := _button(h, ["❚❚", "▶", "▶▶", "▶▶▶"][i], func(): Game.set_speed(i))
 		b.toggle_mode = true
@@ -835,6 +842,11 @@ func _update_month_est() -> void:
 	_month_est.add_theme_color_override("font_color", Color(C_GOOD if est >= 0 else C_BAD, 0.85))
 	_month_est.tooltip_text = "Estimated result for this month.\nSo far: %s$%s (sales and rewards minus what you've spent).\nStill to pay at month end:\n%s\nTax comes off any profit." % [
 		"+" if so_far >= 0 else "-", _commas(absi(so_far)), "\n".join(lines) if not lines.is_empty() else "  nothing"]
+
+
+func _toggle_labels() -> void:
+	world.set_labels(not world.labels_on)
+	_labels_btn.text = "Labels: on" if world.labels_on else "Labels: off"
 
 
 func _toggle_walls() -> void:
@@ -1416,16 +1428,33 @@ func _auto_stock_ui(tank: Node) -> void:
 		return
 	var sp: String = want["species"]
 	var picked: Array = world.auto_varieties(want).duplicate()
-	_small(_sel_box, "Varieties (pick any number; none picked = any):")
+	_small(_sel_box, "Varieties (pick any number; none picked = any). The ones you have now come first, with how many:")
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 4)
 	flow.add_theme_constant_override("v_separation", 4)
 	_sel_box.add_child(flow)
+	# How many of each variety you have (storage and every tank), so they can lead the list.
+	var have := {}
+	var all_fish: Array = Game.fish_storage.duplicate()
+	for o in world.objects():
+		if o is Tank:
+			all_fish.append_array(o.fish)
+	for f in all_fish:
+		if f["species"] == sp:
+			have[f["variety"]] = int(have.get(f["variety"], 0)) + 1
+	var locked: Array = FishData.LOCKED.filter(func(l): return l[0] == sp).map(func(l): return l[1])
+	var order: Array = []
 	for v in FishData.VARIETIES.get(sp, {}):
-		var info: Dictionary = FishData.VARIETIES[sp][v]
-		if not (info["kind"] == "common" or Game.discovered.has(sp + ":" + v) or picked.has(v)):
+		# Every colour and pattern, except show-prize ones you haven't unlocked, bred or got.
+		if locked.has(v) and not (Game.unlocked.has(sp + ":" + v) or Game.discovered.has(sp + ":" + v) or have.has(v) or picked.has(v)):
 			continue
-		var b := _button(flow, info["name"], func():
+		order.append(v)
+	var first: Array = order.filter(func(v): return have.has(v))
+	order = first + order.filter(func(v): return not have.has(v))
+	for v in order:
+		var info: Dictionary = FishData.VARIETIES[sp][v]
+		var label: String = info["name"] + ("  (%d)" % have[v] if have.has(v) else "")
+		var b := _button(flow, label, func():
 			var now: Array = world.auto_varieties(tank.auto_stock).duplicate()
 			if now.has(v):
 				now.erase(v)

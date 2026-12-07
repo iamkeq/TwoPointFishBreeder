@@ -8,6 +8,17 @@ const PLATE_SIZE := Vector2(2.028, 0.415)
 const SIGN_TEXT := Color("#3b2a1c")
 
 
+## Render layer for name labels (tank numbers and signs, staff names...). The top bar's
+## Labels button hides this layer from the camera; warnings and speech stay on layer 1.
+const LABEL_LAYER := 2
+
+
+## Put a label on the hideable labels layer. Returns it.
+static func hideable(l: VisualInstance3D) -> VisualInstance3D:
+	l.layers = 1 << (LABEL_LAYER - 1)
+	return l
+
+
 ## A text label that always faces the player (or fixed, facing +Z, if not billboard).
 static func label(parent: Node, text: String, pos: Vector3, pixel_size: float = 0.004, billboard: bool = true) -> Label3D:
 	var l := Label3D.new()
