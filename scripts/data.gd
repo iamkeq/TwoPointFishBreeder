@@ -45,6 +45,22 @@ const PRODUCTS := {
 	"kit_large": {"name": "Empty Large Tank", "cost": 150, "price": 280, "box": 2, "kit": true, "glass": [0.54, 0.38, 0.32]},
 }
 
+## What a Keep Tank collects by itself ("" = nothing): its menu label, a short tag for its
+## name, and its colour.
+const KEEP_JOBS := {
+	"": {"label": "Nothing: park fish while you decide", "tag": "", "paint": Color("#e8913a")},
+	"order": {"label": "Market deliveries", "tag": "Orders", "paint": Color("#8a5ad8")},
+	"finds": {"label": "First fry of new varieties", "tag": "New Varieties", "paint": Color("#e05a9a")},
+	"top": {"label": "New 4★ and 5★ fry", "tag": "Top Stars", "paint": Color("#8a63e8")},
+}
+
+## Tanks from older saves: [the tank they are now, its Keep Tank setting].
+const OLD_TANKS := {
+	"tank_order": ["tank_keep", "order"], "tank_timeout": ["tank_keep", ""],
+	"tank_finds": ["tank_keep", "finds"], "tank_top": ["tank_keep", "top"],
+	"tank_pair": ["tank_star", ""],
+}
+
 ## Products may also have "rot" (degrees, to turn a model on the shelf), "width" (metres, default
 ## 0.14) and "tint" (one bright colour over the whole model).
 
@@ -62,40 +78,23 @@ const ITEMS := {
 		"kind": "holding", "capacity": 20, "upkeep": 25, "appeal": 0.0, "height": 1.45, "rooms": ["back"]},
 	"tank_breeding": {"name": "Breeding Tank", "cat": "Tanks", "cost": 400, "size": Vector2(1.5, 0.75),
 		"kind": "breeding", "capacity": 6, "upkeep": 15, "appeal": 0.0, "height": 1.2, "rooms": ["back"]},
-	# One male and one female only. Nothing is ever taken out of it for stock, and its fry
-	# go straight to a holding tank. Green so you can tell it apart.
-	# Market deliveries land here first, and nothing (auto-stock, branches) takes them out:
-	# only you, by moving them. Purple so you can tell it apart.
-	"tank_order": {"name": "Order Tank", "cat": "Tanks", "cost": 300, "size": Vector2(1.5, 0.75),
-		"kind": "holding", "order": true, "capacity": 10, "upkeep": 15, "appeal": 0.0, "height": 1.3,
-		"paint": Color("#8a5ad8"), "rooms": ["back"]},
-	# Somewhere to park fish while you decide: they grow, but don't breed, and nothing
-	# (auto-stock, branches, deliveries, fry) puts them in or takes them out but you. Orange.
-	"tank_timeout": {"name": "Timeout Tank", "cat": "Tanks", "cost": 250, "size": Vector2(1.5, 0.75),
+	# Nothing takes fish out of it but you: they grow, but don't breed or sell. Its setting
+	# (see KEEP_JOBS) says what lands in it by itself: market deliveries, new varieties, new
+	# 4- and 5-star fry, or nothing (somewhere to park fish while you decide).
+	"tank_keep": {"name": "Keep Tank", "cat": "Tanks", "cost": 300, "size": Vector2(1.5, 0.75),
 		"kind": "holding", "keep": true, "capacity": 10, "upkeep": 12, "appeal": 0.0, "height": 1.25,
 		"paint": Color("#e8913a"), "rooms": ["back"]},
-	# The first fish of a variety you've never bred before go straight in here, and stay until
-	# you move them (like the Timeout Tank). Pink.
-	"tank_finds": {"name": "New Variety Tank", "cat": "Tanks", "cost": 300, "size": Vector2(1.5, 0.75),
-		"kind": "holding", "keep": true, "finds": true, "capacity": 8, "upkeep": 12, "appeal": 0.0, "height": 1.25,
-		"paint": Color("#e05a9a"), "rooms": ["back"]},
-	# Pick a breed and star rating: it keeps itself stocked with the best pair you own that match.
-	# A Fish Keeper can be assigned to tend it. Its fry go to the holding tank, like a Pair tank. Gold.
-	"tank_star": {"name": "Star Breeding Tank", "cat": "Tanks", "cost": 500, "size": Vector2(1.0, 0.5),
-		"kind": "breeding", "pair": true, "star": true, "capacity": 2, "upkeep": 12, "appeal": 0.0, "height": 1.1,
+	# One male and one female of a species, never taken for stock; fry go to a holding tank.
+	# Pick a breed and star rating and it keeps itself stocked with the best pair you own that
+	# match, and a Fish Keeper can be assigned to tend it. Gold.
+	"tank_star": {"name": "Star Breeding Tank", "cat": "Tanks", "cost": 200, "size": Vector2(1.0, 0.5),
+		"kind": "breeding", "pair": true, "star": true, "capacity": 2, "upkeep": 8, "appeal": 0.0, "height": 1.1,
 		"paint": Color("#d9a520"), "rooms": ["back"]},
-	# New 4- and 5-star fry go straight in here and stay until you move them (never sold). Purple.
-	"tank_top": {"name": "Top Stars Tank", "cat": "Tanks", "cost": 300, "size": Vector2(1.5, 0.75),
-		"kind": "holding", "keep": true, "top": true, "capacity": 8, "upkeep": 12, "appeal": 0.0, "height": 1.25,
-		"paint": Color("#8a63e8"), "rooms": ["back"]},
 	# Your best show fish, one of each species, on display anywhere: never sold. A new fry with a
 	# show score to beat the rivals is offered a place. Better fish draw more customers. Blue.
 	"tank_showfish": {"name": "Show Tank", "cat": "Tanks", "cost": 600, "size": Vector2(1.5, 0.75),
 		"kind": "tank", "showfish": true, "capacity": 6, "upkeep": 15, "appeal": 15.0, "height": 1.3,
 		"paint": Color("#2f6fd6"), "rooms": ["show", "back", "hall"]},
-	"tank_pair": {"name": "Pair Breeding Tank", "cat": "Tanks", "cost": 200, "size": Vector2(1.0, 0.5),
-		"kind": "breeding", "pair": true, "capacity": 2, "upkeep": 8, "appeal": 0.0, "height": 1.1,
-		"paint": Color("#3fb85a"), "rooms": ["back"]},
 	"shelf": {"name": "Supply Shelf", "cat": "Shelves", "cost": 200, "size": Vector2(2.0, 0.75),
 		"kind": "shelf", "slots": 3, "capacity": 6, "model": "Props/SM_Prop_Shop_Shelf_Basic_01", "rooms": ["show"]},
 	# Holds only empty tanks and bowls (Order > Supplies), 3 of each on every board.
@@ -144,9 +143,9 @@ const ITEMS := {
 	"gold_fig_tree": {"name": "Golden Fig Tree", "cat": "Prizes", "prize": true, "cost": 1500, "size": Vector2(1.0, 1.0),
 		"kind": "decor", "appeal": 60.0, "gold": true, "height": 2.4, "base": "fig_tree", "rooms": ["show", "hall"]},
 	"gold_tank_medium": {"name": "Golden Medium Tank", "cat": "Prizes", "prize": true, "cost": 700, "size": Vector2(1.5, 0.75),
-		"kind": "tank", "capacity": 9, "upkeep": 20, "appeal": 22.0, "height": 1.3, "gold": true, "rooms": ["show", "back", "hall"]},
+		"kind": "tank", "capacity": 18, "upkeep": 20, "appeal": 22.0, "height": 1.3, "gold": true, "rooms": ["show", "back", "hall"]},
 	"gold_tank": {"name": "Golden Large Tank", "cat": "Prizes", "prize": true, "cost": 1500, "size": Vector2(2.5, 1.0),
-		"kind": "tank", "capacity": 16, "upkeep": 35, "appeal": 40.0, "height": 1.45, "gold": true, "rooms": ["show", "back", "hall"]},
+		"kind": "tank", "capacity": 32, "upkeep": 35, "appeal": 40.0, "height": 1.45, "gold": true, "rooms": ["show", "back", "hall"]},
 	"gold_breeding": {"name": "Golden Breeding Tank", "cat": "Prizes", "prize": true, "cost": 700, "size": Vector2(1.5, 0.75),
 		"kind": "breeding", "capacity": 6, "upkeep": 15, "appeal": 0.0, "height": 1.2, "gold": true, "breed_days": 3, "rooms": ["back"]},
 	"gold_shelf": {"name": "Golden Supply Shelf", "cat": "Prizes", "prize": true, "cost": 450, "size": Vector2(2.0, 0.75),

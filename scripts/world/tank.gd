@@ -72,7 +72,10 @@ func is_holding() -> bool:
 
 
 func display_name() -> String:
-	return "%s #%d" % [def["name"], number] if number > 0 else String(def["name"])
+	var n := "%s #%d" % [def["name"], number] if number > 0 else String(def["name"])
+	if is_keep() and Data.KEEP_JOBS[keep_job]["tag"] != "":
+		n += " (%s)" % Data.KEEP_JOBS[keep_job]["tag"]
+	return n
 
 
 func set_number(n: int) -> void:
@@ -89,14 +92,34 @@ func _update_number_tag() -> void:
 	_num_tag.visible = number > 0
 
 
-## A Timeout Tank: fish wait here, growing, until you move them.
+## A Keep Tank: nothing takes fish out of it but you. What lands in it by itself is its
+## `keep_job` (a key of Data.KEEP_JOBS).
+var keep_job := ""
+
+
+func is_keep() -> bool:
+	return def.get("keep", false)
+
+
+## Change what this Keep Tank collects (and its colour with it).
+func set_keep_job(job: String) -> void:
+	if not is_keep() or not Data.KEEP_JOBS.has(job):
+		return
+	keep_job = job
+	if _shell != null:
+		_style_shell()
+	if world != null:
+		world.objects_changed()
+
+
+## A Keep Tank set to nothing: fish wait here, growing, until you move them.
 func is_timeout() -> bool:
-	return def.get("keep", false) and not is_finds() and not is_top()
+	return is_keep() and keep_job == ""
 
 
-## A Top Stars Tank: new 4- and 5-star fry land here when they're bred.
+## A Keep Tank set to new 4- and 5-star fry: they land here when they're bred.
 func is_top() -> bool:
-	return def.get("top", false)
+	return is_keep() and keep_job == "top"
 
 
 ## A Star Breeding Tank: keeps itself stocked with the best pair of the breed you pick.
@@ -216,20 +239,20 @@ func show_prestige() -> int:
 
 ## A New Variety Tank: new-to-you varieties land here when they're bred.
 func is_finds() -> bool:
-	return def.get("finds", false)
+	return is_keep() and keep_job == "finds"
 
 
-## Order, Timeout or New Variety Tank: nothing but you takes fish out of it.
+## A Keep Tank or Show Tank: nothing but you takes fish out of it.
 func is_locked() -> bool:
-	return is_order() or def.get("keep", false) or is_showfish()
+	return is_keep() or is_showfish()
 
 
-## The Order Tank: market deliveries arrive here and stay until you move them.
+## A Keep Tank set to market deliveries: they arrive here and stay until you move them.
 func is_order() -> bool:
-	return def.get("order", false)
+	return is_keep() and keep_job == "order"
 
 
-## A Pair Breeding Tank: one male and one female, kept safe from stocking.
+## A Star Breeding Tank: one male and one female, kept safe from stocking.
 func is_pair() -> bool:
 	return def.get("pair", false)
 
@@ -294,6 +317,8 @@ func _style_shell() -> void:
 		Synty.coat(tank, Color(paint_color))
 	elif def.get("gold", false):
 		Synty.gild(tank)
+	elif is_keep():
+		Synty.coat(tank, Data.KEEP_JOBS[keep_job]["paint"])
 	elif def.has("paint"):
 		Synty.coat(tank, def["paint"])
 	elif def.has("tint"):
@@ -997,9 +1022,9 @@ func _on_day() -> void:
 			world.objects_changed()
 			Game.fish_changed.emit()
 	if to_finds > 0:
-		where += ", %d new-variety fry in the New Variety Tank" % to_finds
+		where += ", %d new-variety fry in your Keep Tank for new varieties" % to_finds
 	if to_top > 0:
-		where += ", %d top-star fry in the Top Stars Tank" % to_top
+		where += ", %d top-star fry in your Keep Tank for top stars" % to_top
 	Game.notify.emit("%d fry hatched: %s (%s)" % [fry.size(), ", ".join(PackedStringArray(names.keys())), where])
 
 
@@ -1016,24 +1041,23 @@ func info_text() -> String:
 		elif world != null:
 			lines.append("Draws customers: +%d%% for the shop (better fish, more people)" % int(round(world.show_bonus() * 100.0)))
 	if is_top():
-		lines.append("Top stars tank: new 4★ and 5★ fry come straight here, so they never get sold. They grow, but don't breed, and nothing takes them out until you move them yourself.")
+		lines.append("Keep tank, collecting new 4★ and 5★ fry: they come straight here, so they never get sold. They grow, but don't breed, and nothing takes them out until you move them yourself.")
 	elif is_finds():
-		lines.append("New variety tank: the first fish of any variety you've never bred before come straight here. They grow, but don't breed, and nothing takes them out until you move them yourself.")
+		lines.append("Keep tank, collecting new varieties: the first fish of any variety you've never bred before come straight here. They grow, but don't breed, and nothing takes them out until you move them yourself.")
 	elif is_timeout():
-		lines.append("Timeout tank: fish wait here while you decide what to do with them. They grow, but don't breed, and nothing takes them out (not auto-stock, not branches, not sales) until you move them yourself.")
+		lines.append("Keep tank: fish wait here while you decide what to do with them. They grow, but don't breed, and nothing takes them out (not auto-stock, not branches, not sales) until you move them yourself.")
 	elif is_order():
-		lines.append("Order tank: fish you buy from the market arrive here first. Nothing takes them out (not auto-stock, not branches) until you move them yourself. Nothing breeds in here.")
+		lines.append("Keep tank, collecting market deliveries: fish you buy from the market arrive here first. Nothing takes them out (not auto-stock, not branches) until you move them yourself. Nothing breeds in here.")
 	elif is_holding():
 		lines.append("Fish grow here and wait for the showroom: display tanks set to auto-stock take grown fish from it. Nothing breeds in a holding tank.")
 	if is_star():
 		var sw := star_want
-		lines.append("Star breeding: %s" % ("pick a breed below" if sw.is_empty() else "%s%s, %s" % [
+		lines.append("Star breeding: %s" % ("off. Put a ♂ and ♀ of one species in yourself, or pick a breed below and it fills itself" if sw.is_empty() else "%s%s, %s" % [
 			"" if String(sw.get("variety", "")) == "" else FishData.variety(sw["species"], sw["variety"])["name"] + " ",
 			Data.SPECIES[sw["species"]]["name"], "any stars" if int(sw.get("stars", 0)) <= 0 else "%d★ or better" % int(sw["stars"])]))
 		var who: Dictionary = tender_info()
 		lines.append("Tended by %s (Fish Keeper)" % who["name"] if not who.is_empty() else "No keeper assigned")
-	elif is_pair():
-		lines.append("Pair tank: one male and one female of the same species. They're never taken for stock; their fry go to the holding tank to grow, ready for display tanks.")
+		lines.append("One male and one female of the same species. They're never taken for stock; their fry go to the holding tank to grow, ready for display tanks.")
 	if in_hall():
 		lines.append("Hall of Fame: these fish never grow old and the water never gets dirty. They aren't for sale.")
 		lines.append("Prestige +%d (stars, plus 4 for each show ribbon)" % hall_prestige())

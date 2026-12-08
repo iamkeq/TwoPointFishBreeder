@@ -24,6 +24,13 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.0
+
+- Fewer back-room tanks. The Order, Timeout, New Variety and Top Stars Tanks are now one **Keep Tank** ($300, holds 10). Pick what it collects by itself: market deliveries, first fry of new varieties, new 4★ and 5★ fry, or nothing (park fish while you decide). Its colour and name follow the setting.
+- The Pair Breeding Tank is folded into the **Star Breeding Tank**, now $200 ($8/month). With no breed picked, put a ♂ and ♀ in yourself; pick a breed and it fills itself as before.
+- Golden prize tanks hold twice as many fish: Golden Medium 18, Golden Large 32.
+- Old saves convert by themselves: old tanks become Keep Tanks with the matching setting, or Star Breeding Tanks, fish and all.
+
 ## New in 0.18.9
 
 - Fixed: the challenge box in the top-left stayed stuck on its starting numbers (0 wins, full days left). It now updates as you make progress.

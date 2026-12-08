@@ -328,17 +328,17 @@ func _on_fish_delivered(list: Array) -> void:
 			Game.fish_storage.append(f)
 	var over := list.size() - safe - held
 	if safe == list.size():
-		Game.notify.emit("%d fish delivered to the Order Tank" % safe)
+		Game.notify.emit("%d fish delivered to your Keep Tank for orders" % safe)
 	else:
 		var parts: Array = []
 		if safe > 0:
-			parts.append("%d to the Order Tank" % safe)
+			parts.append("%d to your Keep Tank for orders" % safe)
 		if held > 0:
 			parts.append("%d to a holding tank" % held)
 		if over > 0:
 			parts.append("%d to storage" % over)
 		Game.notify.emit("Fish delivered: %s. %s" % [", ".join(PackedStringArray(parts)),
-			"The Order Tank is full, so auto-stock can take the rest." if not order_tanks().is_empty() else "Build an Order Tank (Tanks) to keep deliveries safe from auto-stock."])
+			"Your Keep Tank for orders is full, so auto-stock can take the rest." if not order_tanks().is_empty() else "Build a Keep Tank (Tanks) set to market deliveries to keep them safe from auto-stock."])
 
 
 ## A show entry going back to the tank it came from (see Game.show_home_probe). In a display
@@ -541,7 +541,7 @@ func house_top_fry(fry: Array) -> int:
 					Game.store_fish(got)
 				break
 	if n > 0:
-		Game.add_log("fish", "%d top-star fry moved to the Top Stars Tank" % n)
+		Game.add_log("fish", "%d top-star fry moved to your Keep Tank for top stars" % n)
 		objects_changed()
 		Game.fish_changed.emit()
 	return n
@@ -1131,9 +1131,9 @@ func _starting_shop() -> void:
 	var shelf := place("shelf", Vector3(10.625, 0, -2.0), 1) as Shelf
 	var breeder := place("tank_breeding", Vector3(-5.5, 0, 11.75), 2) as Tank
 	place("tank_holding", Vector3(-1.5, 0, 11.8), 2)  # fry grow here, ready for the showroom
-	var spot = free_spot("tank_order", "back", Vector3(2.5, 0, 11.8))
+	var spot = free_spot("tank_keep", "back", Vector3(2.5, 0, 11.8))
 	if spot != null:
-		place("tank_order", spot, 0)  # market deliveries arrive here and wait for you
+		place("tank_keep", spot, 0).set_keep_job("order")  # market deliveries arrive here and wait for you
 
 	# Stock: guppies to sell, a pair to breed, a goldfish pair waiting in storage.
 	var rng := RandomNumberGenerator.new()
@@ -1409,7 +1409,8 @@ func _shoot(path: String) -> void:
 		save_game()
 	if args.has("--finds-test"):
 		# Test only: build a New Variety Tank, then hatch a brood until a new variety turns up.
-		var ft = _build_free("tank_finds", "back")
+		var ft = _build_free("tank_keep", "back")
+		ft.set_keep_job("finds")
 		var bt: Node = null
 		for o in objects():
 			if o is Tank and o.def["kind"] == "breeding" and o.fish.size() >= 2:
@@ -1466,7 +1467,8 @@ func _shoot(path: String) -> void:
 		# Test only: enter a fish from a Top Stars Tank and one from a Star Breeding Tank (which
 		# refills while it's away), run the shows, and print where each went.
 		Game.money += 5000
-		var tt = _build_free("tank_top", "back")
+		var tt = _build_free("tank_keep", "back")
+		tt.set_keep_job("top")
 		var st = _build_free("tank_star", "back")
 		st.star_want = {"species": "guppy", "variety": "", "stars": 3}
 		for spec in [[tt, "m", 5], [st, "m", 5], [st, "f", 4]]:
@@ -1617,7 +1619,8 @@ func _shoot(path: String) -> void:
 	if args.has("--top-move-test"):
 		# Test only: a full Star Breeding Tank (3★ pair) and a 5★ male in the Top Stars Tank.
 		Game.money += 5000
-		var tt = _build_free("tank_top", "back")
+		var tt = _build_free("tank_keep", "back")
+		tt.set_keep_job("top")
 		var st = _build_free("tank_star", "back")
 		st.star_want = {"species": "guppy", "variety": "", "stars": 3}
 		var mk := func(sex, stars):
@@ -1735,7 +1738,8 @@ func _shoot(path: String) -> void:
 		# Test only: a Star Breeding Tank set to 3★+ guppies with a keeper, and a Top Stars Tank.
 		Game.money += 5000
 		var st = _build_free("tank_star", "back")
-		var tt = _build_free("tank_top", "back")
+		var tt = _build_free("tank_keep", "back")
+		tt.set_keep_job("top")
 		var k: Dictionary = Game.hire("keeper")
 		for spec in [["m", 2], ["m", 4], ["f", 3], ["f", 5], ["f", 1]]:
 			Game.store_fish(Game.new_fish("guppy", spec[1], "red", spec[0]))
@@ -1865,7 +1869,7 @@ func _shoot(path: String) -> void:
 	if args.has("--timeout-test"):
 		# Test only: build a Timeout Tank, park one storage fish in it, select the breeding tank
 		# (or with --timeout-select, the Timeout Tank).
-		var tt = _build_free("tank_timeout", "back")
+		var tt = _build_free("tank_keep", "back")
 		if tt != null:
 			if not Game.fish_storage.is_empty():
 				tt.add_fish(Game.take_stored_fish(int(Game.fish_storage[0]["id"])))
@@ -1888,7 +1892,7 @@ func _shoot(path: String) -> void:
 			await get_tree().process_frame
 	if args.has("--pair-test"):
 		# Test only: build a Pair Breeding Tank, put the stored goldfish pair in, hatch a brood.
-		var pt := _build_free("tank_pair", "back") as Tank
+		var pt := _build_free("tank_star", "back") as Tank
 		if pt != null:
 			for f in Game.fish_storage.duplicate():
 				if f["species"] == "goldfish" and pt.accepts(f):
@@ -1898,6 +1902,19 @@ func _shoot(path: String) -> void:
 			print("PAIR TEST: in pair tank %d, holding %d, storage %d" % [pt.fish.size(), holding_tanks()[0].fish.size(), Game.fish_storage.size()])
 			tool.select(pt)
 			await get_tree().process_frame
+	if args.has("--old-tanks-test"):
+		# Test only: an old save's Order, Timeout, New Variety, Top Stars and Pair tanks load as
+		# Keep Tanks (with the matching setting) and a Star Breeding Tank, fish and all.
+		var olds := ["tank_order", "tank_timeout", "tank_finds", "tank_top", "tank_pair"]
+		var objs: Array = []
+		for i in olds.size():
+			objs.append({"id": olds[i], "x": -10.0 + 2.0 * i, "z": 9.5, "rot": 0, "fish": [Game.new_fish("guppy", 3, "normal")]})
+		_restore({"objects": objs})
+		for o in objects().slice(-olds.size()):
+			print("OLDTANK %s -> %s, setting '%s', fish %d, locked %s" % [olds.pop_front(), o.display_name(), o.keep_job, o.fish.size(), o.is_locked()])
+		var keep = objects().filter(func(o): return o is Tank and o.is_order()).back()
+		tool.select(keep)
+		await get_tree().process_frame
 	if args.has("--show-popup"):
 		# Test only: the new-show pop-up (skipped while the bot plays).
 		Game.autoplay = false
@@ -2312,6 +2329,8 @@ func to_save() -> Dictionary:
 			e["callout"] = o.callout
 			e["breed_days"] = o.breed_days
 			e["num"] = o.number
+			if o.is_keep():
+				e["keep_job"] = o.keep_job
 			if o.is_star():
 				e["star_want"] = o.star_want.duplicate()
 				e["tender"] = o.tender
@@ -2325,6 +2344,13 @@ func to_save() -> Dictionary:
 
 func _restore(w: Dictionary) -> void:
 	for e in w.get("objects", []):
+		if Data.OLD_TANKS.has(e["id"]):
+			# The Order, Timeout, New Variety and Top Stars Tanks are Keep Tanks now, and the
+			# Pair Breeding Tank a Star Breeding Tank.
+			var was: Array = Data.OLD_TANKS[e["id"]]
+			e["id"] = was[0]
+			if was[0] == "tank_keep":
+				e["keep_job"] = was[1]
 		if not Data.ITEMS.has(e["id"]):
 			continue
 		var o := place(e["id"], Vector3(float(e["x"]), 0, float(e["z"])), int(e["rot"]))
@@ -2338,6 +2364,7 @@ func _restore(w: Dictionary) -> void:
 			if Data.SPECIES.has(sw.get("species", "")):
 				o.star_want = sw
 			o.tender = int(e.get("tender", -1))
+			o.set_keep_job(String(e.get("keep_job", "")))
 			o.dirt = float(e.get("dirt", 0.0))
 			o.issue = String(e.get("issue", ""))
 			o.set_theme(String(e.get("theme", "")), true)

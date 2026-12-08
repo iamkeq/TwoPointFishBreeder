@@ -107,7 +107,7 @@ var _steps_box: VBoxContainer
 const FIRST_STEPS := [
 	["keeper", "Hire a Fish Keeper (Staff) so your breeding tank stays clean", 250],
 	["bred_on_show", "Put a fish you bred into a display tank (Fish, then click its picture)", 250],
-	["goldfish", "Breed a pair of goldfish: build a green Pair Breeding Tank ($200) and move a ♂ and a ♀ in", 250],
+	["goldfish", "Breed a pair of goldfish: build a gold Star Breeding Tank ($200) and move a ♂ and a ♀ in", 250],
 	["second_tank", "Build a second display tank in the showroom", 250],
 ]
 
@@ -1071,13 +1071,9 @@ func _item_blurb(def: Dictionary) -> String:
 		"tank":
 			return "Holds %d fish. Base appeal %d. Costs $%d/month to run. %s" % [def["capacity"], int(def["appeal"]), int(def.get("upkeep", 0)), rooms]
 		"breeding" when def.get("star", false):
-			return "Pick a breed and star rating: it fills itself with the best pair you own that match, and a Fish Keeper can be assigned to tend it. Fry go to the holding tank. %s only" % rooms
-		"holding" when def.get("finds", false):
-			return "Holds %d fish. The first fry of any variety you've never bred go straight in here and stay until you move them. %s only" % [def["capacity"], rooms]
-		"holding" when def.get("keep", false) and not def.get("top", false):
-			return "Holds %d fish. Park fish here while you decide: they grow, but don't breed and can't be sold or taken until you move them. %s only" % [def["capacity"], rooms]
-		"holding" when def.get("top", false):
-			return "Holds %d fish. New 4★ and 5★ fry go straight in here and stay until you move them, so they never get sold. %s only" % [def["capacity"], rooms]
+			return "Breeds one ♂ and one ♀ of a species; fry go to the holding tank. Put a pair in yourself, or pick a breed and star rating and it fills itself with the best pair you own (a Fish Keeper can be assigned to tend it). %s only" % rooms
+		"holding" when def.get("keep", false):
+			return "Holds %d fish that nothing takes out until you move them: they grow, but don't breed or sell. Pick what it collects by itself: market deliveries, first fry of new varieties, new 4★ and 5★ fry, or nothing. %s only" % [def["capacity"], rooms]
 		"breeding":
 			return "Breeds a pair of fish into fry every %d days. %s only" % [int(def.get("breed_days", Data.BREED_DAYS)), rooms]
 		"holding":
@@ -1156,15 +1152,15 @@ func _order_panel() -> void:
 				_refresh_side())
 			_side_box.add_child(auto)
 	else:
-		_small(_side_box, "The fish market delivers adults tomorrow, into your purple Order Tank in the back room. They stay there until you move them. Market fish cost more than customers pay: the money is in breeding them.")
+		_small(_side_box, "The fish market delivers adults tomorrow, into your Keep Tank set to collect market deliveries, in the back room. They stay there until you move them. Market fish cost more than customers pay: the money is in breeding them.")
 		var space := -Game.fish_on_order()
 		for t in world.order_tanks():
 			space += t.capacity() - t.fish.size()
 		var hl := Label.new()
 		if world.order_tanks().is_empty():
-			hl.text = "No Order Tank: deliveries go to a holding tank or storage, where auto-stock can take them. Build one (Tanks)."
+			hl.text = "No Keep Tank set to collect market deliveries: they go to a holding tank or storage, where auto-stock can take them. Build a Keep Tank (Tanks)."
 		else:
-			hl.text = "Order Tank space: %d free%s" % [maxi(space, 0), "  (%d on order)" % Game.fish_on_order() if Game.fish_on_order() > 0 else ""]
+			hl.text = "Keep Tank space for deliveries: %d free%s" % [maxi(space, 0), "  (%d on order)" % Game.fish_on_order() if Game.fish_on_order() > 0 else ""]
 			if space <= 0:
 				hl.text += ". Full: more fish go to a holding tank or storage."
 		hl.add_theme_color_override("font_color", C_BAD if space <= 0 else C_GOOD)
@@ -1252,7 +1248,7 @@ func _fish_panel() -> void:
 			return
 		var moved := _move_to_tank(list, dest)
 		if moved == 0 and dest.is_pair():
-			toast("A Pair Breeding Tank takes one male and one female of the same species")
+			toast("A Star Breeding Tank takes one male and one female of the same species")
 		elif moved == 0:
 			toast("The %s is full" % _tank_name(dest))
 		else:
@@ -2225,6 +2221,8 @@ func _tank_section(tank: Node) -> void:
 		_swatches(_sel_box, tank.paint_color, func(html):
 			tank.set_paint(html)
 			_refresh_selection(), "Usual colour")
+	if tank.is_keep():
+		_keep_ui(tank)
 	if tank.is_star():
 		_star_ui(tank)
 	if tank.is_breeding():
@@ -2291,14 +2289,14 @@ func _tank_section(tank: Node) -> void:
 			return
 		var moved := _move_to_tank(list, dest)
 		if moved == 0 and dest.is_pair():
-			toast("A Pair Breeding Tank takes one male and one female of the same species")
+			toast("A Star Breeding Tank takes one male and one female of the same species")
 		elif moved == 0:
 			toast("The %s is full" % _tank_name(dest))
 		else:
 			toast("Moved %d fish into the %s" % [moved, _tank_name(dest)])
 		_refresh_selection()
 	var dest_room: int = dest.capacity() - dest.fish.size() if dest != null else 0
-	# Display and breeding tanks: one tap parks a fish in the (first) Timeout Tank.
+	# Display and breeding tanks: one tap parks a fish in the (first) Keep Tank set to nothing.
 	var timeout: Node = null
 	if not tank.is_holding() and not tank.in_hall():
 		for o in world.objects():
@@ -2328,7 +2326,7 @@ func _tank_section(tank: Node) -> void:
 				Game.fish_changed.emit()
 				toast("Moved to the %s" % _tank_name(timeout))
 				_refresh_selection())
-			tb.tooltip_text = "Park it in the Timeout Tank (#%d) while you decide" % timeout.number
+			tb.tooltip_text = "Park it in Keep Tank #%d while you decide" % timeout.number
 			tb.disabled = timeout.fish.size() >= timeout.capacity()
 		_button(r, "Take\nout", func():
 			toast(_take_out(tank, [int(f["id"])]))
@@ -2399,8 +2397,8 @@ func _send_to_pick(from: Node, box: Control = null, refresh: Callable = Callable
 				holders.append(o)
 			else:
 				displays.append(o)
-	# Star Breeding Tanks first, then Pair tanks, then the rest.
-	var rank := func(t): return (0 if t.is_star() else (1 if t.is_pair() else 2)) * 1000 + t.number
+	# Star Breeding Tanks first, then the rest.
+	var rank := func(t): return (0 if t.is_star() else 1) * 1000 + t.number
 	breeders.sort_custom(func(a, b): return rank.call(a) < rank.call(b))
 	displays.sort_custom(func(a, b): return a.number < b.number)
 	holders.sort_custom(func(a, b): return a.number < b.number)
@@ -2433,7 +2431,7 @@ func _send_to_pick(from: Node, box: Control = null, refresh: Callable = Callable
 		var inside := ""
 		if t.is_pair() and not t.fish.is_empty():
 			inside = ", has " + ", ".join(PackedStringArray(t.fish.map(func(g): return "♂" if g.get("sex", "m") == "m" else "♀")))
-		pick.add_item("#%d %s (%s%s)" % [t.number, t.def["name"], "full" if room <= 0 else "room for %d" % room, inside])
+		pick.add_item("%s (%s%s)" % [t.display_name(), "full" if room <= 0 else "room for %d" % room, inside])
 		if t == _send_to:
 			pick.select(pick.item_count - 1)
 	pick.item_selected.connect(func(i):
@@ -2550,9 +2548,25 @@ func _move_to_tank(list: Array, tank: Node) -> int:
 
 
 ## Star Breeding Tank: pick the breed and stars, and the keeper who tends it.
+## Keep Tank: what it collects by itself.
+func _keep_ui(tank: Node) -> void:
+	_heading(_sel_box, "Collects by itself", 16)
+	var jobs: Array = Data.KEEP_JOBS.keys()
+	var ob := OptionButton.new()
+	ob.focus_mode = Control.FOCUS_NONE
+	for j in jobs:
+		ob.add_item(Data.KEEP_JOBS[j]["label"])
+		if j == tank.keep_job:
+			ob.select(ob.item_count - 1)
+	ob.item_selected.connect(func(i):
+		tank.set_keep_job(jobs[i])
+		_refresh_selection())
+	_sel_box.add_child(ob)
+
+
 func _star_ui(tank: Node) -> void:
 	_heading(_sel_box, "Star breeding", 16)
-	_small(_sel_box, "Pick a breed and the lowest star rating. The tank fills itself with the best ♂ and ♀ you own that match (from storage and holding tanks). Its fry go to the holding tank, like a Pair tank.")
+	_small(_sel_box, "Put a ♂ and ♀ of one species in yourself, or pick a breed and the lowest star rating: the tank then fills itself with the best ♂ and ♀ you own that match (from storage and holding tanks). Its fry go to the holding tank.")
 	var want: Dictionary = tank.star_want
 	var species: Array = Data.SPECIES.keys().filter(func(s): return FishData.VARIETIES.has(s))
 	var sp := OptionButton.new()
@@ -2660,7 +2674,7 @@ func _bulk_fish_actions(list: Array, box: Control = null, from: Node = null, to:
 		var mb := _button(box, "Move all %d listed to #%d (room for %d)" % [list.size(), to.number, maxi(room, 0)], func():
 			var moved := _move_to_tank(list, to)
 			if moved == 0 and to.is_pair():
-				toast("A Pair Breeding Tank takes one male and one female of the same species")
+				toast("A Star Breeding Tank takes one male and one female of the same species")
 			else:
 				toast("Moved %d fish into the %s" % [moved, _tank_name(to)])
 			_refresh_side()
@@ -2705,7 +2719,7 @@ func _bulk_fish_actions(list: Array, box: Control = null, from: Node = null, to:
 			var tk: Node = tanks[pick.selected]
 			var moved := _move_to_tank(list, tk)
 			if moved == 0 and tk.is_pair():
-				toast("A Pair Breeding Tank takes one male and one female of the same species")
+				toast("A Star Breeding Tank takes one male and one female of the same species")
 			else:
 				toast("Moved %d fish into the %s" % [moved, _tank_name(tk)])
 			_refresh_side()
