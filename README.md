@@ -24,6 +24,10 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.1
+
+- The Keep Tank a new shop starts with now faces the same way as the tanks beside it.
+
 ## New in 0.19.0
 
 - Fewer back-room tanks. The Order, Timeout, New Variety and Top Stars Tanks are now one **Keep Tank** ($300, holds 10). Pick what it collects by itself: market deliveries, first fry of new varieties, new 4★ and 5★ fry, or nothing (park fish while you decide). Its colour and name follow the setting.

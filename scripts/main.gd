@@ -1133,7 +1133,7 @@ func _starting_shop() -> void:
 	place("tank_holding", Vector3(-1.5, 0, 11.8), 2)  # fry grow here, ready for the showroom
 	var spot = free_spot("tank_keep", "back", Vector3(2.5, 0, 11.8))
 	if spot != null:
-		place("tank_keep", spot, 0).set_keep_job("order")  # market deliveries arrive here and wait for you
+		place("tank_keep", spot, 2).set_keep_job("order")  # market deliveries arrive here and wait for you
 
 	# Stock: guppies to sell, a pair to breed, a goldfish pair waiting in storage.
 	var rng := RandomNumberGenerator.new()
