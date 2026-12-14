@@ -36,7 +36,12 @@ func setup(p_world: Node, p_info: Dictionary) -> void:
 	_rng.seed = int(p_info["id"]) * 4241 + 77
 	var r: Dictionary = Data.STAFF[role]
 	var models: Array = r["models"]
-	_make_body(models[_rng.randi() % models.size()])
+	var pick := _rng.randi()
+	var who: String = models[pick % models.size()]
+	# Our own Blender-made workers (a woman and a man per role); --synty-staff brings back the old ones.
+	if not OS.get_cmdline_user_args().has("--synty-staff"):
+		who = "res://assets/custom/Worker_%s_%s.glb" % [role, ["f", "m"][pick % 2]]
+	_make_body(who)
 	_pace()
 	_tag = BuildUtil.label(self, "", Vector3(0, 2.0, 0), 0.0028)
 	BuildUtil.hideable(_tag)

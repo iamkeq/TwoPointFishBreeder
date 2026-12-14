@@ -24,6 +24,9 @@ func _make_body(who: String) -> void:
 	_model = Node3D.new()
 	_model.name = "Body"
 	add_child(_model)
+	if who.ends_with(".glb"):
+		_make_custom_body(who)
+		return
 	var person := Synty.make(who)
 	_model.add_child(person)
 	var skeleton := person.find_child("GeneralSkeleton", true, false) as Skeleton3D
@@ -37,6 +40,26 @@ func _make_body(who: String) -> void:
 			_anim = null
 		else:
 			_play("idle")  # so nobody stands in the T-pose while the game is paused
+	_agent = NavigationAgent3D.new()
+	_agent.path_desired_distance = 0.4
+	_agent.target_desired_distance = 0.35
+	_agent.radius = 0.3
+	add_child(_agent)
+
+
+## A character exported from Blender (a .glb with "Walk" and "Idle" clips).
+func _make_custom_body(path: String) -> void:
+	var person := (load(path) as PackedScene).instantiate() as Node3D
+	_model.add_child(person)
+	_anim = person.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if _anim != null:
+		var lib := _anim.get_animation_library("")
+		for pair in [["Walk", "walk"], ["Idle", "idle"]]:
+			if lib.has_animation(pair[0]):
+				var clip := lib.get_animation(pair[0])
+				clip.loop_mode = Animation.LOOP_LINEAR
+				lib.add_animation(pair[1], clip)
+		_play("idle")
 	_agent = NavigationAgent3D.new()
 	_agent.path_desired_distance = 0.4
 	_agent.target_desired_distance = 0.35
