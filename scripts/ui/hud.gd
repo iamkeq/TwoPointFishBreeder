@@ -1259,7 +1259,7 @@ func _fish_panel() -> void:
 		var r := _card(_side_box)
 		r.add_child(_fish_pic(f))
 		var price: String = "" if not FishData.is_adult(f) else "\n$%d" % Data.fish_price(f)
-		_tip(_wrap_label(r, Data.fish_label(f) + price), f)
+		_tip(_wrap_label(r, Data.fish_label(f) + _traits_line(f) + price), f)
 		if dest != null:
 			var out: Dictionary = _swap_out(dest, f)
 			if not out.is_empty():
@@ -1369,6 +1369,11 @@ func _pile_rows(box: Control, list: Array, for_tank: Node, refresh: Callable, si
 		var text := "%s  x%d\n%d ♂   %d ♀" % [Data.fish_label(f), fs.size(), m, fs.size() - m]
 		if FishData.is_adult(f):
 			text += "   $%d each" % Data.fish_price(f)
+			var best: Dictionary = fs[0]
+			for g in fs:
+				if Genetics.quality(g) > Genetics.quality(best):
+					best = g
+			text += _traits_line(best, "Best: ")
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r.add_child(col)
@@ -1389,6 +1394,39 @@ func _pile_rows(box: Control, list: Array, for_tank: Node, refresh: Callable, si
 		if open:
 			for g in fs:
 				single.call(g)
+
+
+## "\nSize 84 · Fins 91✦ · Colour 88": a fish's traits for list rows (✦ marks 90+, perfect level).
+## Empty for fry, whose traits stay hidden until they grow up.
+func _traits_line(f: Dictionary, prefix: String = "") -> String:
+	if not FishData.is_adult(f):
+		return ""
+	var t: Dictionary = Genetics.ensure_traits(f)
+	var bits: Array = []
+	for k in Genetics.TRAITS:
+		bits.append("%s %d%s" % [Genetics.TRAITS[k], int(t[k]), "✦" if int(t[k]) >= Genetics.PERFECT else ""])
+	return "\n" + prefix + " · ".join(bits)
+
+
+## The adult fish nearest to perfect (highest lowest trait), anywhere in the shop.
+func _closest_to_perfect() -> Dictionary:
+	var best := {}
+	var best_low := -1
+	var all: Array = Game.fish_storage.duplicate()
+	for o in world.objects():
+		if o is Tank:
+			all.append_array(o.fish)
+	for f in all:
+		if not FishData.is_adult(f):
+			continue
+		var t: Dictionary = Genetics.ensure_traits(f)
+		var low := 100
+		for k in Genetics.TRAITS:
+			low = mini(low, int(t[k]))
+		if low > best_low:
+			best_low = low
+			best = f
+	return best
 
 
 func _wrap_label(parent: Control, text: String) -> Label:
@@ -2308,7 +2346,7 @@ func _tank_section(tank: Node) -> void:
 		var r := _card(_sel_box)
 		r.add_child(_fish_pic(f))
 		var price: String = "\n$%d" % tank.price_of(f) if priced and FishData.is_adult(f) else ""
-		_tip(_wrap_label(r, Data.fish_label(f) + price), f)
+		_tip(_wrap_label(r, Data.fish_label(f) + _traits_line(f) + price), f)
 		if dest != null:
 			var out: Dictionary = _swap_out(dest, f)
 			if not out.is_empty():
@@ -2364,7 +2402,7 @@ func _tank_section(tank: Node) -> void:
 		r.add_child(_fish_pic(f, tank))
 		var hold: Node = _holder_of(f)
 		var where: String = "\n(in %s)" % hold.display_name() if hold != null else "\n(in storage: Fish > Storage)"
-		_tip(_wrap_label(r, Data.fish_label(f) + where), f)
+		_tip(_wrap_label(r, Data.fish_label(f) + _traits_line(f) + where), f)
 		var b := _button(r, "Put\nin", func(): put_in.call([f]))
 		b.disabled = full
 	var pile_match := func(r, fs):
@@ -3724,6 +3762,16 @@ func _goal_bar(g: Array, box: Control = null) -> void:
 	bar.max_value = float(g[1])
 	bar.value = clampf(have, 0.0, float(g[1]))
 	row.add_child(bar)
+	if g[0] == "perfect_fish" and have < float(g[1]):
+		var near := _closest_to_perfect()
+		var hint := Label.new()
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hint.custom_minimum_size.x = 200
+		hint.add_theme_font_size_override("font_size", 12)
+		hint.add_theme_color_override("font_color", Color("#7f9ba5"))
+		hint.text = "No adult fish yet." if near.is_empty() else \
+			"Closest so far: %s%s" % [Data.fish_label(near), _traits_line(near)]
+		row.add_child(hint)
 
 func _shelf_section(shelf: Node) -> void:
 	_small(_sel_box, "Each slot sells one product and holds %d. Changing a slot sends its stock back to the stockroom. Slots on Auto get whatever is needed: something in the stockroom that's on the fewest shelves." % shelf.capacity())

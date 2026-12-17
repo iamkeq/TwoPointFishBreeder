@@ -24,6 +24,11 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.3
+
+- Fish stats on show: every adult fish in storage and tank lists shows its Size, Fins and Colour (✦ marks 90 or more), and a pile shows its best fish.
+- The Purebred challenge goal shows your closest-to-perfect fish and its stats.
+
 ## New in 0.19.2
 
 - New staff characters made for this game: every role has its own outfit, a woman and a man each. Cashiers wear a visor, stockers a hi-vis vest, fish keepers the green apron, vets a lab coat and stethoscope, shop assistants a lanyard, and handymen overalls and a hard hat.
