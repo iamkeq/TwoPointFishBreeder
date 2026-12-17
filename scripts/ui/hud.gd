@@ -389,7 +389,17 @@ func _update_alerts() -> void:
 		_alerts_box.add_child(h)
 		_button(h, "Fill all", func():
 			var n: int = world.fill_all_showroom()
-			toast("Put %d fish in the showroom tanks" % n if n > 0 else "No grown fish waiting in the back to put out")
+			if n > 0:
+				toast("Put %d fish in the showroom tanks" % n)
+			else:
+				var why: Array = world.fill_blockers()
+				if int(why[0]) > 0:
+					toast("%d fish of a new variety %s held back for up to %d days so you can decide first. Open the tank and use Put in all matching to put %s out now." % [
+						why[0], "is" if int(why[0]) == 1 else "are", world.NEW_FIND_DAYS, "it" if int(why[0]) == 1 else "them"])
+				elif int(why[1]) > 0:
+					toast("Grown fish are waiting, but none match these tanks' auto-stock settings. Open a tank to change them.")
+				else:
+					toast("No grown fish waiting in the back to put out")
 			_update_alerts())
 		_button(h, "Show me", func():
 			var list: Array = world.empty_show_tanks()

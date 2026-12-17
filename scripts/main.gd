@@ -463,6 +463,25 @@ func fill_all_showroom() -> int:
 	return n
 
 
+## Why "Fill all" moved nothing: [new varieties held back, other grown fish for sale] in
+## storage and the holding tanks stocking takes from.
+func fill_blockers() -> Array:
+	var held := 0
+	var grown := 0
+	var reserved := Game.show_reserved_id()
+	var all: Array = Game.fish_storage.filter(func(f): return int(f["id"]) != reserved)
+	for h in open_holding_tanks():
+		all.append_array(h.fish)
+	for f in all:
+		if not Data.FishData.is_adult(f) or not Data.for_sale(f):
+			continue
+		if f.get("new_find", false) and Game.abs_day - int(f.get("found_day", -99)) < NEW_FIND_DAYS:
+			held += 1
+		else:
+			grown += 1
+	return [held, grown]
+
+
 ## Every morning (fry have grown up, fish have arrived) each auto-stock tank is topped up.
 ## Then, every few days, a nudge if showroom tanks sit empty while grown fish wait in the back.
 func _auto_stock_all() -> void:
