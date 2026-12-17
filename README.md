@@ -24,6 +24,10 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.6
+
+- Underdog Entry challenge: the Show panel can list only common-variety fish, the ones whose win counts.
+
 ## New in 0.19.5
 
 - Selling lots of fish to the market at once no longer freezes the game.

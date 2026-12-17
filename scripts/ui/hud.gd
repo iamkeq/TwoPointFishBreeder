@@ -65,6 +65,7 @@ var _best_by_variety := false
 var _best_adults := true
 var _best_rank := ""  # "" ranks by quality; else a trait key (size, fins, colour)
 var _best_sex := ""
+var _show_common := true  # Underdog Entry challenge: list only common-variety fish for shows
 var _notices_btn: Button
 ## Fish market picks per species: {"variety", "sex", "stars"}.
 var _market := {}
@@ -3569,6 +3570,18 @@ func _show_panel() -> void:
 			_refresh_side())
 	# Every fish that can enter, storage and tanks together, best score first.
 	var cands := _show_candidates()
+	# Underdog Entry only counts a win with a common variety, so let the player list just those.
+	var underdog: bool = Game.challenge == "underdog"
+	if underdog:
+		var cc := CheckBox.new()
+		cc.text = "Common varieties only (they count for Underdog Entry)"
+		cc.button_pressed = _show_common
+		cc.toggled.connect(func(on):
+			_show_common = on
+			_refresh_side())
+		_side_box.add_child(cc)
+		if _show_common:
+			cands = cands.filter(func(p): return FishData.commons(p[0]["species"]).has(p[0]["variety"]))
 	_heading(_side_box, "Eligible fish, best first (%d)" % cands.size(), 16)
 	if not cands.is_empty():
 		_small(_side_box, "Fish from a tank go back to it after the show.")
@@ -3581,6 +3594,8 @@ func _show_panel() -> void:
 		r.add_child(FishIcon.make(f))
 		var l := Label.new()
 		l.text = "%s\njudges' score %d · %s" % [Data.fish_label(f), int(roundf(Game.show_score(f))), "in storage" if t == null else "in " + t.display_name()]
+		if underdog and not _show_common:
+			l.text += "  · common ✓" if FishData.commons(f["species"]).has(f["variety"]) else "  · not common"
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		r.add_child(l)
