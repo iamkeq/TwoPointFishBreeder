@@ -24,6 +24,11 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.5
+
+- Selling lots of fish to the market at once no longer freezes the game.
+- A Star Breeding Tank's "Put in the best pair I own" button also takes fish from every Keep Tank.
+
 ## New in 0.19.4
 
 - Search fish by stat: Best fish can rank every fish in storage and tanks by Size, Fins or Colour (top 5 per breed), and show only males or only females, to find a fish to breed a stat into your line.

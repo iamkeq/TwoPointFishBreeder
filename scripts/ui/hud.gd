@@ -1314,10 +1314,8 @@ func _market_sell_row() -> void:
 			total += Data.market_buy_price(f)
 		var b := _button(row, "%d★
 %d fish, $%d" % [stars, fish.size(), total], func():
-			var got := 0
-			for f in fish:
-				got += Game.sell_to_market(int(f["id"]))
-			toast("Sold %d fish to the market for $%d" % [fish.size(), got])
+			var res: Array = Game.sell_many_to_market(fish)
+			toast("Sold %d fish to the market for $%s" % [res[0], _commas(res[1])])
 			_refresh_side())
 		b.tooltip_text = "Sell these to the fish market at %d%% of the shop price" % int(Data.MARKET_BUY_MULT * 100)
 	if not any:
@@ -2625,7 +2623,7 @@ func _keep_ui(tank: Node) -> void:
 
 func _star_ui(tank: Node) -> void:
 	_heading(_sel_box, "Star breeding", 16)
-	_small(_sel_box, "Put a ♂ and ♀ of one species in yourself, or pick a breed and the lowest star rating: the tank then fills itself with the best ♂ and ♀ you own that match (from storage and holding tanks). Its fry go to the holding tank.")
+	_small(_sel_box, "Put a ♂ and ♀ of one species in yourself, or pick a breed and the lowest star rating: the tank then fills itself with the best ♂ and ♀ you own that match (from storage and holding tanks). The button below also takes from every Keep Tank. Its fry go to the holding tank.")
 	var want: Dictionary = tank.star_want
 	var species: Array = Data.SPECIES.keys().filter(func(s): return FishData.VARIETIES.has(s))
 	var sp := OptionButton.new()
@@ -2806,10 +2804,8 @@ func _bulk_sell(list: Array, box: Control) -> void:
 			sell.text = "Click again to sell %d fish for $%s" % [adults.size(), _commas(total)]
 			sell.add_theme_color_override("font_color", C_BAD)
 			return
-		var got := 0
-		for f in adults:
-			got += Game.sell_to_market(int(f["id"]))
-		toast("Sold %d fish to the market for $%s" % [adults.size(), _commas(got)])
+		var res: Array = Game.sell_many_to_market(adults)
+		toast("Sold %d fish to the market for $%s" % [res[0], _commas(res[1])])
 		_refresh_side())
 
 

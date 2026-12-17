@@ -2195,8 +2195,7 @@ func _smart_player() -> void:
 				o.add_fish(Game.take_stored_fish(int(f["id"])))
 	var adults_waiting := Game.fish_storage.filter(func(f): return Data.FishData.is_adult(f)).size()
 	if adults_waiting > 12 and shows.size() >= 6:
-		for f in Game.market_surplus(3):
-			Game.sell_to_market(int(f["id"]))
+		Game.sell_many_to_market(Game.market_surplus(3))
 	if adults_waiting >= 4 and Game.money > 2000 and shows.size() < 6:
 		var t := _build_free("tank_medium", "show")
 		if t != null:

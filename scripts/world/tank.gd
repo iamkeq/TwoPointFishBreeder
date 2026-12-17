@@ -152,7 +152,8 @@ func star_matches(f: Dictionary) -> bool:
 
 
 ## Star Breeding Tank: fish that don't match make way, an empty place is filled with the
-## best match you own (from storage, holding tanks and the Top Stars and New Variety Tanks),
+## best match you own (from storage, holding tanks and the Top Stars and New Variety Tanks;
+## with `force`, every Keep Tank),
 ## and with `upgrade` a better fish replaces the one in here. A fish you put in yourself
 ## (`star_pin`) stays unless `force` (the "Put in the best pair I own" button).
 ## Returns how many fish moved in.
@@ -169,7 +170,9 @@ func star_fill(upgrade: bool = false, force: bool = false) -> int:
 	for f in Game.fish_storage:
 		if star_matches(f):
 			cands.append([f, null])
-	for h in world.holding_tanks().filter(func(o): return not o.is_locked() or o.is_top() or o.is_finds()):
+	# Clicking the button (force) takes from every Keep Tank; restocking by itself leaves fish
+	# you parked or just ordered alone.
+	for h in world.holding_tanks().filter(func(o): return force or not o.is_locked() or o.is_top() or o.is_finds()):
 		for f in h.fish:
 			if star_matches(f):
 				cands.append([f, h])

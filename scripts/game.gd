@@ -648,6 +648,32 @@ func sell_to_market(id: int) -> int:
 	return 0
 
 
+## Sell many stored fish to the market in one go (favourites and fish that fetch nothing stay).
+## Updates everything once at the end, so selling hundreds of fish doesn't freeze the game.
+## Returns [how many sold, what they paid].
+func sell_many_to_market(list: Array) -> Array:
+	var ids := {}
+	for f in list:
+		if not f.get("fav", false) and Data.market_buy_price(f) > 0:
+			ids[int(f["id"])] = true
+	var kept: Array = []
+	var n := 0
+	var total := 0
+	for f in fish_storage:
+		if ids.has(int(f["id"])):
+			n += 1
+			total += Data.market_buy_price(f)
+		else:
+			kept.append(f)
+	if n == 0:
+		return [0, 0]
+	fish_storage.clear()
+	fish_storage.append_array(kept)
+	earn(total, "market_sales")
+	fish_changed.emit()
+	return [n, total]
+
+
 ## Stored grown fish of `max_stars` or fewer (or exactly `max_stars` if `exact`) that can go
 ## to the market in bulk. Keeps any fish with a show ribbon or marked Keep, and one male and
 ## one female of each variety (the best).
