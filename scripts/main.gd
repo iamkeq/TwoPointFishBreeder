@@ -1320,6 +1320,13 @@ func _shoot(path: String) -> void:
 			if pv.size() > 1:
 				hud._order_tab = pv[1]
 			hud._open.call_deferred(pv[0])
+		elif arg.begins_with("--fishview="):
+			# Test hook: --fishview=<tab>:<stat>, e.g. "Best fish:size" or "Storage:fins".
+			var fv := arg.substr(11).split(":")
+			hud._fish_tab = fv[0]
+			if fv.size() > 1:
+				hud._best_rank = fv[1]
+				hud._flt.sort = fv[1]
 		elif arg.begins_with("--hire="):
 			for role in arg.substr(7).split(","):
 				Game.hire(role)

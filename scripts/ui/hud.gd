@@ -38,7 +38,7 @@ var _date: Label
 var _day_bar: ProgressBar
 var _rep: Label
 ## Storage-list filters (Fish panel and a selected tank share them).
-var _flt := {"species": "", "variety": "", "stars": 0, "sex": "", "age": ""}
+var _flt := {"species": "", "variety": "", "stars": 0, "sex": "", "age": "", "sort": ""}
 var _show_btn: Button  # top bar: countdown to the next fish show
 var _speed_buttons: Array[Button] = []
 var _walls_btn: Button
@@ -63,6 +63,8 @@ var _breed_match := true
 var _best_species := ""
 var _best_by_variety := false
 var _best_adults := true
+var _best_rank := ""  # "" ranks by quality; else a trait key (size, fins, colour)
+var _best_sex := ""
 var _notices_btn: Button
 ## Fish market picks per species: {"variety", "sex", "stars"}.
 var _market := {}
@@ -1292,7 +1294,7 @@ func _fish_panel() -> void:
 			_button(r, "Enter best in show", func():
 				Game.enter_show(Game.take_stored_fish(int(ok[0]["id"])))
 				_refresh_side())
-	_pile_rows(_side_box, sorted, null, _refresh_side, one_st, pile_st)
+	_pile_rows(_side_box, sorted, null, _refresh_side, one_st, pile_st, _flt.sort != "")
 
 
 ## Bulk-sell surplus grown fish to the market, one star level per button (the best
@@ -1355,7 +1357,11 @@ func _pile_key(f: Dictionary) -> String:
 
 ## Lists fish as piles: one row per kind with a count and the pile's buttons (`many` gets the
 ## row and the pile's fish); a pile of one, or one opened with "List", uses `single` per fish.
-func _pile_rows(box: Control, list: Array, for_tank: Node, refresh: Callable, single: Callable, many: Callable) -> void:
+func _pile_rows(box: Control, list: Array, for_tank: Node, refresh: Callable, single: Callable, many: Callable, flat: bool = false) -> void:
+	if flat:
+		for f in list:
+			single.call(f)
+		return
 	for p in _piles(list):
 		var key: String = p[0]
 		var fs: Array = p[1]
@@ -2414,7 +2420,7 @@ func _tank_section(tank: Node) -> void:
 		else:
 			_button(r, "Put in 1", func(): put_in.call([fs[0]])).disabled = full
 		_button(r, "Put in all", func(): put_in.call(fs)).disabled = full
-	_pile_rows(_sel_box, sorted, tank, _refresh_selection, one_match, pile_match)
+	_pile_rows(_sel_box, sorted, tank, _refresh_selection, one_match, pile_match, _flt.sort != "")
 
 
 ## The "Send to" drop-down over a holding or Order Tank's fish: breeding tanks first (pair
@@ -2514,8 +2520,16 @@ func _filtered_storage(box: Control, source: Array = []) -> Array:
 	_filter_pick(flow, "stars", [["Any stars", 0], ["1★", 1], ["2★", 2], ["3★", 3], ["4★", 4], ["5★", 5]])
 	_filter_pick(flow, "sex", [["♂ and ♀", ""], ["♂ only", "m"], ["♀ only", "f"]])
 	_filter_pick(flow, "age", [["Any age", ""], ["Adults", "adult"], ["Fry", "fry"]])
+	var sort_opts := [["Usual order", ""]]
+	for k in Genetics.TRAITS:
+		sort_opts.append(["Most %s first" % Genetics.TRAITS[k], k])
+	_filter_pick(flow, "sort", sort_opts)
 	var out := source.filter(_passes_filter)
-	out.sort_custom(func(a, b): return _fish_sort(a) < _fish_sort(b))
+	if _flt.sort != "":
+		# Biggest stat first, one fish per row; fry (stats still hidden) go last.
+		out.sort_custom(func(a, b): return _trait_of(a, _flt.sort) > _trait_of(b, _flt.sort))
+	else:
+		out.sort_custom(func(a, b): return _fish_sort(a) < _fish_sort(b))
 	if out.is_empty():
 		_small(box, "No fish match these filters.")
 	return out
@@ -2536,6 +2550,13 @@ func _filter_pick(parent: Control, key: String, opts: Array) -> void:
 		_refresh_side()
 		_refresh_selection())
 	parent.add_child(ob)
+
+
+## One trait of a fish for sorting; fry count as -1 since their traits are still hidden.
+func _trait_of(f: Dictionary, k: String) -> int:
+	if not FishData.is_adult(f):
+		return -1
+	return int(Genetics.ensure_traits(f)[k])
 
 
 func _passes_filter(f: Dictionary) -> bool:
@@ -3192,7 +3213,7 @@ func _confirm_retire(id: int) -> void:
 ## Fish panel > Best fish: your best fish of each breed, wherever they are.
 func _best_panel() -> void:
 	_heading(_side_box, "Best fish")
-	_small(_side_box, "Your best fish of each breed, by quality (the average of Size, Fins and Colour), from storage and every tank. Click a picture to see it up close.")
+	_small(_side_box, "Your best fish of each breed, from storage and every tank. Rank by quality (the average of Size, Fins and Colour), or by one stat to find a fish to breed that stat into your line. Click a picture to see it up close.")
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	_side_box.add_child(row)
@@ -3222,6 +3243,33 @@ func _best_panel() -> void:
 		_best_adults = on
 		_refresh_side())
 	row.add_child(ad)
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 6)
+	_side_box.add_child(row2)
+	var rank_keys: Array = [""] + Genetics.TRAITS.keys()
+	var rk := OptionButton.new()
+	rk.focus_mode = Control.FOCUS_NONE
+	for k in rank_keys:
+		rk.add_item("Rank by quality" if k == "" else "Rank by %s" % Genetics.TRAITS[k])
+		if k == _best_rank:
+			rk.select(rk.item_count - 1)
+	rk.item_selected.connect(func(i):
+		_best_rank = rank_keys[i]
+		_refresh_side())
+	row2.add_child(rk)
+	var sex_keys := ["", "m", "f"]
+	var sx := OptionButton.new()
+	sx.focus_mode = Control.FOCUS_NONE
+	for i in 3:
+		sx.add_item(["♂ and ♀", "♂ only", "♀ only"][i])
+		if sex_keys[i] == _best_sex:
+			sx.select(i)
+	sx.item_selected.connect(func(i):
+		_best_sex = sex_keys[i]
+		_refresh_side())
+	row2.add_child(sx)
+	var score := func(f: Dictionary) -> float:
+		return Genetics.quality(f) if _best_rank == "" else float(Genetics.ensure_traits(f)[_best_rank])
 	# Every fish you have, and where it is.
 	var all: Array = []
 	for f in Game.fish_storage:
@@ -3235,6 +3283,8 @@ func _best_panel() -> void:
 		var f: Dictionary = pair[0]
 		if (_best_species != "" and f["species"] != _best_species) or (_best_adults and not FishData.is_adult(f)):
 			continue
+		if _best_sex != "" and f.get("sex", "m") != _best_sex:
+			continue
 		var key: String = f["species"] + (":" + String(f["variety"]) if _best_by_variety else "")
 		if not groups.has(key):
 			groups[key] = []
@@ -3243,10 +3293,10 @@ func _best_panel() -> void:
 		_small(_side_box, "No fish to show.")
 	var keys: Array = groups.keys()
 	keys.sort()
-	var top := 1 if _best_by_variety else 3
+	var top := (1 if _best_by_variety else 3) if _best_rank == "" else 5
 	for key in keys:
 		var list: Array = groups[key]
-		list.sort_custom(func(a, b): return Genetics.quality(a[0]) > Genetics.quality(b[0]))
+		list.sort_custom(func(a, b): return score.call(a[0]) > score.call(b[0]))
 		var f0: Dictionary = list[0][0]
 		var title: String = Data.SPECIES[f0["species"]]["name"] if not _best_by_variety else FishData.full_name({"species": f0["species"], "variety": f0["variety"]}, Data.SPECIES[f0["species"]]["name"])
 		_heading(_side_box, "%s  (%d)" % [title, list.size()], 15)
@@ -3256,8 +3306,13 @@ func _best_panel() -> void:
 			var t: Dictionary = Genetics.ensure_traits(f)
 			var r := _card(_side_box)
 			r.add_child(_fish_pic(f))
-			var l := _wrap_label(r, "%s  %s\nSize %d · Fins %d · Colour %d  (quality %d)\n%s" % [Data.fish_label(f), "♂" if f.get("sex", "m") == "m" else "♀",
-				int(t["size"]), int(t["fins"]), int(t["colour"]), int(round(Genetics.quality(f))), "In storage" if home == null else "In " + _tank_name(home)])
+			var stats: Array = []
+			for k in Genetics.TRAITS:
+				# The stat you're ranking by is in capitals so it stands out.
+				var nm: String = Genetics.TRAITS[k].to_upper() if k == _best_rank else Genetics.TRAITS[k]
+				stats.append("%s %d%s" % [nm, int(t[k]), "✦" if int(t[k]) >= Genetics.PERFECT else ""])
+			var l := _wrap_label(r, "%s  %s\n%s  (quality %d)\n%s" % [Data.fish_label(f), "♂" if f.get("sex", "m") == "m" else "♀",
+				" · ".join(stats), int(round(Genetics.quality(f))), "In storage" if home == null else "In " + _tank_name(home)])
 			_tip(l, f)
 
 

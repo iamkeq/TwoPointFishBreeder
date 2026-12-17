@@ -24,6 +24,11 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.4
+
+- Search fish by stat: Best fish can rank every fish in storage and tanks by Size, Fins or Colour (top 5 per breed), and show only males or only females, to find a fish to breed a stat into your line.
+- Storage and tank lists can sort by Most Size, Fins or Colour first, one fish per row.
+
 ## New in 0.19.3
 
 - Fish stats on show: every adult fish in storage and tank lists shows its Size, Fins and Colour (✦ marks 90 or more), and a pile shows its best fish.
