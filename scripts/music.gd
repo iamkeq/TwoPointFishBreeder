@@ -86,7 +86,7 @@ func _make_bus() -> void:
 
 ## 0 (off) to 1. Saved in the profile, so it's the same in every game.
 func volume() -> float:
-	return float(Profile.data().get("music_volume", 0.45))
+	return float(Profile.data().get("music_volume", 0.1))
 
 
 ## The Menu's Music on/off switch (the volume is kept while it's off).
