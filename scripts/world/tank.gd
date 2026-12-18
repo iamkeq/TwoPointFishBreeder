@@ -1077,7 +1077,7 @@ func info_text() -> String:
 	var water := "clean" if dirt < Data.CLEAN_AT else ("a bit dirty" if dirt < 50.0 else ("dirty" if dirt < 75.0 else "filthy"))
 	lines.append("Water: %s (%d%%)" % [water, int(dirt)])
 	if dirt >= Data.CLEAN_AT and Game.staff_count("keeper") == 0:
-		lines.append("Hire a Fish Keeper to clean it.")
+		lines.append("Hire a Fish Keeper to clean it, or clean it yourself below.")
 	if is_breeding():
 		var p := breeding_plan()
 		if p["ok"]:

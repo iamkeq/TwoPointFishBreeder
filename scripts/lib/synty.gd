@@ -125,12 +125,17 @@ static var _gold: StandardMaterial3D
 static func gold() -> StandardMaterial3D:
 	if _gold == null:
 		_gold = StandardMaterial3D.new()
-		_gold.albedo_color = Color("#ffcc3a")
-		_gold.metallic = 0.55
-		_gold.metallic_specular = 0.9
-		_gold.roughness = 0.28
-		_gold.emission_enabled = true  # a little glow so it reads as gold, not mustard, in shade
-		_gold.emission = Color("#6a4a08")
+		# Deep amber base, mostly metal, with a sheen at grazing angles: brass/gold rather
+		# than lemon paint. The faint warm glow keeps the shaded sides from going brown.
+		_gold.albedo_color = Color("#f0ad24")
+		_gold.metallic = 0.85
+		_gold.metallic_specular = 1.0
+		_gold.roughness = 0.22
+		_gold.rim_enabled = true
+		_gold.rim = 0.6
+		_gold.rim_tint = 0.9
+		_gold.emission_enabled = true
+		_gold.emission = Color("#4d2e05")
 	return _gold
 
 

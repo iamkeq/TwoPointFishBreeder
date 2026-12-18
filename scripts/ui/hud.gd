@@ -466,7 +466,7 @@ func _update_alerts() -> void:
 		var grubby: Array = world.objects().filter(func(o): return o is Tank and not o.fish.is_empty() and not o.in_hall() and o.dirt >= 25.0)
 		if not grubby.is_empty():
 			any = true
-			_alert_line("≈ %d tank%s getting dirty: hire a Fish Keeper (Staff) before the water turns bad" % [grubby.size(), "" if grubby.size() == 1 else "s"], C_ACCENT)
+			_alert_line("≈ %d tank%s getting dirty: hire a Fish Keeper (Staff), or click a tank and clean it yourself" % [grubby.size(), "" if grubby.size() == 1 else "s"], C_ACCENT)
 	var show_left: int = Game.next_show_day() - Game.abs_day
 	if Game.show_entry.is_empty() and show_left <= 3:
 		any = true
@@ -2238,6 +2238,19 @@ func _bowl_section(shelf: Node) -> void:
 
 
 func _tank_section(tank: Node) -> void:
+	# Clean it yourself: for when there's no Fish Keeper (or they're busy elsewhere).
+	# Always shown (the panel isn't rebuilt as the water gets dirty; the Water line above is).
+	if not tank.in_hall():
+		var cl := _button(_sel_box, "Clean this tank yourself", func():
+			if tank.dirt < 1.0:
+				toast("%s is already clean" % tank.display_name())
+				return
+			tank.clean()
+			toast("You cleaned %s" % tank.display_name())
+			_update_alerts()
+			_refresh_selection())
+		cl.custom_minimum_size.y = 34
+		cl.tooltip_text = "Scrub the glass and change the water now. A Fish Keeper (Staff) does this for you."
 	if tank.issue != "" and not tank.callout:
 		var d: Dictionary = Data.ISSUES[tank.issue]
 		var who: String = Data.STAFF[d["fixer"]]["name"]

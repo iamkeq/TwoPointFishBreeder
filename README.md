@@ -24,6 +24,11 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.9
+
+- Clean a tank yourself: every tank has a "Clean this tank yourself" button (handy with no Fish Keeper, like in Solo Owner).
+- Golden prize items look like real gold instead of yellow paint.
+
 ## New in 0.19.8
 
 - Music starts at 10% volume (change it in Menu). A volume you already picked is kept.
