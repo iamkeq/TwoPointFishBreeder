@@ -24,6 +24,10 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.15
+
+- Staff hair now sits on their heads instead of floating round them like a helmet, and caps, visors and beanies fit snugly.
+
 ## New in 0.19.14
 
 - Customers' hair, glasses and earrings now stay on their heads as they walk instead of floating beside them.
