@@ -327,11 +327,11 @@ func _style_shell() -> void:
 	elif def.has("paint"):
 		Synty.coat(tank, def["paint"])
 	elif def.has("tint"):
-		Synty.tint(tank, def["tint"])
+		Synty.stain_tank(tank, def["tint"])
 	elif is_breeding():
-		Synty.tint(tank, Color(0.6, 0.8, 1.0))
+		Synty.stain_tank(tank, Color(0.6, 0.8, 1.0))
 	elif is_holding():
-		Synty.tint(tank, Color(0.7, 0.95, 0.75))
+		Synty.stain_tank(tank, Color(0.7, 0.95, 0.75))
 
 
 ## Paint the tank (free). "" puts its usual colours back.

@@ -150,6 +150,9 @@ var show_tanks_probe: Callable
 
 ## "species:variety" of every non-common variety bred so far (the breeding book).
 var discovered: Array = []
+## Varieties you got at a show (Grand Show unlocks, prize fish): shown in the Breeding book,
+## but not counted as bred.
+var book_won: Array = []
 ## "species:variety" of show-locked varieties won so far.
 var unlocked: Array = []
 var achievements_done: Array = []
@@ -244,6 +247,8 @@ func from_dict(d: Dictionary) -> void:
 			set(key, v.duplicate(true) if (v is Dictionary or v is Array) else v)
 	if not d.has("sales"):
 		sales = {}
+	if not d.has("book_won"):
+		book_won = unlocked.duplicate()  # older saves: Grand Show unlocks go in the book
 	if not d.has("decor"):
 		decor = {}
 	if not d.has("challenge_species"):
@@ -274,7 +279,7 @@ func from_dict(d: Dictionary) -> void:
 
 const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marketing", "stockroom",
 	"pending_orders", "fish_storage", "staff", "_next_staff_id", "loans", "extra_loans_taken", "owned_plots",
-	"start_choice", "_next_loan_id", "stats", "last_report", "history", "totals", "discovered", "unlocked",
+	"start_choice", "_next_loan_id", "stats", "last_report", "history", "totals", "discovered", "book_won", "unlocked",
 	"achievements_done", "stars_earned", "show_entry", "show_number", "last_show", "_day_t", "_next_fish_id",
 	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock", "sales", "game_log", "_shopper_no", "notices",
 	"challenge", "challenge_start", "challenge_state", "challenge_fail", "perks", "perks_used", "blackout", "branches",
@@ -1455,6 +1460,8 @@ func _run_show() -> void:
 			var next := _next_locked(mine["species"])
 			if not next.is_empty():
 				unlocked.append(next[0] + ":" + next[1])
+				if not book_won.has(next[0] + ":" + next[1]):
+					book_won.append(next[0] + ":" + next[1])
 				for sex in ["m", "f"]:
 					var u := new_fish(next[0], 3, next[1], sex)
 					u["keep"] = true  # a newly unlocked pair is never auto-stocked and sold
@@ -1466,6 +1473,9 @@ func _run_show() -> void:
 			gift["keep"] = true
 			gift["origin"] = "prize"
 			fish_storage.append(gift)
+			var gk: String = gift["species"] + ":" + gift["variety"]
+			if not book_won.has(gk) and not discovered.has(gk):
+				book_won.append(gk)
 			prizes.append("a prize fish (in storage): " + fish_label(gift))
 		else:
 			prizes.append("no prize fish this time")

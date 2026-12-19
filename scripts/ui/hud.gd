@@ -1565,14 +1565,15 @@ func _book_panel() -> void:
 			continue
 		var found := 0
 		for vid in FishData.VARIETIES[sp]:
-			if FishData.VARIETIES[sp][vid]["kind"] != "common" and Game.discovered.has(sp + ":" + vid):
+			if FishData.VARIETIES[sp][vid]["kind"] != "common" and (Game.discovered.has(sp + ":" + vid) or Game.book_won.has(sp + ":" + vid)):
 				found += 1
 		_heading(_side_box, "%s  (%d found)" % [Data.SPECIES[sp]["name"], found], 17)
 		var flow := HFlowContainer.new()
 		_side_box.add_child(flow)
 		for vid in FishData.VARIETIES[sp]:
 			var v: Dictionary = FishData.VARIETIES[sp][vid]
-			var known: bool = v["kind"] == "common" or Game.discovered.has(sp + ":" + vid)
+			var won: bool = Game.book_won.has(sp + ":" + vid) and not Game.discovered.has(sp + ":" + vid)
+			var known: bool = v["kind"] == "common" or Game.discovered.has(sp + ":" + vid) or won
 			var locked := not Genetics.is_unlocked(sp, vid, Game.unlocked)
 			var cell := VBoxContainer.new()
 			cell.custom_minimum_size.x = 104
@@ -1586,7 +1587,9 @@ func _book_panel() -> void:
 				q.custom_minimum_size = Vector2(58, 34)
 				cell.add_child(q)
 			var hint := ""
-			if known:
+			if won:
+				hint = "%s\nWon at a show" % v["name"]
+			elif known:
 				hint = v["name"]
 			elif locked:
 				hint = "%s\nWin a Grand Show" % v["name"]

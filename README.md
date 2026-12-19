@@ -24,6 +24,11 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.12
+
+- Varieties you win at a Grand Show (or get as a prize) now open in the Breeding book, marked "Won at a show".
+- A polished look for tanks and shelves: dark trim frames and clearer glass on tanks, lacquered stands, glossier paint, and shelves with a back panel and base.
+
 ## New in 0.19.11
 
 - Bulk Sale Tank (Build > Tanks, showroom only): holds 100 fish of 1 to 3 stars, always 25% off on top of any sale. $1,500, $50 a month.

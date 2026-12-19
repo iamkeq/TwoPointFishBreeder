@@ -233,6 +233,9 @@ func _build_model() -> void:
 				var node := Synty.make(def["model"])
 				model.add_child(node)
 				fit(node, size)
+				if def["kind"] == "shelf":
+					Synty.polish(node, 0.3, 0.5)  # powder-coated metal and smooth boards
+					_shelf_trim(node, size)
 				if def["kind"] == "counter":
 					var top := Synty.bounds(model).end.y
 					Synty.put(model, "Props/SM_Prop_Shop_Cash_Register_02", Vector3(0.55, top, -0.1), 180.0)
@@ -243,6 +246,24 @@ func _build_model() -> void:
 		Synty.coat(model, def["paint"])
 	elif def.has("tint") and def["kind"] != "tank":
 		Synty.tint(model, def["tint"])
+
+
+## A shop-fitting finish for a shelf unit: a dark satin back panel and base plinth (the same
+## trim as the tanks), so it reads as a proper store fixture.
+func _shelf_trim(node: Node3D, size: Vector2) -> void:
+	var h: float = Synty.bounds(node).size.y
+	var parts := [
+		[Vector3(size.x, h * 0.96, 0.03), Vector3(0, h * 0.48, -size.y * 0.5 + 0.02)],
+		[Vector3(size.x * 0.98, 0.06, size.y * 0.92), Vector3(0, 0.03, 0)],
+	]
+	for p in parts:
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = p[0]
+		mi.mesh = box
+		mi.position = p[1]
+		mi.material_override = Synty.trim_material()
+		model.add_child(mi)
 
 
 ## A prize pedestal: a marble plinth with a plaque, and a gold trophy or a fish statue on top

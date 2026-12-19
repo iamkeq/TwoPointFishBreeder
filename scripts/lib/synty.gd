@@ -149,9 +149,41 @@ static func coat(node: Node, c: Color) -> void:
 	if not _paints.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
-		m.roughness = 0.45
+		m.roughness = 0.32  # glossy enamel paint
+		m.metallic_specular = 0.6
+		m.clearcoat_enabled = true
+		m.clearcoat = 0.45
+		m.clearcoat_roughness = 0.2
 		_paints[key] = m
 	_cover(node, _paints[key])
+
+
+## A satin finish on a model's own materials (colours and textures kept): smoother, with a
+## clear coat, so shop fittings look polished rather than chalky. Copies shared per material.
+static var _polished := {}
+
+
+static func polish(node: Node, roughness: float = 0.35, coat: float = 0.4) -> void:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		var mi := node as MeshInstance3D
+		for s in mi.mesh.get_surface_count():
+			var m := mi.get_surface_override_material(s)
+			if m == null:
+				m = mi.mesh.surface_get_material(s)
+			if not (m is BaseMaterial3D) or (m as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				continue
+			var key := "%d|%.2f|%.2f" % [m.get_instance_id(), roughness, coat]
+			if not _polished.has(key):
+				var c := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
+				c.roughness = roughness
+				c.metallic_specular = 0.6
+				c.clearcoat_enabled = coat > 0.0
+				c.clearcoat = coat
+				c.clearcoat_roughness = 0.25
+				_polished[key] = c
+			mi.set_surface_override_material(s, _polished[key])
+	for child in node.get_children():
+		polish(child, roughness, coat)
 
 
 ## Gold over every solid surface under `node`, leaving glass and water see-through.
@@ -235,9 +267,14 @@ static func office_tank() -> Node3D:
 	for m in node.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
 		var glassy := String(mi.name).contains("Glass") or String(mi.name).contains("FX")
-		mi.material_override = _glass_material() if glassy else _body_material()
-		if not glassy:
+		if glassy:
+			mi.material_override = _glass_material()
+		else:
+			# Two surfaces: the wooden stand, and the frame and lid around the glass.
 			mi.mesh = _empty_tank_mesh(mi.mesh)
+			mi.set_surface_override_material(0, _body_material())
+			if mi.mesh.get_surface_count() > 1:
+				mi.set_surface_override_material(1, _trim_material())
 	var player := node.find_child("AnimationPlayer", true, false)
 	if player != null:
 		player.free()
@@ -257,22 +294,28 @@ static func _empty_tank_mesh(mesh: Mesh) -> Mesh:
 		return _empty_meshes[mesh]
 	var out := ArrayMesh.new()
 	var src := mesh as ArrayMesh
+	# The stand (below the glass) and the trim (frame, lid and tank floor) become separate
+	# surfaces so each can have its own finish.
+	var stand := SurfaceTool.new()
+	stand.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trim := SurfaceTool.new()
+	trim.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for surface in src.get_surface_count():
 		var mdt := MeshDataTool.new()
 		if mdt.create_from_surface(src, surface) != OK:
 			continue
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for face in mdt.get_face_count():
 			var ids: Array[int] = [mdt.get_face_vertex(face, 0), mdt.get_face_vertex(face, 1), mdt.get_face_vertex(face, 2)]
 			var centre := (mdt.get_vertex(ids[0]) + mdt.get_vertex(ids[1]) + mdt.get_vertex(ids[2])) / 3.0
 			if AABB(INSIDE_MIN, INSIDE_MAX - INSIDE_MIN).has_point(centre):
 				continue
+			var st := stand if centre.y < INSIDE_MIN.y - 0.03 else trim
 			for id in ids:
 				st.set_normal(mdt.get_vertex_normal(id))
 				st.set_uv(mdt.get_vertex_uv(id))
 				st.add_vertex(mdt.get_vertex(id))
-		st.commit(out)
+	stand.commit(out)
+	trim.commit(out)
 	_empty_meshes[mesh] = out
 	return out
 
@@ -295,15 +338,61 @@ static func _body_material() -> StandardMaterial3D:
 	if _office_body == null:
 		_office_body = StandardMaterial3D.new()
 		_office_body.albedo_color = Color("#93602f")  # warm wood for the cabinet
-		_office_body.roughness = 1.0
+		# Lacquered: a soft sheen and a clear coat that catches the light along the edges.
+		_office_body.roughness = 0.42
+		_office_body.metallic_specular = 0.6
+		_office_body.clearcoat_enabled = true
+		_office_body.clearcoat = 0.55
+		_office_body.clearcoat_roughness = 0.25
 	return _office_body
+
+
+## Dark satin trim around the glass, like a real aquarium frame.
+static var _office_trim: StandardMaterial3D
+
+
+## A tank's wooden stand stained towards `tint` (breeding, holding and bargain tanks), the
+## dark trim kept. Shared per colour.
+static var _stains := {}
+
+
+static func stain_tank(node: Node, tint_color: Color) -> void:
+	var key := tint_color.to_html()
+	if not _stains.has(key):
+		var m := _body_material().duplicate() as StandardMaterial3D
+		m.albedo_color = _body_material().albedo_color.lerp(tint_color, 0.45)
+		_stains[key] = m
+	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		if (mi as MeshInstance3D).material_override == null and (mi as MeshInstance3D).mesh.get_surface_count() > 1:
+			(mi as MeshInstance3D).set_surface_override_material(0, _stains[key])
+
+
+static func trim_material() -> StandardMaterial3D:
+	return _trim_material()
+
+
+static func _trim_material() -> StandardMaterial3D:
+	if _office_trim == null:
+		_office_trim = StandardMaterial3D.new()
+		_office_trim.albedo_color = Color("#2b3038")
+		_office_trim.roughness = 0.38
+		_office_trim.metallic = 0.1
+		_office_trim.metallic_specular = 0.45
+		_office_trim.clearcoat_enabled = true
+		_office_trim.clearcoat = 0.25
+		_office_trim.clearcoat_roughness = 0.3
+	return _office_trim
 
 
 static func _glass_material() -> StandardMaterial3D:
 	if _office_glass == null:
 		_office_glass = StandardMaterial3D.new()
 		_office_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_office_glass.albedo_color = Color(0.55, 0.82, 0.92, 0.12)
-		_office_glass.roughness = 0.2
+		_office_glass.albedo_color = Color(0.55, 0.82, 0.92, 0.14)
+		_office_glass.roughness = 0.03  # clean glass: crisp highlights and sky reflections
+		_office_glass.metallic_specular = 1.0
+		_office_glass.rim_enabled = true  # a faint bright edge so the panes read as glass
+		_office_glass.rim = 0.35
+		_office_glass.rim_tint = 0.2
 		_office_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return _office_glass
