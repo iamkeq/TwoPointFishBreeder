@@ -34,6 +34,7 @@ func _make_body(who: String) -> void:
 		for part in skeleton.get_children():  # the prefab leaves its skinned meshes unbound
 			if part is MeshInstance3D and (part as MeshInstance3D).skin != null:
 				(part as MeshInstance3D).skeleton = NodePath("..")
+		_pin_to_head(skeleton)
 		_anim = SyntyAnims.attach(skeleton, who.contains("Female"))
 		if not _anim.has_animation("walk"):
 			_anim.queue_free()
@@ -45,6 +46,29 @@ func _make_body(who: String) -> void:
 	_agent.target_desired_distance = 0.35
 	_agent.radius = 0.3
 	add_child(_agent)
+
+
+## Synty hair, hats and earrings are loose meshes parked where the head is in the rest pose,
+## so they hung in mid-air as the head moved. Hang each one off the head bone instead.
+static func _pin_to_head(skeleton: Skeleton3D) -> void:
+	var head := skeleton.find_bone("Head")
+	if head < 0:
+		return
+	var head_rest := skeleton.get_bone_global_rest(head)
+	var holder: BoneAttachment3D = null
+	for part in skeleton.get_children():
+		if not (part is MeshInstance3D) or (part as MeshInstance3D).skin != null:
+			continue
+		if holder == null:
+			holder = BoneAttachment3D.new()
+			holder.name = "HeadAttach"
+			skeleton.add_child(holder)
+			holder.bone_idx = head
+		var mi := part as MeshInstance3D
+		var t := head_rest.affine_inverse() * mi.transform
+		skeleton.remove_child(mi)
+		holder.add_child(mi)
+		mi.transform = t
 
 
 ## A character exported from Blender (a .glb with "Walk" and "Idle" clips).
