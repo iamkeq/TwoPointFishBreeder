@@ -177,7 +177,8 @@ func floor_material(room: String) -> Material:
 func _wall_run(from: Vector3, yaw_deg: float, kinds: Array, room: String, group: int = -1) -> void:
 	var along := Vector3.RIGHT.rotated(Vector3.UP, deg_to_rad(yaw_deg))
 	var outward := -Vector3.BACK.rotated(Vector3.UP, deg_to_rad(yaw_deg))
-	var wall_mat := Synty.tinted(Data.WALL_FINISHES[finish_key(room)]["mat"], wall_color(room))
+	var fin: Dictionary = Data.WALL_FINISHES[finish_key(room)]
+	var wall_mat := Synty.wallpaper(fin["tex"], wall_color(room)) if fin.has("tex") else Synty.tinted(fin["mat"], wall_color(room))
 	var wood := Synty.material(TRIM_MATERIAL)
 	var g: Dictionary
 	if group >= 0:

@@ -221,6 +221,26 @@ static func tinted(name: String, tint: Color) -> Material:
 	return _sharpened(m)
 
 
+## A wallpaper: a repeating pattern pasted on in world space (1 m per repeat, whatever the
+## wall model's own UVs), multiplied by the wall colour. Shared per pattern and colour.
+static var _wallpapers := {}
+
+
+static func wallpaper(tex_path: String, tint: Color) -> Material:
+	var key := tex_path + "|" + tint.to_html()
+	if not _wallpapers.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load(tex_path)
+		m.albedo_color = tint
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3(1.0, 1.0, 1.0)
+		m.roughness = 0.8
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_wallpapers[key] = m
+	return _wallpapers[key]
+
+
 ## Anisotropic filtering on every material under `node`, so floors and walls seen at a
 ## low angle stay crisp instead of shimmering as you walk. Materials are shared, so each
 ## is only changed once.

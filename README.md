@@ -24,6 +24,10 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.13
+
+- Wallpaper: seven patterns (pinstripe, wide stripes, polka dots, diamonds, little fish, bubbles, waves) in Build > Decor > Walls. Free, and tinted by your wall colour.
+
 ## New in 0.19.12
 
 - Varieties you win at a Grand Show (or get as a prize) now open in the Breeding book, marked "Won at a show".

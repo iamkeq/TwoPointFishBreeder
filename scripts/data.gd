@@ -310,6 +310,14 @@ const WALL_FINISHES := {
 	"wood": {"name": "Wood panels", "mat": "Building_Mats/PolygonShops_Mat_Base_Wood_01_mat"},
 	"tile": {"name": "Tiled", "mat": "Building_Mats/PolygonShops_Mat_Base_Tile_01_mat"},
 	"cladding": {"name": "Cladding", "mat": "Building_Mats/PolygonShops_Mat_Cladding_01_mat"},
+	# Wallpapers: our own pale patterns (assets/wallpaper), so the wall colour shows through.
+	"wp_pinstripe": {"name": "Wallpaper: pinstripe", "tex": "res://assets/wallpaper/pinstripe.png"},
+	"wp_stripes": {"name": "Wallpaper: wide stripes", "tex": "res://assets/wallpaper/stripes.png"},
+	"wp_dots": {"name": "Wallpaper: polka dots", "tex": "res://assets/wallpaper/dots.png"},
+	"wp_diamond": {"name": "Wallpaper: diamonds", "tex": "res://assets/wallpaper/diamond.png"},
+	"wp_fish": {"name": "Wallpaper: little fish", "tex": "res://assets/wallpaper/fish.png"},
+	"wp_bubbles": {"name": "Wallpaper: bubbles", "tex": "res://assets/wallpaper/bubbles.png"},
+	"wp_waves": {"name": "Wallpaper: waves", "tex": "res://assets/wallpaper/waves.png"},
 }
 
 ## Tank decorations (chosen per tank): `appeal` added, and what each does.
