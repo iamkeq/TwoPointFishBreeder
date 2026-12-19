@@ -2279,7 +2279,8 @@ func _tank_section(tank: Node) -> void:
 		var ids: Array = Data.TANK_THEMES.keys()
 		for id in ids:
 			var t: Dictionary = Data.TANK_THEMES[id]
-			th.add_item("Decoration: %s%s" % [t["name"], "  ($%d)" % t["cost"] if int(t["cost"]) > 0 and id != tank.theme else ""])
+			var price := "" if int(t["cost"]) == 0 or Game.owned_themes.has(id) else "  ($%d)" % t["cost"]
+			th.add_item("Decoration: %s%s" % [t["name"], price])
 			if id == tank.theme:
 				th.select(th.item_count - 1)
 		th.item_selected.connect(func(i):
@@ -2287,6 +2288,7 @@ func _tank_section(tank: Node) -> void:
 			_refresh_selection())
 		_sel_box.add_child(th)
 		_small(_sel_box, Data.TANK_THEMES[tank.theme]["desc"])
+		_small(_sel_box, "Each decoration is bought once, then free to switch to in any tank.")
 	if tank.can_paint():
 		_heading(_sel_box, "Paint (free)", 16)
 		_swatches(_sel_box, tank.paint_color, func(html):

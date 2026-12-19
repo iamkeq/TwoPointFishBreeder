@@ -1372,11 +1372,11 @@ func _shoot(path: String) -> void:
 				_build_free(id, room)
 		elif arg.begins_with("--themes"):  # testing: a theme in each showroom tank
 			Game.money += 5000
-			var ths := ["castle", "reef", "planted"]
+			var ths: Array = Data.TANK_THEMES.keys().slice(1)
 			var ti := 0
 			for o in objects():
 				if o is Tank and o.room() == "show":
-					o.set_theme(ths[ti % 3])
+					o.set_theme(ths[ti % ths.size()])
 					ti += 1
 		elif arg.begins_with("--branch="):  # testing: buy a branch, staff it and stock it
 			Game.money += 30000

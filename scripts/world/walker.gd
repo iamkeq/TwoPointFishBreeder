@@ -67,6 +67,7 @@ static func _pin_to_head(skeleton: Skeleton3D) -> void:
 		var mi := part as MeshInstance3D
 		var t := head_rest.affine_inverse() * mi.transform
 		skeleton.remove_child(mi)
+		mi.owner = null
 		holder.add_child(mi)
 		mi.transform = t
 

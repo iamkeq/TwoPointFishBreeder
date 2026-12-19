@@ -320,12 +320,26 @@ const WALL_FINISHES := {
 	"wp_waves": {"name": "Wallpaper: waves", "tex": "res://assets/wallpaper/waves.png"},
 }
 
-## Tank decorations (chosen per tank): `appeal` added, and what each does.
+## Tank decorations (chosen per tank): `appeal` added, and what each does. Each is bought
+## once (Game.owned_themes) and then free to use in any tank. `models`: pieces from
+## assets/tank_decor, each [file, x across the tank (-0.5 left .. 0.5 right),
+## z front to back (-0.5 back glass .. 0.5 front), turn in degrees, size].
 const TANK_THEMES := {
-	"": {"name": "Bare", "cost": 0, "appeal": 0.0, "desc": "Just water."},
-	"planted": {"name": "Planted", "cost": 80, "appeal": 6.0, "desc": "Live plants: +6 appeal, and breeding tanks hatch an extra fry each brood."},
-	"castle": {"name": "Castle", "cost": 120, "appeal": 8.0, "draws": "family", "desc": "A little castle: +8 appeal, families love it."},
-	"reef": {"name": "Reef rocks", "cost": 150, "appeal": 10.0, "draws": "collector", "desc": "Rocks and coral: +10 appeal, collectors love it."},
+	"": {"name": "Bare", "cost": 0, "appeal": 0.0, "desc": "Just water.", "models": []},
+	"planted": {"name": "Planted", "cost": 80, "appeal": 6.0, "desc": "Live plants: +6 appeal, and breeding tanks hatch an extra fry each brood.",
+		"models": [["sword_plant", -0.36, -0.25, 0, 1.0], ["sword_plant", 0.02, -0.3, 70, 1.15], ["sword_plant", 0.36, -0.22, 150, 0.9]]},
+	"driftwood": {"name": "Driftwood", "cost": 60, "appeal": 5.0, "desc": "A mossy branch: +5 appeal.",
+		"models": [["driftwood", 0.0, -0.2, 0, 1.3]]},
+	"treasure": {"name": "Treasure chest", "cost": 100, "appeal": 7.0, "draws": "bargain", "desc": "A chest of gold: +7 appeal, bargain hunters love it.",
+		"models": [["treasure_chest", 0.25, -0.15, -20, 1.2], ["rock_pile", -0.28, -0.25, 40, 0.8]]},
+	"diver": {"name": "Diver's helmet", "cost": 110, "appeal": 8.0, "draws": "show_fan", "desc": "An old brass helmet: +8 appeal, show fans love it.",
+		"models": [["diver_helmet", -0.22, -0.18, 25, 1.0], ["sword_plant", 0.3, -0.25, 0, 0.8]]},
+	"castle": {"name": "Castle", "cost": 120, "appeal": 8.0, "draws": "family", "desc": "A little castle: +8 appeal, families love it.",
+		"models": [["castle", 0.22, -0.2, 0, 1.0], ["rock_pile", -0.3, -0.22, 0, 0.7]]},
+	"shipwreck": {"name": "Shipwreck", "cost": 140, "appeal": 9.0, "desc": "A sunken ship: +9 appeal.",
+		"models": [["shipwreck", 0.05, -0.15, -15, 1.3]]},
+	"reef": {"name": "Reef rocks", "cost": 150, "appeal": 10.0, "draws": "collector", "desc": "Rocks and coral: +10 appeal, collectors love it.",
+		"models": [["coral_cluster", -0.2, -0.2, 0, 1.1], ["rock_pile", 0.28, -0.22, 0, 1.0]]},
 }
 
 ## No problems in the first days of a game.

@@ -24,6 +24,11 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.16
+
+- Tank decorations are real models now: Planted, Driftwood, Treasure chest, Diver's helmet, Castle, Shipwreck and Reef rocks.
+- Each decoration is bought once, then free to switch to in any tank.
+
 ## New in 0.19.15
 
 - Staff hair now sits on their heads instead of floating round them like a helmet, and caps, visors and beanies fit snugly.

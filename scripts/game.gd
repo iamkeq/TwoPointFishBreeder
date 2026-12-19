@@ -153,6 +153,8 @@ var discovered: Array = []
 ## Varieties you got at a show (Grand Show unlocks, prize fish): shown in the Breeding book,
 ## but not counted as bred.
 var book_won: Array = []
+## Tank decorations bought (Data.TANK_THEMES keys): each is paid for once, then free in any tank.
+var owned_themes: Array = []
 ## "species:variety" of show-locked varieties won so far.
 var unlocked: Array = []
 var achievements_done: Array = []
@@ -251,6 +253,8 @@ func from_dict(d: Dictionary) -> void:
 		book_won = unlocked.duplicate()  # older saves: Grand Show unlocks go in the book
 	if not d.has("decor"):
 		decor = {}
+	if not d.has("owned_themes"):
+		owned_themes = []  # older saves: the tanks' own decorations count as bought when they load
 	if not d.has("challenge_species"):
 		challenge_species = ""
 	if not d.has("game_log"):
@@ -283,7 +287,7 @@ const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marke
 	"achievements_done", "stars_earned", "show_entry", "show_number", "last_show", "_day_t", "_next_fish_id",
 	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock", "sales", "game_log", "_shopper_no", "notices",
 	"challenge", "challenge_start", "challenge_state", "challenge_fail", "perks", "perks_used", "blackout", "branches",
-	"auto_enter_shows", "pause_on_ask", "auto_sell_spares", "keep_only_top", "decor", "challenge_species"]
+	"auto_enter_shows", "pause_on_ask", "auto_sell_spares", "keep_only_top", "decor", "challenge_species", "owned_themes"]
 
 
 ## Percent off for a fish species or "p:" + product id (0 = full price).

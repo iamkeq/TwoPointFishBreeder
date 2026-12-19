@@ -356,12 +356,15 @@ func can_paint() -> bool:
 	return not is_breeding() and not is_holding()
 
 
-## Pick a decoration for inside the tank (paid for unless `free`, e.g. loading a save).
+## Pick a decoration for inside the tank. Each decoration is paid for once, then free in
+## any tank (`free`, e.g. loading a save, just marks it bought).
 func set_theme(id: String, free: bool = false) -> bool:
+	if id != "" and not Game.owned_themes.has(id):
+		if not free and not Game.spend(int(Data.TANK_THEMES[id]["cost"]), "construction"):
+			return false
+		Game.owned_themes.append(id)
 	if id == theme:
 		return true
-	if not free and not Game.spend(int(Data.TANK_THEMES[id]["cost"]), "construction"):
-		return false
 	theme = id
 	_build_theme()
 	if world != null:
@@ -369,7 +372,7 @@ func set_theme(id: String, free: bool = false) -> bool:
 	return true
 
 
-## Little models on the tank floor for its theme.
+## The decoration's models on the tank floor, sized to the tank.
 func _build_theme() -> void:
 	if _theme_node != null:
 		_theme_node.queue_free()
@@ -378,42 +381,41 @@ func _build_theme() -> void:
 		return
 	_theme_node = Node3D.new()
 	model.add_child(_theme_node)
-	var floor_y := _inside.position.y + 0.02
+	var floor_y := _inside.position.y
 	var c := _inside.get_center()
-	var w := _inside.size.x
-	var dpt := _inside.size.z
-	match theme:
-		"planted":
-			for i in 5:
-				var x := c.x - w * 0.4 + w * 0.2 * i
-				_theme_piece(CylinderMesh.new(), Vector3(x, floor_y, c.z - dpt * 0.25), Vector3(0.05, 0.25 + 0.1 * (i % 2), 0.05), Color("#3f9a4a"), 0.0)
-		"castle":
-			_theme_piece(BoxMesh.new(), Vector3(c.x + w * 0.25, floor_y, c.z - dpt * 0.15), Vector3(0.22, 0.3, 0.18), Color("#9a9aa6"), 0.0)
-			_theme_piece(CylinderMesh.new(), Vector3(c.x + w * 0.25 - 0.12, floor_y, c.z - dpt * 0.15), Vector3(0.07, 0.42, 0.07), Color("#8a8a96"), 0.0)
-			_theme_piece(CylinderMesh.new(), Vector3(c.x + w * 0.25 + 0.12, floor_y, c.z - dpt * 0.15), Vector3(0.07, 0.42, 0.07), Color("#8a8a96"), 0.0)
-		"reef":
-			var cols := [Color("#ff7a5c"), Color("#c39bff"), Color("#ffd45c"), Color("#5ce0d8")]
-			for i in 4:
-				_theme_piece(SphereMesh.new(), Vector3(c.x - w * 0.3 + w * 0.2 * i, floor_y, c.z - dpt * 0.2), Vector3(0.14, 0.12, 0.12), cols[i], 0.0)
+	# The models are made for an unscaled tank inside (0.55 tall, 0.56 deep).
+	var k := minf(_inside.size.y / (INSIDE_MAX.y - INSIDE_MIN.y), _inside.size.z / (INSIDE_MAX.z - INSIDE_MIN.z))
+	for p in Data.TANK_THEMES[theme].get("models", []):
+		var scene: PackedScene = load("res://assets/tank_decor/%s.glb" % p[0])
+		if scene == null:
+			continue
+		var m: Node3D = scene.instantiate()
+		_theme_node.add_child(m)
+		m.scale = Vector3.ONE * k * float(p[4]) * 1.25
+		m.rotation_degrees.y = float(p[3])
+		m.position = Vector3(c.x + _inside.size.x * float(p[1]), floor_y, c.z + _inside.size.z * float(p[2]))
+		_brighten(m)
 
 
-func _theme_piece(mesh: PrimitiveMesh, at: Vector3, s: Vector3, col: Color, _yaw: float) -> void:
-	if mesh is CylinderMesh:
-		mesh.top_radius = 0.5
-		mesh.bottom_radius = 0.5
-		mesh.height = 1.0
-	elif mesh is SphereMesh:
-		mesh.radius = 0.5
-		mesh.height = 1.0
-	var m := MeshInstance3D.new()
-	m.mesh = mesh
-	m.scale = s * 1.5
-	m.position = at + Vector3(0, s.y * 0.5, 0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.roughness = 0.8
-	m.material_override = mat
-	_theme_node.add_child(m)
+## Brighter copies of the decor's materials (shared by every tank), so the colours show
+## through the glass and water instead of looking washed out.
+static var _bright_mats := {}
+static func _brighten(n: Node) -> void:
+	if n is MeshInstance3D and n.mesh != null:
+		var mi := n as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(i)
+			if not (src is StandardMaterial3D):
+				continue
+			if not _bright_mats.has(src):
+				var b := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+				b.emission_enabled = true
+				b.emission = b.albedo_color * 0.35
+				b.albedo_color = b.albedo_color.lightened(0.1)
+				_bright_mats[src] = b
+			mi.set_surface_override_material(i, _bright_mats[src])
+	for ch in n.get_children():
+		_brighten(ch)
 
 
 ## A rainbow picture on the back glass (the Rainbow Tank).
