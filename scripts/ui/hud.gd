@@ -4047,6 +4047,15 @@ func _on_sale_asked(req: Dictionary) -> void:
 	au.custom_minimum_size.x = 440
 	au.toggled.connect(func(on): Game.auto_sell_spares = on)
 	v.add_child(au)
+	var ko := CheckBox.new()
+	ko.text = "Never ask about my only %d★+ one (same kind and sex): shoppers leave it alone" % Game.ASK_STARS
+	ko.button_pressed = Game.keep_only_top
+	ko.focus_mode = Control.FOCUS_NONE
+	ko.add_theme_font_size_override("font_size", 12)
+	ko.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ko.custom_minimum_size.x = 440
+	ko.toggled.connect(func(on): Game.keep_only_top = on)
+	v.add_child(ko)
 	_small(v, "Fish of %d★ or more only sell with your OK. No answer by the end of the day: you keep it." % Game.ASK_STARS)
 	_asks.add_child(p)
 	_ask_cards[c] = p

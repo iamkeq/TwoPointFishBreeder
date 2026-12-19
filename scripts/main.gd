@@ -448,6 +448,22 @@ func empty_show_tanks() -> Array:
 	return objects().filter(func(o): return o is Tank and o.room() == "show" and o.def["kind"] == "tank" and not o.is_showfish() and not o.has_for_sale())
 
 
+## Whether `f` is your only grown fish of its species, variety and sex at ASK_STARS or better
+## (storage, every tank and the show entry).
+func only_top_of_kind(f: Dictionary) -> bool:
+	var all: Array = Game.fish_storage.duplicate()
+	for o in objects():
+		if o is Tank:
+			all.append_array(o.fish)
+	if not Game.show_entry.is_empty():
+		all.append(Game.show_entry)
+	for g in all:
+		if int(g["id"]) != int(f["id"]) and g["species"] == f["species"] and g["variety"] == f["variety"] \
+				and g.get("sex", "m") == f.get("sex", "m") and FishData.is_adult(g) and int(g["stars"]) >= Game.ASK_STARS:
+			return false
+	return true
+
+
 ## "Fill all": top up every showroom display tank. Tanks with auto-stock use their setting;
 ## the rest take any grown fish. New varieties, show winners and Keep fish stay in the back.
 func fill_all_showroom() -> int:

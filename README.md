@@ -24,6 +24,11 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.10
+
+- Shoppers don't ask to buy your only 4★/5★ fish of a variety and sex (untick it on a shopper's ask card to allow it).
+- Golden Breeding Tank: $600 to build (was $700) and $10 a month (was $15).
+
 ## New in 0.19.9
 
 - Clean a tank yourself: every tank has a "Clean this tank yourself" button (handy with no Fish Keeper, like in Solo Owner).

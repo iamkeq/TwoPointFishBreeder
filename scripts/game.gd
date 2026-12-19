@@ -66,6 +66,8 @@ var pause_on_ask := true
 ## Sell a 4★+ fish without asking when you'd still have another of the same kind and sex
 ## outside the breeding tanks.
 var auto_sell_spares := false
+## Shoppers never ask for a 4★+ fish that's your only one of its kind and sex at 4★+.
+var keep_only_top := true
 ## Room styles chosen in Build > Decor: "floor_<room>" (Data.FLOORS key), "wall_<room>"
 ## (HTML colour), "finish_<room>" (Data.WALL_FINISHES key). Rooms: show, back, hall.
 var decor: Dictionary = {}
@@ -276,7 +278,7 @@ const SAVED := ["money", "day", "month", "year", "abs_day", "reputation", "marke
 	"achievements_done", "stars_earned", "show_entry", "show_number", "last_show", "_day_t", "_next_fish_id",
 	"showcase_peak", "first_steps", "awards", "steps_minimized", "retired_archive", "auto_restock", "sales", "game_log", "_shopper_no", "notices",
 	"challenge", "challenge_start", "challenge_state", "challenge_fail", "perks", "perks_used", "blackout", "branches",
-	"auto_enter_shows", "pause_on_ask", "auto_sell_spares", "decor", "challenge_species"]
+	"auto_enter_shows", "pause_on_ask", "auto_sell_spares", "keep_only_top", "decor", "challenge_species"]
 
 
 ## Percent off for a fish species or "p:" + product id (0 = full price).

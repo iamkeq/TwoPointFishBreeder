@@ -875,6 +875,9 @@ func try_sell(rng: RandomNumberGenerator, favourite: String = "", prefs: Diction
 		adults = adults.filter(func(f): return int(f["stars"]) <= int(prefs["max_stars"]))
 	if prefs.get("fancy", false):
 		adults = adults.filter(func(f): return int(f["stars"]) >= 4 or FishData.variety(f["species"], f["variety"])["kind"] != "common")
+	# Your only 4★+ of its kind and sex: shoppers don't ask for it (if you've said so).
+	if Game.keep_only_top and world != null:
+		adults = adults.filter(func(f): return int(f["stars"]) < Game.ASK_STARS or not world.only_top_of_kind(f))
 	if adults.is_empty():
 		return {}
 	var faves := adults.filter(func(f): return f["species"] == favourite)
