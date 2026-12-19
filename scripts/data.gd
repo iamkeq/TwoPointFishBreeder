@@ -74,6 +74,11 @@ const ITEMS := {
 		"kind": "tank", "capacity": 8, "upkeep": 20, "appeal": 12.0, "height": 1.3, "rooms": ["show", "back", "hall"]},
 	"tank_large": {"name": "Large Tank", "cat": "Tanks", "cost": 800, "size": Vector2(2.5, 1.0),
 		"kind": "tank", "capacity": 14, "upkeep": 35, "appeal": 25.0, "height": 1.45, "rooms": ["show", "back", "hall"]},
+	# A big showroom tank for clearing 1- to 3-star fish: 100 of them, always 25% off (on top
+	# of any sale you're running). Sale red.
+	"tank_bulk": {"name": "Bulk Sale Tank", "cat": "Tanks", "cost": 1500, "size": Vector2(3.0, 1.25),
+		"kind": "tank", "capacity": 100, "upkeep": 50, "appeal": 10.0, "height": 1.5, "max_stars": 3, "discount": 25,
+		"paint": Color("#d8453a"), "rooms": ["show"]},
 	"tank_holding": {"name": "Holding Tank (200 gal)", "cat": "Tanks", "cost": 500, "size": Vector2(2.5, 1.0),
 		"kind": "holding", "capacity": 20, "upkeep": 25, "appeal": 0.0, "height": 1.45, "rooms": ["back"]},
 	"tank_breeding": {"name": "Breeding Tank", "cat": "Tanks", "cost": 400, "size": Vector2(1.5, 0.75),

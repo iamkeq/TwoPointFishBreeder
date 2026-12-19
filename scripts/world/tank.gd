@@ -86,7 +86,7 @@ func set_number(n: int) -> void:
 func _update_number_tag() -> void:
 	if _num_tag == null:
 		return
-	var sale := has_for_sale() and fish.any(func(f): return Game.fish_sale_pct(f) > 0 and FishData.is_adult(f))
+	var sale := has_for_sale() and fish.any(func(f): return sale_pct_of(f) > 0 and FishData.is_adult(f))
 	_num_tag.text = ("#%d  SALE" % number) if sale else "#%d" % number
 	_num_tag.modulate = Color("#ff6b5a") if sale else Color("#ffe27a")
 	_num_tag.visible = number > 0
@@ -264,6 +264,8 @@ func is_pair() -> bool:
 func accepts(f: Dictionary) -> bool:
 	if fish.size() >= capacity():
 		return false
+	if def.has("max_stars") and int(f["stars"]) > int(def["max_stars"]):
+		return false  # a Bulk Sale Tank only takes 1- to 3-star fish
 	if not is_pair():
 		return true
 	for g in fish:
@@ -824,7 +826,14 @@ func price_of(f: Dictionary) -> int:
 	if def.get("bargain", false):
 		p *= 0.9
 	p *= 1.0 - Game.fish_sale_pct(f) / 100.0
+	p *= 1.0 - float(def.get("discount", 0)) / 100.0  # Bulk Sale Tank: on top of any sale
 	return int(round(p))
+
+
+## How much off this fish is here: any sale you're running, plus this tank's own discount.
+func sale_pct_of(f: Dictionary) -> int:
+	var left := (1.0 - Game.fish_sale_pct(f) / 100.0) * (1.0 - float(def.get("discount", 0)) / 100.0)
+	return int(round((1.0 - left) * 100.0))
 
 
 ## A customer decides whether to buy here. Returns the fish (taken out of the tank) and
@@ -891,10 +900,10 @@ func try_sell(rng: RandomNumberGenerator, favourite: String = "", prefs: Diction
 	# Fish on sale: likelier to sell, and picked first (25% off: about +15%).
 	var best_off := 0
 	for f in adults:
-		best_off = maxi(best_off, Game.fish_sale_pct(f))
+		best_off = maxi(best_off, sale_pct_of(f))
 	if best_off > 0:
 		chance += best_off / 100.0 * 0.6
-		adults = adults.filter(func(f): return Game.fish_sale_pct(f) == best_off)
+		adults = adults.filter(func(f): return sale_pct_of(f) == best_off)
 	if rng.randf() > chance:
 		return {}
 	var f: Dictionary = adults[rng.randi() % adults.size()]
@@ -1037,6 +1046,8 @@ func _on_day() -> void:
 func info_text() -> String:
 	var lines: Array[String] = []
 	lines.append("Fish: %d / %d   ·   running cost $%d/month" % [fish.size(), capacity(), int(def.get("upkeep", 0))])
+	if def.has("discount"):
+		lines.append("Bulk Sale Tank: takes only %d★ fish or fewer, and they're always %d%% off, on top of any sale you're running." % [int(def["max_stars"]), int(def["discount"])])
 	if is_showfish():
 		lines.append("Show tank: your best show fish, one of each species, kept for shows. Never for sale (they still grow old, except in the Hall of Fame). When a fry is born with a show score of %d or more (the rivals' level right now), you're asked if it should go in here, or replace the fish of its species here if it scores 3 or more points higher. Your best fish here is entered in shows automatically, and comes back after." % int(Game.rival_strength()))
 		for f in fish:

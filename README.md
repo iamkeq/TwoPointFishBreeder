@@ -24,6 +24,11 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.11
+
+- Bulk Sale Tank (Build > Tanks, showroom only): holds 100 fish of 1 to 3 stars, always 25% off on top of any sale. $1,500, $50 a month.
+- Breeding tanks can take grown fish straight from display tanks. The list puts fish that can breed there first, then most stars, then best traits.
+
 ## New in 0.19.10
 
 - Shoppers don't ask to buy your only 4★/5★ fish of a variety and sex (untick it on a shopper's ask card to allow it).

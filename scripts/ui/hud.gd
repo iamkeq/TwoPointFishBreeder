@@ -1081,6 +1081,8 @@ func _item_blurb(def: Dictionary) -> String:
 	match def["kind"]:
 		"tank" when def.get("showfish", false):
 			return "Holds %d fish: your best show fish, one of each species, never for sale. A new fry with a show score to beat the rivals is offered a place. Better fish draw more customers (not from the back room). %s" % [def["capacity"], rooms]
+		"tank" when def.has("discount"):
+			return "Holds %d fish of %d★ or fewer, always %d%% off (on top of any sale). Base appeal %d. Costs $%d/month to run. %s" % [def["capacity"], int(def["max_stars"]), int(def["discount"]), int(def["appeal"]), int(def.get("upkeep", 0)), rooms]
 		"tank":
 			return "Holds %d fish. Base appeal %d. Costs $%d/month to run. %s" % [def["capacity"], int(def["appeal"]), int(def.get("upkeep", 0)), rooms]
 		"breeding" when def.get("star", false):
@@ -2302,7 +2304,7 @@ func _tank_section(tank: Node) -> void:
 	var takes_in: bool = not tank.is_holding() or tank.is_timeout()
 	var pool := _fish_pool(tank) if takes_in else []
 	if takes_in:
-		_heading(_sel_box, "Add from storage and holding tanks", 16)
+		_heading(_sel_box, "Add from storage, holding and display tanks" if tank.is_breeding() else "Add from storage and holding tanks", 16)
 	# A breeding tank with fish in it: only show mates for them (same species; the other sex
 	# while the tank has only one sex). A tick box shows everything again.
 	if tank.is_breeding() and not tank.fish.is_empty():
@@ -2337,6 +2339,16 @@ func _tank_section(tank: Node) -> void:
 	var firsts: Array = sorted.filter(special)
 	if not firsts.is_empty():
 		sorted = firsts + sorted.filter(func(f): return not special.call(f))
+	# Breeding tank (with no sort picked): fish that can breed here first, then most stars,
+	# then best traits.
+	if tank.is_breeding() and _flt.sort == "" and not sorted.is_empty():
+		var fit := func(f): return 1 if _can_breed_in(tank, f) else 0
+		sorted.sort_custom(func(a, b):
+			if fit.call(a) != fit.call(b):
+				return fit.call(a) > fit.call(b)
+			if int(a["stars"]) != int(b["stars"]):
+				return int(a["stars"]) > int(b["stars"])
+			return Genetics.quality(a) > Genetics.quality(b))
 	if not sorted.is_empty():
 		var room: int = tank.capacity() - tank.fish.size()
 		var n := mini(room, sorted.size())
@@ -2430,10 +2442,15 @@ func _tank_section(tank: Node) -> void:
 		r.add_child(_fish_pic(f, tank))
 		var hold: Node = _holder_of(f)
 		var where: String = "\n(in %s)" % hold.display_name() if hold != null else "\n(in storage: Fish > Storage)"
+		if tank.is_breeding() and not _can_breed_in(tank, f):
+			where += "  ·  can't breed with these"
 		_tip(_wrap_label(r, Data.fish_label(f) + _traits_line(f) + where), f)
 		var b := _button(r, "Put\nin", func(): put_in.call([f]))
 		b.disabled = full
 	var pile_match := func(r, fs):
+		if tank.is_breeding():  # the best one of the pile goes in first
+			fs = fs.duplicate()
+			fs.sort_custom(func(a, b): return Genetics.quality(a) > Genetics.quality(b))
 		var males: Array = fs.filter(func(x): return x.get("sex", "m") == "m")
 		var females: Array = fs.filter(func(x): return x.get("sex", "m") != "m")
 		if not males.is_empty() and not females.is_empty():
@@ -2733,13 +2750,41 @@ func _fish_pool(target: Node = null) -> Array:
 	for o in world.holding_tanks():
 		if o != target:
 			pool.append_array(o.fish)
+	# A breeding tank can also take grown fish out of the display tanks.
+	if target != null and target.is_breeding():
+		for o in _display_tanks():
+			if o != target:
+				pool.append_array(o.fish.filter(func(f): return FishData.is_adult(f)))
 	return pool
 
 
-## The holding tank a fish is swimming in, or null if it's in storage.
+## Whether `f` could breed in `tank`: grown, and (if it has fish) the same species, and the
+## other sex while it has only one sex (or it's a Star Breeding Tank).
+func _can_breed_in(tank: Node, f: Dictionary) -> bool:
+	if not FishData.is_adult(f):
+		return false
+	if tank.fish.is_empty():
+		return true
+	var sexes := {}
+	for g in tank.fish:
+		if g["species"] != f["species"]:
+			return false
+		sexes[g.get("sex", "m")] = true
+	if sexes.size() == 1 or tank.is_pair():
+		return not sexes.has(f.get("sex", "m"))
+	return true
+
+
+## Showroom-style display tanks (not breeding, holding, show-fish or Hall of Fame tanks).
+func _display_tanks() -> Array:
+	return world.objects().filter(func(o): return o is Tank and o.def["kind"] == "tank" and not o.is_holding() \
+		and not o.is_showfish() and not o.in_hall())
+
+
+## The tank a fish is swimming in (holding or display), or null if it's in storage.
 func _holder_of(f: Dictionary) -> Node:
 	var id := int(f["id"])
-	for o in world.holding_tanks():
+	for o in world.holding_tanks() + _display_tanks():
 		if o.fish.any(func(x): return int(x["id"]) == id):
 			return o
 	return null
