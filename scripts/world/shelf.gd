@@ -230,7 +230,7 @@ func info_text() -> String:
 	if empty == slots.size():
 		lines.append("Order supplies (Order > Supplies) to stock it.")
 	elif Game.staff_count("stocker") == 0:
-		lines.append("Hire a Stocker to fill it from the stockroom.")
+		lines.append("Stock it yourself below%s." % ("" if int(Game.rule("max_staff", 99)) == 0 else ", or hire a Stocker to keep it filled"))
 	return "\n".join(lines)
 
 

@@ -24,6 +24,11 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.17
+
+- No stockers? Select a supply shelf and use **Stock this shelf** or **Stock every shelf** to carry stock out from the back room yourself. This makes the Solo Owner challenge playable.
+- The Three Star Shop profit goal is now $20,000 (was $50,000).
+
 ## New in 0.19.16
 
 - Tank decorations are real models now: Planted, Driftwood, Treasure chest, Diver's helmet, Castle, Shipwreck and Reef rocks.

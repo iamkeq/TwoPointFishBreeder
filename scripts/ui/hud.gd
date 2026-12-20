@@ -3931,6 +3931,28 @@ func _shelf_section(shelf: Node) -> void:
 			shelf.set_product(str(pick.get_item_metadata(idx)), i)
 			_refresh_selection())
 		_sel_box.add_child(pick)
+	# No stockers (or a no-staff challenge): the owner carries stock out by hand.
+	if Game.staff_count("stocker") == 0:
+		_heading(_sel_box, "Stock it yourself", 16)
+		_small(_sel_box, "You have no stockers, so you can carry stock out from the back room yourself.")
+		_button(_sel_box, "Stock this shelf from the back room", func():
+			var n := _owner_stock([shelf])
+			Game.notify.emit("Put %d items on the shelf." % n if n > 0 else "Nothing to add: the shelf is full, or the back room has none of its products.")
+			_refresh_selection())
+		_button(_sel_box, "Stock every shelf from the back room", func():
+			var n := _owner_stock(world.objects().filter(func(o): return o is Shelf))
+			Game.notify.emit("Put %d items on the shelves." % n if n > 0 else "Nothing to add: the shelves are full, or the back room has nothing for them.")
+			_refresh_selection())
+
+
+## Fills shelves straight from the stockroom; returns how many items went out.
+func _owner_stock(shelves: Array) -> int:
+	var n := 0
+	for sh in shelves:
+		var before: int = sh.total_units()
+		sh.fill_now()
+		n += sh.total_units() - before
+	return n
 
 
 # --- Report and toasts ---------------------------------------------------------------------

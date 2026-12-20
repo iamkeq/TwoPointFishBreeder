@@ -21,7 +21,7 @@ const STARS := [
 		["customers", 1500, "Serve 1,500 customers"],
 		["varieties", 15, "Breed 15 new varieties"],
 		["best_stars", 5, "Breed a 5★ fish"],
-		["profit", 50000, "Make $50,000 operating profit"],
+		["profit", 20000, "Make $20,000 operating profit"],
 		["grand_won", 1, "Win a Grand Show"],
 	]},
 ]

@@ -82,7 +82,7 @@ const LIST := {
 	# --- Staff and operations ---
 	"solo_owner": {"stars": 1, "name": "Solo Owner", "days": 60, "survive": true, "fail": ["broke"],
 		"rules": {"max_staff": 0, "owner_till": true}, "unlock": "gold_counter",
-		"desc": "No staff for 2 months: you work the till yourself, nobody cleans or stocks. And the shop has to keep selling.",
+		"desc": "No staff for 2 months: you work the till and stock the shelves yourself, and nobody cleans. And the shop has to keep selling.",
 		"goals": [["fish_sold", 40, "Sell 40 fish"]]},
 	"skeleton_crew": {"stars": 4, "name": "Skeleton Crew", "days": 240, "rules": {"max_staff": 1, "owner_chores": true}, "perk": "first_hire", "unlock": "pedestal_goldfish",
 		"desc": "Only one person on the payroll, ever. After closing you restock the shelves and clean the two dirtiest tanks yourself.",
