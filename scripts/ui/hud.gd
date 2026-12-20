@@ -20,14 +20,69 @@ const Challenges := preload("res://scripts/challenges.gd")
 const Profile := preload("res://scripts/profile.gd")
 const Branches := preload("res://scripts/branches.gd")
 
-const C_PANEL := Color("#16323f")
-const C_PANEL2 := Color("#1f4656")
-const C_ACCENT := Color("#f5a524")
-const C_GOOD := Color("#7ee08a")
-const C_BAD := Color("#ff7a6b")
-const C_TEXT := Color("#f2f7f8")
+## Interface styles (Menu > Interface style). "A" is the default. Each sets the colours,
+## corner rounding and how the main menu buttons are laid out:
+##   dock: one thin bar along the bottom, buttons in four groups
+##   rail: a column of round icon buttons down the left
+##   drawer: four tabs along the bottom, the open tab's buttons beside them
+##   sidebar: a full-height list down the left with shortcut keys
+const UI_STYLES := {
+	"A": {"name": "Clean Dock", "nav": "dock", "panel": "#ffffff", "panel_a": 0.97, "btn": "#eef1f4", "hover": "#dde4ea",
+		"press": "#0e7c86", "press_text": "#ffffff", "disabled": "#f4f6f8", "disabled_text": "#97a1ab", "border": "#cfd6dd",
+		"border_w": 1, "card": "#f2f5f7", "bar_bg": "#e1e6eb", "text": "#1b2430", "muted": "#4a5562", "dim": "#6b7684",
+		"accent": "#0e7c86", "good": "#1e7b45", "bad": "#b3261e", "backroom": "#b35400", "gold": "#8a5d00", "pink": "#b0306a",
+		"radius": 14, "btn_radius": 10, "font": 15},
+	"B": {"name": "Aquarium Glass", "nav": "rail", "panel": "#082834", "panel_a": 0.92, "btn": "#11404f", "hover": "#1a5566",
+		"press": "#4fd1c5", "press_text": "#06303a", "disabled": "#0b3140", "disabled_text": "#5f8c93", "border": "#3f8f99",
+		"border_w": 1, "card": "#0e3644", "bar_bg": "#0b3a47", "text": "#e6fafc", "muted": "#a9d9de", "dim": "#86b9bf",
+		"accent": "#4fd1c5", "good": "#7ee0a0", "bad": "#ff8a65", "backroom": "#ffb37a", "gold": "#ffd166", "pink": "#ff9fc4",
+		"radius": 22, "btn_radius": 16, "font": 15},
+	"C": {"name": "Shopkeeper's Ledger", "nav": "drawer", "panel": "#f6eedc", "panel_a": 0.98, "btn": "#fbf6ea", "hover": "#f6e3b4",
+		"press": "#3c7a4a", "press_text": "#fff6e8", "disabled": "#efe6d2", "disabled_text": "#a0927c", "border": "#6b4a2e",
+		"border_w": 3, "card": "#fbf6ea", "bar_bg": "#e4d6ba", "text": "#2e2418", "muted": "#5e4d38", "dim": "#7a6850",
+		"accent": "#2f6b3d", "good": "#2f6b3d", "bad": "#a63a24", "backroom": "#9a4a12", "gold": "#8a5d00", "pink": "#a3305e",
+		"radius": 10, "btn_radius": 8, "font": 15, "btn_border": "#d9b978"},
+	"D": {"name": "Compact Pro", "nav": "sidebar", "panel": "#15181d", "panel_a": 0.97, "btn": "#22262e", "hover": "#2c323c",
+		"press": "#5b9dff", "press_text": "#0b1626", "disabled": "#1b1e24", "disabled_text": "#5d6570", "border": "#2c313a",
+		"border_w": 1, "card": "#1c2027", "bar_bg": "#2c313a", "text": "#e8eaed", "muted": "#a3acb8", "dim": "#8a93a0",
+		"accent": "#5b9dff", "good": "#3fb27f", "bad": "#f0716a", "backroom": "#e3a33b", "gold": "#e3c35b", "pink": "#f08ab8",
+		"radius": 6, "btn_radius": 5, "font": 14},
+}
+## The main menu buttons, in groups: [group, [[panel id, label, shortcut key], ...]].
+const NAV := [
+	["Build", [["edit", "Edit", "M"], ["build", "Build", "B"], ["expand", "Expand", ""]]],
+	["Shop", [["order", "Order", "O"], ["fish", "Fish", "F"], ["show", "Show", ""]]],
+	["People", [["staff", "Staff", "H"], ["marketing", "Marketing", ""], ["branches", "Branches", ""]]],
+	["Money", [["bank", "Bank", ""], ["reports", "Reports", ""], ["goals", "Goals", "G"]]],
+]
+## Line icons (24x24 SVG paths) for the menu buttons.
+const NAV_ICONS := {
+	"edit": "M4 20h4L19 9l-4-4L4 16z", "build": "M4 4h16v16H4z M12 8v8 M8 12h8",
+	"expand": "M4 9V4h5 M20 15v5h-5 M4 4l6 6 M20 20l-6-6", "order": "M3 7l9-4 9 4-9 4z M3 7v10l9 4 9-4V7",
+	"fish": "M3 12c4-6 11-6 15 0-4 6-11 6-15 0z M18 12l3-3v6z", "show": "M8 4h8v5a4 4 0 0 1-8 0z M12 13v4 M8 20h8",
+	"staff": "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21c1-4 4-6 8-6s7 2 8 6", "marketing": "M3 10v4h4l8 4V6l-8 4z M18 9a4 4 0 0 1 0 6",
+	"branches": "M4 10h16v10H4z M3 10l2-6h14l2 6", "bank": "M3 10l9-6 9 6 M5 10v8 M10 10v8 M14 10v8 M19 10v8 M3 20h18",
+	"reports": "M4 20V4 M4 20h16 M8 16v-5 M12 16V8 M16 16v-3", "goals": "M5 21V4 M5 4h12l-2 4 2 4H5",
+}
+var ui_style := "A"
+var _st: Dictionary = UI_STYLES["A"]
+var C_PANEL := Color("#16323f")
+var C_PANEL2 := Color("#1f4656")
+var C_ACCENT := Color("#f5a524")
+var C_GOOD := Color("#7ee08a")
+var C_BAD := Color("#ff7a6b")
+var C_TEXT := Color("#f2f7f8")
+var C_MUTED := Color("#a9c6cf")
+var C_DIM := Color("#7f9ba5")
+var C_GOLD := Color("#ffd45c")
+var C_PINK := Color("#ff9fc4")
 ## Build menu: things that only go in the back room.
-const C_BACKROOM := Color("#ff9440")
+var C_BACKROOM := Color("#ff9440")
+var _root: Control
+var _top_panel: PanelContainer
+var _nav: Control
+var _drawer_tab := 0
+var _icon_cache := {}
 
 var world: Node
 
@@ -120,10 +175,12 @@ func _ready() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root = root
+	_load_style()
 	root.theme = _theme()
 	add_child(root)
 	_top_bar(root)
-	_toolbar(root)
+	_build_nav()
 	_side = _panel(root, Control.PRESET_LEFT_WIDE)
 	_side.offset_top = 64
 	_side.offset_bottom = -78
@@ -223,6 +280,7 @@ func _ready() -> void:
 		Game.choose_challenge.call_deferred(id)
 	world.tool.selection_changed.connect(func(_o): _refresh_selection())
 	world.tool.mode_changed.connect(_on_tool_mode)
+	_layout_style()
 	_update_top()
 
 
@@ -311,7 +369,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_tool_mode() -> void:
 	_status.text = world.tool.status_text()
-	_edit_btn.set_pressed_no_signal(world.tool.edit_mode)
+	if _edit_btn != null:
+		_edit_btn.set_pressed_no_signal(world.tool.edit_mode)
 	if world.tool.edit_mode:
 		_sel_panel.visible = false
 
@@ -415,7 +474,7 @@ func _update_alerts() -> void:
 		var kinds := {}
 		for t in sick:
 			kinds[Data.ISSUES[t.issue]["name"]] = int(kinds.get(Data.ISSUES[t.issue]["name"], 0)) + 1
-		var l2 := _alert_line("✚ Problems: " + ", ".join(PackedStringArray(kinds.keys().map(func(k): return "%s x%d" % [k, kinds[k]]))), Color("#ff9fc4"))
+		var l2 := _alert_line("✚ Problems: " + ", ".join(PackedStringArray(kinds.keys().map(func(k): return "%s x%d" % [k, kinds[k]]))), C_PINK)
 		l2.tooltip_text = "A Vet treats sick fish; a Handyman fixes bad water and cracked tanks. Or call one out from the tank."
 		_button(_alerts_box, "Show me", func():
 			var list: Array = world.issue_tanks()
@@ -650,7 +709,7 @@ func _update_challenge_box() -> void:
 	for r in Challenges.rules_text(ch):
 		var rl2 := _small(_steps_box, "Rule: " + r)
 		rl2.custom_minimum_size.x = 310
-		rl2.add_theme_color_override("font_color", Color("#a9c6cf"))
+		rl2.add_theme_color_override("font_color", C_MUTED)
 	_steps.reset_size()
 	_steps.reset_size.call_deferred()  # again once the wrapped lines know their height
 
@@ -681,6 +740,7 @@ func _goldfish_hint() -> String:
 
 func _top_bar(root: Control) -> void:
 	var bar := _panel(root, Control.PRESET_TOP_WIDE)
+	_top_panel = bar
 	bar.offset_left = 12
 	bar.offset_right = -12
 	bar.offset_top = 8
@@ -743,21 +803,262 @@ for a while. More reputation brings more customers. A message explains big daily
 		_speed_buttons.append(b)
 
 
-func _toolbar(root: Control) -> void:
-	var bar := _panel(root, Control.PRESET_CENTER_BOTTOM)
-	bar.offset_bottom = -10
-	bar.offset_top = -70
+# --- Interface styles and the main menu buttons -------------------------------------------
+
+func _load_style() -> void:
+	var id := String(Profile.data().get("ui_style", "A"))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--ui="):
+			id = a.substr(5)
+	_set_style_vars(id)
+
+
+func _set_style_vars(id: String) -> void:
+	if not UI_STYLES.has(id):
+		id = "A"
+	ui_style = id
+	_st = UI_STYLES[id]
+	C_PANEL = Color(_st["panel"])
+	C_PANEL2 = Color(_st["btn"])
+	C_ACCENT = Color(_st["accent"])
+	C_GOOD = Color(_st["good"])
+	C_BAD = Color(_st["bad"])
+	C_TEXT = Color(_st["text"])
+	C_MUTED = Color(_st["muted"])
+	C_DIM = Color(_st["dim"])
+	C_GOLD = Color(_st["gold"])
+	C_PINK = Color(_st["pink"])
+	C_BACKROOM = Color(_st["backroom"])
+
+
+## Switch the interface style (Menu > Interface style) and remember it on this computer.
+func set_ui_style(id: String) -> void:
+	Profile.data()["ui_style"] = id
+	Profile.save_settings()
+	_set_style_vars(id)
+	_root.theme = _theme()
+	_build_nav()
+	_layout_style()
+	_title.add_theme_color_override("font_color", C_ACCENT)
+	(_paused_sign.get_child(0) as Label).add_theme_color_override("font_color", C_ACCENT)
+	_steps.set_meta("key", "")
+	_update_top()
+	_update_show_btn()
+	_update_alerts()
+	_update_steps()
+	_refresh_side()
+	_refresh_selection()
+
+
+## Make room for the menu buttons: panels start beside a left-hand rail or sidebar, and
+## stop above a bottom bar.
+func _layout_style() -> void:
+	var nav := String(_st["nav"])
+	var left := 12.0
+	var bottom := 12.0
+	match nav:
+		"dock":
+			bottom = 60.0
+		"drawer":
+			bottom = 66.0
+		"rail":
+			left = 74.0
+		"sidebar":
+			left = 212.0
+	_top_panel.offset_left = 212.0 if nav == "sidebar" else 12.0
+	_side.offset_left = left
+	_side.offset_bottom = -bottom
+	_sel_panel.offset_bottom = -bottom
+	_alerts.offset_left = left
+	_alerts.offset_bottom = -(bottom + 8.0)
+	_steps.offset_left = left
+	_status.offset_top = -(bottom + 34.0)
+	_status.offset_bottom = -(bottom + 6.0)
+	_fit_top()
+
+
+func _build_nav() -> void:
+	if _nav != null:
+		_nav.queue_free()
+	_edit_btn = null
+	match String(_st["nav"]):
+		"rail":
+			_nav_rail()
+		"drawer":
+			_nav_drawer()
+		"sidebar":
+			_nav_sidebar()
+		_:
+			_nav_dock()
+	if _edit_btn != null and world != null:
+		_edit_btn.set_pressed_no_signal(world.tool.edit_mode)
+
+
+## A white line icon for a menu button (the button's theme colours tint it).
+func _nav_icon(id: String, px: int = 18) -> Texture2D:
+	var key := "%s|%d" % [id, px]
+	if _icon_cache.has(key):
+		return _icon_cache[key]
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="%s"/></svg>' % NAV_ICONS[id]
+	var img := Image.new()
+	if img.load_svg_from_string(svg, px / 24.0) != OK:
+		return null
+	var tex := ImageTexture.create_from_image(img)
+	_icon_cache[key] = tex
+	return tex
+
+
+func _nav_button(parent: Control, spec: Array, with_text: bool) -> Button:
+	var id: String = spec[0]
+	var b := _button(parent, spec[1] if with_text else "", (func(): world.tool.toggle_edit()) if id == "edit" else _open.bind(id))
+	b.icon = _nav_icon(id)
+	b.tooltip_text = String(spec[1]) + (" [%s]" % spec[2] if spec[2] != "" else "")
+	if id == "edit":
+		b.toggle_mode = true
+		b.tooltip_text = "Edit mode: click things to pick them up and move them [M]"
+		_edit_btn = b
+	return b
+
+
+## Buttons with no face until you point at them (dock, rail and sidebar).
+func _flat(b: Button, radius: int) -> void:
+	var base := StyleBoxFlat.new()
+	base.bg_color = Color(0, 0, 0, 0)
+	base.set_corner_radius_all(radius)
+	base.content_margin_left = 8
+	base.content_margin_right = 8
+	base.content_margin_top = 4
+	base.content_margin_bottom = 4
+	var hover := base.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(_st["hover"])
+	var down := base.duplicate() as StyleBoxFlat
+	down.bg_color = Color(_st["press"])
+	b.add_theme_stylebox_override("normal", base)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", down)
+	b.add_theme_stylebox_override("hover_pressed", down)
+
+
+func _nav_panel(preset: int, margin: int) -> PanelContainer:
+	var bar := _panel(_root, preset)
+	var sb := (_root.theme.get_stylebox("panel", "PanelContainer") as StyleBoxFlat).duplicate() as StyleBoxFlat
+	sb.set_content_margin_all(margin)
+	bar.add_theme_stylebox_override("panel", sb)
+	_nav = bar
+	return bar
+
+
+## Style A: one thin bar along the bottom, the buttons in four groups.
+func _nav_dock() -> void:
+	var bar := _nav_panel(Control.PRESET_CENTER_BOTTOM, 4)
+	bar.offset_top = -8
+	bar.offset_bottom = -8
 	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
+	h.add_theme_constant_override("separation", 2)
 	bar.add_child(h)
-	_edit_btn = _button(h, "Edit (M)", func(): world.tool.toggle_edit())
-	_edit_btn.toggle_mode = true
-	_edit_btn.custom_minimum_size = Vector2(104, 44)
-	_edit_btn.tooltip_text = "Edit mode: click things to pick them up and move them"
-	for spec in [["Build (B)", "build"], ["Order (O)", "order"], ["Fish (F)", "fish"], ["Show", "show"], ["Staff (H)", "staff"], ["Expand", "expand"], ["Branches", "branches"], ["Bank", "bank"], ["Marketing", "marketing"], ["Goals (G)", "goals"], ["Reports", "reports"]]:
-		var b := _button(h, spec[0], _open.bind(spec[1]))
-		b.custom_minimum_size = Vector2(104, 44)
+	for gi in NAV.size():
+		if gi > 0:
+			h.add_child(VSeparator.new())
+		for spec in NAV[gi][1]:
+			var b := _nav_button(h, spec, true)
+			b.add_theme_font_size_override("font_size", 14)
+			b.custom_minimum_size.y = 36
+			_flat(b, int(_st["btn_radius"]))
+
+
+## Style B: round icon buttons down the left (names show when you point at them).
+func _nav_rail() -> void:
+	var bar := _nav_panel(Control.PRESET_CENTER_LEFT, 6)
+	bar.offset_left = 12
+	bar.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	bar.add_child(v)
+	for gi in NAV.size():
+		if gi > 0:
+			v.add_child(HSeparator.new())
+		for spec in NAV[gi][1]:
+			var b := _nav_button(v, spec, false)
+			b.custom_minimum_size = Vector2(40, 40)
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_flat(b, 20)
+
+
+## Style C: four tabs along the bottom; the open tab's buttons sit beside them.
+func _nav_drawer() -> void:
+	var bar := _nav_panel(Control.PRESET_CENTER_BOTTOM, 6)
+	bar.offset_top = -8
+	bar.offset_bottom = -8
+	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	bar.add_child(h)
+	for gi in NAV.size():
+		var tb := _button(h, NAV[gi][0], func():
+			_drawer_tab = gi
+			_build_nav())
+		tb.toggle_mode = true
+		tb.set_pressed_no_signal(gi == _drawer_tab)
+		tb.custom_minimum_size = Vector2(84, 40)
+		tb.add_theme_font_size_override("font_size", 16)
+		var shape := StyleBoxFlat.new()
+		shape.bg_color = Color(_st["press"]) if gi == _drawer_tab else Color(_st["bar_bg"])
+		shape.set_corner_radius_all(8)
+		shape.content_margin_left = 12
+		shape.content_margin_right = 12
+		for st in ["normal", "hover", "pressed", "hover_pressed"]:
+			tb.add_theme_stylebox_override(st, shape)
+	var sep := VSeparator.new()
+	sep.custom_minimum_size.x = 12
+	h.add_child(sep)
+	for spec in NAV[_drawer_tab][1]:
+		var b := _nav_button(h, spec, true)
+		b.custom_minimum_size = Vector2(112, 40)
+
+
+## Style D: a full-height list down the left, in groups, with shortcut keys.
+func _nav_sidebar() -> void:
+	var bar := _nav_panel(Control.PRESET_LEFT_WIDE, 10)
+	var sb := bar.get_theme_stylebox("panel") as StyleBoxFlat
+	sb.set_corner_radius_all(0)
+	sb.set_border_width_all(0)
+	sb.border_width_right = 1
+	sb.shadow_size = 0
+	bar.custom_minimum_size.x = 200
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	bar.add_child(v)
+	var name_l := Label.new()
+	name_l.text = "Fig Point Fish Breeder"
+	name_l.add_theme_color_override("font_color", C_ACCENT)
+	name_l.add_theme_font_size_override("font_size", 15)
+	v.add_child(name_l)
+	for g in NAV:
+		var head := Label.new()
+		head.text = String(g[0]).to_upper()
+		head.add_theme_font_size_override("font_size", 11)
+		head.add_theme_color_override("font_color", C_DIM)
+		v.add_child(head)
+		for spec in g[1]:
+			var b := _nav_button(v, spec, true)
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.custom_minimum_size.y = 32
+			_flat(b, int(_st["btn_radius"]))
+			if spec[2] != "":
+				var k := Label.new()
+				k.text = spec[2]
+				k.add_theme_font_size_override("font_size", 11)
+				k.add_theme_color_override("font_color", C_DIM)
+				k.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+				k.offset_left = -28
+				k.offset_right = -8
+				k.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				k.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				k.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				b.add_child(k)
 
 
 func _update_top() -> void:
@@ -785,7 +1086,7 @@ func _update_show_btn() -> void:
 		"✔" if entered else "·"])
 	_fit_top()
 	var warn := not entered and left <= 3
-	_show_btn.add_theme_color_override("font_color", C_BAD if warn else Color.WHITE)
+	_show_btn.add_theme_color_override("font_color", C_BAD if warn else C_TEXT)
 
 
 ## Fit the top bar to the window: full wording if there's room, else short wording for the
@@ -793,7 +1094,7 @@ func _update_show_btn() -> void:
 func _fit_top() -> void:
 	if _top_h == null or _show_btn == null or _challenge_btn == null:
 		return
-	var room: float = get_viewport().get_visible_rect().size.x - 24.0 - 24.0
+	var room: float = get_viewport().get_visible_rect().size.x - 24.0 - 24.0 - (200.0 if _st["nav"] == "sidebar" else 0.0)
 	for step in 3:
 		_title.visible = step < 2
 		for b in [_show_btn, _challenge_btn]:
@@ -878,6 +1179,12 @@ func _open(mode: String) -> void:
 		_update_alerts()
 		return
 	_side_mode = mode
+	# Style C: the bottom tabs follow to the panel's group (opened by a key, say).
+	if _st["nav"] == "drawer":
+		for gi in NAV.size():
+			if NAV[gi][1].any(func(sp): return sp[0] == mode) and gi != _drawer_tab:
+				_drawer_tab = gi
+				_build_nav()
 	_side.visible = true
 	_side.move_to_front()
 	for p in [_modal, _report]:
@@ -1678,7 +1985,7 @@ func _staff_panel() -> void:
 		var task := Label.new()
 		task.name = "Task%d" % int(person["id"])
 		task.add_theme_font_size_override("font_size", 13)
-		task.add_theme_color_override("font_color", Color("#a9c6cf"))
+		task.add_theme_color_override("font_color", C_MUTED)
 		var node: Node = nodes.get(int(person["id"]))
 		task.text = node.task_text() if node != null else ""
 		v.add_child(task)
@@ -1727,7 +2034,7 @@ func _expand_panel() -> void:
 		if not Game.owned_plots.has(id) and not Game.can_buy_plot(id):
 			var lock := Label.new()
 			lock.text = "Needs the\n%s" % Data.PLOTS[p["needs"]]["name"]
-			lock.add_theme_color_override("font_color", Color("#a9c6cf"))
+			lock.add_theme_color_override("font_color", C_MUTED)
 			box.add_child(lock)
 			continue
 		if Game.owned_plots.has(id):
@@ -2054,7 +2361,7 @@ func _sale_row(text: String, key: String) -> void:
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if Game.sale_pct(key) > 0:
-		l.add_theme_color_override("font_color", Color("#ff8a7a"))
+		l.add_theme_color_override("font_color", C_BAD)
 	row.add_child(l)
 	var pick := OptionButton.new()
 	pick.focus_mode = Control.FOCUS_NONE
@@ -3153,7 +3460,7 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 	for row in rows:
 		var k := Label.new()
 		k.text = row[0]
-		k.add_theme_color_override("font_color", Color("#a9c6cf"))
+		k.add_theme_color_override("font_color", C_MUTED)
 		grid.add_child(k)
 		var val := Label.new()
 		val.text = row[1]
@@ -3230,7 +3537,7 @@ func _fish_details(id: int, for_tank: Node = null) -> void:
 		_fish_details(id, for_tank))
 	fv.tooltip_text = "A favourite can't be sold: not to customers, the market, branches, or auto-stock. Click again to un-favourite."
 	if f.get("fav", false):
-		fv.add_theme_color_override("font_color", Color("#ff7aa8"))
+		fv.add_theme_color_override("font_color", C_PINK)
 	if adult and home is Tank and not home.is_breeding() and not home.is_holding() and not home.in_hall() and not f.get("fav", false):
 		var kb := _button(row2, "Put up for sale" if not Data.for_sale(f) else "Keep (not for sale) ⚑", func():
 			f["keep"] = Data.for_sale(f)
@@ -3570,13 +3877,13 @@ func show_award(a: Dictionary) -> void:
 		var cap := Label.new()
 		cap.text = pair[1]
 		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cap.add_theme_color_override("font_color", Color("#a9c6cf"))
+		cap.add_theme_color_override("font_color", C_MUTED)
 		col.add_child(cap)
 	# The engraving on its nameplate.
 	var plate := Label.new()
 	plate.text = "%s\n%s%s" % [WallAward.title(a), a.get("fish", ""), ("  ·  " + WallAward.date(a)) if WallAward.date(a) != "" else ""]
 	plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	plate.add_theme_color_override("font_color", Color("#ffd45c"))
+	plate.add_theme_color_override("font_color", C_GOLD)
 	plate.add_theme_font_size_override("font_size", 18)
 	box.add_child(plate)
 	var close := _button(box, "Close", func(): _modal.visible = false)
@@ -3850,7 +4157,7 @@ func _goals_panel() -> void:
 		var l := Label.new()
 		l.text = "%s %s: %s" % ["♛" if got else "▫", a[1], a[2]]
 		l.add_theme_font_size_override("font_size", 13)
-		l.add_theme_color_override("font_color", C_ACCENT if got else Color("#7f9ba5"))
+		l.add_theme_color_override("font_color", C_ACCENT if got else C_DIM)
 		_side_box.add_child(l)
 
 	var beaten := Profile.beaten().size()
@@ -3867,7 +4174,7 @@ func _goals_panel() -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 200
 		l.add_theme_font_size_override("font_size", 13)
-		l.add_theme_color_override("font_color", C_ACCENT if got else Color("#7f9ba5"))
+		l.add_theme_color_override("font_color", C_ACCENT if got else C_DIM)
 		_side_box.add_child(l)
 	for m in Challenges.MILESTONES:
 		var got: bool = beaten >= Challenges.milestone_target(m)
@@ -3875,7 +4182,7 @@ func _goals_panel() -> void:
 		l.text = "%s %s: beat %d challenges%s" % ["♛" if got else "▫", m[0], Challenges.milestone_target(m),
 			"  →  " + Data.ITEMS[m[2]]["name"] if m[2] != "" else ""]
 		l.add_theme_font_size_override("font_size", 13)
-		l.add_theme_color_override("font_color", C_ACCENT if got else Color("#7f9ba5"))
+		l.add_theme_color_override("font_color", C_ACCENT if got else C_DIM)
 		_side_box.add_child(l)
 
 
@@ -3907,7 +4214,7 @@ func _goal_bar(g: Array, box: Control = null) -> void:
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.custom_minimum_size.x = 200
 		hint.add_theme_font_size_override("font_size", 12)
-		hint.add_theme_color_override("font_color", Color("#7f9ba5"))
+		hint.add_theme_color_override("font_color", C_DIM)
 		hint.text = "No adult fish yet." if near.is_empty() else \
 			"Closest so far: %s%s" % [Data.fish_label(near), _traits_line(near)]
 		row.add_child(hint)
@@ -4187,7 +4494,7 @@ func _on_show_fry_offer(offer: Dictionary) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(C_PANEL, 0.97)
 	sb.set_corner_radius_all(10)
-	sb.border_color = Color("#ffd45c")
+	sb.border_color = C_GOLD
 	sb.set_border_width_all(2)
 	sb.set_content_margin_all(10)
 	p.add_theme_stylebox_override("panel", sb)
@@ -4330,48 +4637,90 @@ func _show_toast(text: String) -> void:
 
 func _theme() -> Theme:
 	var t := Theme.new()
-	t.default_font_size = 15
+	t.default_font_size = int(_st["font"])
 	var panel := StyleBoxFlat.new()
-	panel.bg_color = C_PANEL  # solid: 3D signs behind used to show through
-	panel.set_corner_radius_all(12)
+	panel.bg_color = Color(Color(_st["panel"]), float(_st["panel_a"]))  # nearly solid: 3D signs behind used to show through
+	panel.set_corner_radius_all(int(_st["radius"]))
 	panel.set_content_margin_all(12)
-	panel.border_color = Color("#2f6b7f")
-	panel.set_border_width_all(2)
+	panel.border_color = Color(_st["border"])
+	panel.set_border_width_all(int(_st["border_w"]))
+	panel.shadow_color = Color(0, 0, 0, 0.18)
+	panel.shadow_size = 6
 	t.set_stylebox("panel", "PanelContainer", panel)
 	var btn := StyleBoxFlat.new()
-	btn.bg_color = C_PANEL2
-	btn.set_corner_radius_all(8)
+	btn.bg_color = Color(_st["btn"])
+	btn.set_corner_radius_all(int(_st["btn_radius"]))
 	btn.content_margin_left = 10
 	btn.content_margin_right = 10
 	btn.content_margin_top = 5
 	btn.content_margin_bottom = 5
+	if _st.has("btn_border"):
+		btn.border_color = Color(_st["btn_border"])
+		btn.set_border_width_all(2)
 	var hover := btn.duplicate() as StyleBoxFlat
-	hover.bg_color = Color("#2b6377")
+	hover.bg_color = Color(_st["hover"])
 	var pressed := btn.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color("#c77d12")
+	pressed.bg_color = Color(_st["press"])
+	pressed.border_color = Color(_st["press"])
 	var disabled := btn.duplicate() as StyleBoxFlat
-	disabled.bg_color = Color("#1a2f38")
+	disabled.bg_color = Color(_st["disabled"])
 	t.set_stylebox("normal", "Button", btn)
 	t.set_stylebox("hover", "Button", hover)
 	t.set_stylebox("pressed", "Button", pressed)
 	t.set_stylebox("hover_pressed", "Button", pressed)
 	t.set_stylebox("disabled", "Button", disabled)
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	t.set_color("font_color", "Button", C_TEXT)
-	t.set_color("font_disabled_color", "Button", Color("#6f8b95"))
+	for kind in ["Button", "OptionButton", "CheckButton", "CheckBox", "MenuButton"]:
+		t.set_color("font_color", kind, C_TEXT)
+		t.set_color("font_hover_color", kind, C_TEXT)
+		t.set_color("font_focus_color", kind, C_TEXT)
+		t.set_color("font_pressed_color", kind, Color(_st["press_text"]))
+		t.set_color("font_hover_pressed_color", kind, Color(_st["press_text"]))
+		t.set_color("font_disabled_color", kind, Color(_st["disabled_text"]))
+		t.set_color("icon_normal_color", kind, C_TEXT)
+		t.set_color("icon_hover_color", kind, C_TEXT)
+		t.set_color("icon_pressed_color", kind, Color(_st["press_text"]))
+		t.set_color("icon_hover_pressed_color", kind, Color(_st["press_text"]))
 	t.set_color("font_color", "Label", C_TEXT)
+	t.set_color("font_color", "LineEdit", C_TEXT)
+	t.set_color("font_color", "RichTextLabel", C_TEXT)
+	t.set_color("default_color", "RichTextLabel", C_TEXT)
+	var field := btn.duplicate() as StyleBoxFlat
+	field.bg_color = Color(_st["card"])
+	field.border_color = Color(_st["border"])
+	field.set_border_width_all(1)
+	t.set_stylebox("normal", "LineEdit", field)
+	t.set_stylebox("focus", "LineEdit", field)
+	var pop := StyleBoxFlat.new()
+	pop.bg_color = Color(_st["panel"])
+	pop.border_color = Color(_st["border"])
+	pop.set_border_width_all(1)
+	pop.set_content_margin_all(4)
+	t.set_stylebox("panel", "PopupMenu", pop)
+	t.set_color("font_color", "PopupMenu", C_TEXT)
+	t.set_color("font_hover_color", "PopupMenu", Color(_st["press_text"]))
+	var pop_hover := StyleBoxFlat.new()
+	pop_hover.bg_color = Color(_st["press"])
+	t.set_stylebox("hover", "PopupMenu", pop_hover)
+	var tip := pop.duplicate() as StyleBoxFlat
+	tip.set_content_margin_all(6)
+	t.set_stylebox("panel", "TooltipPanel", tip)
+	t.set_color("font_color", "TooltipLabel", C_TEXT)
 	var card := StyleBoxFlat.new()
-	card.bg_color = Color("#1b3d4b")
-	card.set_corner_radius_all(8)
+	card.bg_color = Color(_st["card"])
+	card.set_corner_radius_all(mini(8, int(_st["radius"])))
 	card.set_content_margin_all(8)
 	t.set_type_variation("CardPanel", "PanelContainer")
 	t.set_stylebox("panel", "CardPanel", card)
 	var bar_bg := StyleBoxFlat.new()
-	bar_bg.bg_color = Color("#0e2129")
+	bar_bg.bg_color = Color(_st["bar_bg"])
+	bar_bg.set_corner_radius_all(3)
 	var bar_fill := StyleBoxFlat.new()
 	bar_fill.bg_color = C_ACCENT
+	bar_fill.set_corner_radius_all(3)
 	t.set_stylebox("background", "ProgressBar", bar_bg)
 	t.set_stylebox("fill", "ProgressBar", bar_fill)
+	t.set_color("font_color", "ProgressBar", C_TEXT)
 	return t
 
 
@@ -4432,7 +4781,7 @@ func _small(parent: Control, text: String) -> Label:
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_font_size_override("font_size", 13)
-	l.add_theme_color_override("font_color", Color("#a9c6cf"))
+	l.add_theme_color_override("font_color", C_MUTED)
 	parent.add_child(l)
 	return l
 
@@ -4551,6 +4900,24 @@ func _game_menu() -> void:
 		mv.text = "Off" if not on or ms.value <= 0.0 else "%d%%" % int(round(ms.value * 100)))
 	if not Music.is_on():
 		mv.text = "Off"
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 10)
+	v.add_child(srow)
+	var sl := Label.new()
+	sl.text = "Interface style"
+	srow.add_child(sl)
+	var style_pick := OptionButton.new()
+	style_pick.focus_mode = Control.FOCUS_NONE
+	style_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var ids: Array = UI_STYLES.keys()
+	for i in ids.size():
+		style_pick.add_item("%s · %s%s" % [ids[i], UI_STYLES[ids[i]]["name"], "  (default)" if ids[i] == "A" else ""])
+		if ids[i] == ui_style:
+			style_pick.select(i)
+	style_pick.item_selected.connect(func(i):
+		set_ui_style(ids[i])
+		_game_menu())
+	srow.add_child(style_pick)
 	var ng := _button(v, "New game", world.new_game)
 	ng.custom_minimum_size.y = 40
 	var q := _button(v, "Quit to desktop", func(): get_tree().quit())
