@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
+Version **0.19.23** (Godot 4.7.2, Forward+).
 
 ## Controls
 
@@ -20,10 +20,27 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | Right click / Esc | Stop placing |
 | Delete | Sell the selected thing (in edit mode: what's under the mouse) |
 | M | Edit mode: click anything to pick it up and move it, R turns what's under the mouse, M or Esc to finish |
-| Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed (a day is 10 seconds at 1x) |
-| B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
+| Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed (a day is 20 seconds at 1x) |
+| B / O / F / H / G / N | Build, Order, Fish, Staff, Goals and Notices panels |
 | V | Walls down (or back to auto cut-away) |
 | T | Customer heatmap: where shoppers spend their time |
+| L | Labels on or off |
+| F5 / F9 | Save, load your saved game |
+| F8 | Copy the game log |
+
+The same list is in the game: **Controls**, on the start screen and in the Menu.
+
+## New in 0.19.23
+
+- **More settings:** window mode (windowed, borderless or full screen), window size and interface size (80% to 125%), beside music and interface style. They're on the start screen and in Menu > Settings, and are remembered.
+- **Sound effects:** soft sounds for button clicks, sales, notices, placing things, new fry and the end of the month, with their own switch and volume. They play less often at higher speeds.
+- **Controls** lists every shortcut, on the start screen and in the Menu.
+- **Send feedback** in the Menu copies the game log and opens the game's itch page. It sends nothing by itself.
+- **First steps** softly outlines the menu button for the next step.
+- **Quit to desktop** asks first, with save and quit, and so does closing the window while a shop is running. If the save fails, the game stays open.
+- The version number is on the title art, the start screen and the Menu.
+- Fixed: a slow click on **Pick any challenge...** (and other drop-down lists) could shut the list again straight away.
+- Fixed: the start screen fits with the longest challenge cards and every Continue button showing.
 
 ## New in 0.19.22
 
@@ -313,7 +330,7 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 
 ## New in 0.16.13
 
-- Game log (Menu > Game log): notices, each day's start, every shopper's purchases or why they left, Shop Assistant help, and what you build, sell, move and put on sale, all with in-game times. "Copy log for Claude" (or F8) copies it with a summary of your game, ready to paste into a bug report.
+- Game log (Menu > Game log): notices, each day's start, every shopper's purchases or why they left, Shop Assistant help, and what you build, sell, move and put on sale, all with in-game times. "Copy game log" (or F8) copies it with a summary of your game, ready to paste into a bug report.
 
 ## New in 0.16.12
 

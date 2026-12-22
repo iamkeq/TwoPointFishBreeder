@@ -2,7 +2,7 @@ extends Node
 ## Soft background music, made by the game itself (no audio files): warm pad chords, a gentle
 ## bass, and a marimba melody that wanders over a pentatonic scale, through a big soft reverb.
 ## It never repeats exactly. Each instrument is one short sound rendered once at start-up and
-## re-pitched for every note. Volume lives in the profile (Menu > Music volume).
+## re-pitched for every note. Volume lives in the profile (Menu > Settings).
 
 const Profile := preload("res://scripts/profile.gd")
 

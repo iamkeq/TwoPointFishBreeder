@@ -197,7 +197,7 @@ func next_shopper() -> int:
 	return _shopper_no
 
 
-## The log as text to paste to Claude: a summary of the game, then the log, oldest first.
+## The log as text to paste into feedback: a summary of the game, then the log, oldest first.
 func log_report(lines: int = 300) -> String:
 	var out: Array = [
 		"Fins and Fortune %s · game log" % ProjectSettings.get_setting("application/config/version", "?"),
@@ -537,6 +537,7 @@ func new_fish(species: String, stars: int, variety: String = "", sex: String = "
 
 ## Fry from a breeding tank: give them ids, put them in storage and fill in the book.
 func add_bred(fry: Array) -> void:
+	Sfx.play("breed")
 	for f in fry:
 		f["id"] = _next_fish_id
 		_next_fish_id += 1

@@ -20,6 +20,7 @@ const Challenges := preload("res://scripts/challenges.gd")
 const Profile := preload("res://scripts/profile.gd")
 const Branches := preload("res://scripts/branches.gd")
 const Heatmap := preload("res://scripts/world/heatmap.gd")
+const Display := preload("res://scripts/display.gd")
 
 ## Interface styles (Menu > Interface style). "A" is the default. Each sets the colours,
 ## corner rounding and how the main menu buttons are laid out:
@@ -84,6 +85,11 @@ var _root: Control
 var _top_panel: PanelContainer
 var _nav: Control
 var _drawer_tab := 0
+## The menu buttons by panel id, and style C's tabs, for the First steps highlight.
+var _nav_buttons := {}
+var _nav_tabs: Array[Button] = []
+var _step_hint: Panel  # the glowing outline on the button the next first step needs
+var _step_panel := ""  # the panel that step uses ("" for none)
 var _icon_cache := {}
 
 var world: Node
@@ -404,11 +410,14 @@ func _ready() -> void:
 	world.tool.mode_changed.connect(_on_tool_mode)
 	_layout_style()
 	_update_top()
+	# From here on closing the window comes to _notification. Test runs just close.
+	get_tree().auto_accept_quit = Array(OS.get_cmdline_user_args()).any(func(a): return String(a).begins_with("--screenshot"))
 
 
 func _process(delta: float) -> void:
 	if _heat_tags.visible:
 		_place_heat_tags()
+	_update_step_hint()
 	Game.hold = _start.visible or (_modal.visible and _modal.has_node("GameMenu"))
 	_paused_sign.visible = Game.speed == 0 and not _start.visible and not Game.autoplay
 	_day_bar.value = Game.day_fraction() * 100.0
@@ -450,6 +459,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_studio.skip()
 		elif _splash != null:
 			_end_title_art()
+		elif (event as InputEventKey).physical_keycode == KEY_ESCAPE:
+			_modal.visible = false  # Settings or Controls
 		get_viewport().set_input_as_handled()
 		return
 	match (event as InputEventKey).physical_keycode:
@@ -759,6 +770,7 @@ func _update_steps() -> void:
 	_steps.visible = Game.first_steps.size() < FIRST_STEPS.size() and not _side.visible and not _start.visible
 	if not _steps.visible:
 		return
+	_step_panel = _next_step_panel()
 	var key := str(Game.first_steps) + str(Game.steps_minimized) + _goldfish_hint()
 	if _steps.get_meta("key", "") == key:
 		return
@@ -792,6 +804,65 @@ func _update_steps() -> void:
 			l.add_theme_color_override("font_color", Color(C_GOOD, 0.7))
 		_steps_box.add_child(l)
 	_steps.reset_size()
+
+
+## The panel the next unfinished first step needs, or "". Putting a bred fish on show waits
+## until there's a grown one to move.
+func _next_step_panel() -> String:
+	for s in FIRST_STEPS:
+		if Game.first_steps.has(s[0]):
+			continue
+		match s[0]:
+			"keeper":
+				return "staff"
+			"bred_on_show":
+				var pools: Array = [Game.fish_storage]
+				for o in world.objects():
+					if o is Tank and o.room() != "show":
+						pools.append(o.fish)
+				for pool in pools:
+					if pool.any(func(f): return f.get("bred", false) and FishData.is_adult(f)):
+						return "fish"
+			"goldfish":
+				if _goldfish_hint().contains("(Order > Fish)"):
+					return "order"
+				return "fish" if world.objects().any(func(o): return o is Tank and o.is_star()) else "build"
+			"second_tank":
+				return "build"
+	return ""
+
+
+## A soft glowing outline on the menu button for the next first step. Only while the
+## checklist is open: not with a side panel up, in a challenge or while placing something.
+func _update_step_hint() -> void:
+	var on: Button = null
+	if _steps.visible and not _side.visible and not Game.steps_minimized and Game.challenge == "" and not world.tool.is_busy():
+		on = _nav_buttons.get(_step_panel)
+		if _step_panel != "" and on == null:  # style C: it's under another tab
+			for gi in _nav_tabs.size():
+				if NAV[gi][1].any(func(sp): return sp[0] == _step_panel):
+					on = _nav_tabs[gi]
+	if not is_instance_valid(_step_hint):
+		if on == null:
+			return
+		_step_hint = Panel.new()
+		_step_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_step_hint.set_anchors_preset(Control.PRESET_FULL_RECT)
+		on.add_child(_step_hint)
+	_step_hint.visible = on != null
+	if on == null:
+		return
+	if _step_hint.get_parent() != on:
+		_step_hint.reparent(on, false)
+	if _step_hint.get_meta("style", "") != ui_style:
+		_step_hint.set_meta("style", ui_style)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(C_ACCENT, 0.16)
+		sb.border_color = C_ACCENT
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(20 if _st["nav"] == "rail" else int(_st["btn_radius"]))
+		_step_hint.add_theme_stylebox_override("panel", sb)
+	_step_hint.modulate.a = 0.65 + 0.35 * sin(Time.get_ticks_msec() * 0.0035)
 
 
 ## The top-left box in a challenge: its name, days left, each goal with a bar, and its rules.
@@ -896,6 +967,10 @@ func _top_bar(root: Control) -> void:
 	bar.add_child(h)
 	_top_h = h
 	get_viewport().size_changed.connect(_fit_top)
+	get_viewport().size_changed.connect(func():
+		for p in [_modal, _report]:
+			if p.visible:
+				_place_popup.call_deferred(p))
 	var title := Label.new()
 	_title = title
 	title.text = "Fins and Fortune"
@@ -1039,6 +1114,9 @@ func _build_nav() -> void:
 		_nav.queue_free()
 	_edit_btn = null
 	_heat_btn = null
+	_nav_buttons = {}
+	_nav_tabs = []
+	_step_hint = null  # it goes with the old buttons
 	match String(_st["nav"]):
 		"rail":
 			_nav_rail()
@@ -1077,6 +1155,7 @@ func _nav_button(parent: Control, spec: Array, with_text: bool) -> Button:
 		act = toggle_heat
 	var b := _button(parent, spec[1] if with_text else "", act)
 	b.icon = _nav_icon(id)
+	_nav_buttons[id] = b
 	b.tooltip_text = String(spec[1]) + (" [%s]" % spec[2] if spec[2] != "" else "")
 	if id == "edit":
 		b.toggle_mode = true
@@ -1141,6 +1220,8 @@ func _nav_dock() -> void:
 func _nav_rail() -> void:
 	var bar := _nav_panel(Control.PRESET_CENTER_LEFT, 6)
 	bar.offset_left = 12
+	bar.offset_top = 14  # a little low, clear of the top bar in a small window
+	bar.offset_bottom = 14
 	bar.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 3)
@@ -1169,6 +1250,7 @@ func _nav_drawer() -> void:
 		var tb := _button(h, NAV[gi][0], func():
 			_drawer_tab = gi
 			_build_nav())
+		_nav_tabs.append(tb)
 		tb.toggle_mode = true
 		tb.set_pressed_no_signal(gi == _drawer_tab)
 		tb.custom_minimum_size = Vector2(84, 40)
@@ -1260,30 +1342,37 @@ func _update_show_btn() -> void:
 
 ## Fit the top bar to the window: full wording if there's room, else short wording for the
 ## challenge and show buttons, then smaller gaps, then no title, then short wording for this
-## month's figures and reputation, so the speed buttons never fall off the edge.
+## month's figures and reputation, then the bare names of the Walls and Labels buttons and
+## only the days left in a challenge, so the speed buttons never fall off the edge.
 func _fit_top() -> void:
-	if _top_h == null or _show_btn == null or _challenge_btn == null:
+	if _top_h == null or _show_btn == null or _challenge_btn == null or _labels_btn == null:
 		return
 	var room: float = get_viewport().get_visible_rect().size.x - 24.0 - 24.0 - (200.0 if _st["nav"] == "sidebar" else 0.0)
 	# Trying a wording below can stretch the row: lay it out again at the size it ends up with.
 	_top_panel.queue_sort()
 	_top_h.queue_sort()
-	for step in 7:
+	for step in 10:
 		_title.visible = step < 3
-		var gap := 18 if step < 2 else (12 if step < 5 else 10)
+		var gap: int = [18, 18, 12, 12, 12, 10, 10, 6, 6, 6][step]
 		if _top_h.get_theme_constant("separation") != gap:
 			_top_h.add_theme_constant_override("separation", gap)
 		if _rep.has_meta("full"):
 			_rep.text = _rep.get_meta("short" if step >= 5 else "full")
 		_day_bar.custom_minimum_size.x = 180 if step < 6 else 110
 		for b in _speed_buttons:
-			b.custom_minimum_size.x = 52 if step < 6 else 44
+			b.custom_minimum_size.x = 52 if step < 6 else (44 if step < 7 else 36)
 		if _month_est.has_meta("full"):
 			_month_est.text = _month_est.get_meta("short" if step >= 4 else "full")
 		for b in [_show_btn, _challenge_btn]:
 			if b.has_meta("full"):
 				b.text = b.get_meta("short" if step >= 1 else "full")
 				b.tooltip_text = b.get_meta("full")
+		if step >= 9 and _challenge_btn.has_meta("tiny"):
+			_challenge_btn.text = _challenge_btn.get_meta("tiny")
+		_month_so_far.visible = step < 9  # it's in the tooltip beside it too
+		_walls_btn.text = "Walls" if step >= 8 else ("Walls: down" if world.walls_down else "Walls: auto")
+		_labels_btn.text = "Labels" if step >= 8 else ("Labels: on" if world.labels_on else "Labels: off")
+		_labels_btn.custom_minimum_size.x = 0 if step >= 8 else 110
 		var need := 0.0
 		var n := 0
 		for c in _top_h.get_children():
@@ -1302,6 +1391,7 @@ func _update_challenge_btn() -> void:
 	_challenge_btn.visible = not ch.is_empty()
 	if ch.is_empty():
 		return
+	_challenge_btn.set_meta("tiny", "♛ %dd" % Game.challenge_days_left() if Game.challenge_state == "active" else "♛")
 	match Game.challenge_state:
 		"won":
 			_challenge_btn.set_meta("full", "♛ %s: won!" % ch["name"])
@@ -1352,12 +1442,12 @@ func _update_month_est() -> void:
 
 func _toggle_labels() -> void:
 	world.set_labels(not world.labels_on)
-	_labels_btn.text = "Labels: on" if world.labels_on else "Labels: off"
+	_fit_top()
 
 
 func _toggle_walls() -> void:
 	world.walls_down = not world.walls_down
-	_walls_btn.text = "Walls: down" if world.walls_down else "Walls: auto"
+	_fit_top()
 
 
 # --- Heatmap ------------------------------------------------------------------------------
@@ -1702,7 +1792,7 @@ func _room_style_ui() -> void:
 		title.add_theme_font_size_override("font_size", 15)
 		card.add_child(title)
 		for spec in [["floor_", Data.FLOORS, Building.floor_key(room), "Floor"], ["finish_", Data.WALL_FINISHES, Building.finish_key(room), "Walls"]]:
-			var ob := OptionButton.new()
+			var ob := _dropdown()
 			ob.focus_mode = Control.FOCUS_NONE
 			var keys: Array = (spec[1] as Dictionary).keys()
 			for k in keys:
@@ -1801,7 +1891,7 @@ func _order_panel() -> void:
 			var cost: int = int(p["cost"]) * int(p["box"])
 			var b := _button(box, "Box of %d\n$%d" % [p["box"], cost], func(): Game.order_supplies(id))
 			b.disabled = not Game.can_afford(cost)
-			var auto := OptionButton.new()
+			var auto := _dropdown()
 			auto.tooltip_text = "Auto-buy: each morning, order boxes when the stockroom (plus what's coming) drops below this"
 			var cur := int(Game.auto_restock.get(id, 0))
 			var levels := [0, 10, 20, 40, 60]
@@ -1851,7 +1941,7 @@ func _order_panel() -> void:
 			top.add_child(name_l)
 			var row := HBoxContainer.new()
 			v.add_child(row)
-			var vsel := OptionButton.new()
+			var vsel := _dropdown()
 			vsel.focus_mode = Control.FOCUS_NONE
 			var vlist: Array = Game.market_varieties(sp)
 			for vid in vlist:
@@ -2185,7 +2275,7 @@ func _auto_stock_ui(tank: Node) -> void:
 
 
 func _auto_pick(parent: Control, opts: Array, current: Variant, on_pick: Callable) -> void:
-	var ob := OptionButton.new()
+	var ob := _dropdown()
 	ob.fit_to_longest_item = false
 	for o in opts:
 		ob.add_item(o[0])
@@ -2273,7 +2363,7 @@ func _staff_panel() -> void:
 	# Sort: by role (grouped, best level first), level, wage, or the order you hired them.
 	var sorts := [["role", "Sort: by role"], ["level", "Sort: by level"], ["wage", "Sort: by wage"], ["hired", "Sort: order hired"]]
 	if Game.staff.size() > 1:
-		var sp := OptionButton.new()
+		var sp := _dropdown()
 		sp.focus_mode = Control.FOCUS_NONE
 		for so in sorts:
 			sp.add_item(so[1])
@@ -2443,19 +2533,27 @@ func _start_screen(root: Control) -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_start.add_child(center)
 	_start_center = center
+	center.sort_children.connect(_fit_start)
 	if not _splash_done:
 		_title_art()
 	var panel := PanelContainer.new()
 	center.add_child(panel)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
+	var top := HBoxContainer.new()
+	v.add_child(top)
+	var names := VBoxContainer.new()
+	names.add_theme_constant_override("separation", 0)
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(names)
 	var presents := Label.new()
 	presents.text = "Fig Tree Games presents"
 	presents.add_theme_font_size_override("font_size", 14)
 	presents.add_theme_color_override("font_color", C_MUTED)
-	v.add_child(presents)
-	_heading(v, "Fins and Fortune", 34)
+	names.add_child(presents)
+	_heading(names, "Fins and Fortune", 32)
+	_version_label(top).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var tabs := HBoxContainer.new()
 	tabs.name = "StartTabs"
 	tabs.add_theme_constant_override("separation", 8)
@@ -2468,26 +2566,30 @@ func _start_screen(root: Control) -> void:
 		b.custom_minimum_size = Vector2(150, 36)
 		b.name = "Tab_" + spec[0]
 	_start_body = VBoxContainer.new()
-	_start_body.add_theme_constant_override("separation", 12)
+	_start_body.add_theme_constant_override("separation", 8)
 	v.add_child(_start_body)
-	for spec in [[SaveGame.MANUAL, "Continue saved game"], [SaveGame.AUTO, "Continue from autosave"]]:
+	# The saves side by side, so the tallest challenge cards aren't pushed off screen.
+	var saves := HBoxContainer.new()
+	saves.add_theme_constant_override("separation", 12)
+	v.add_child(saves)
+	for spec in [[SaveGame.MANUAL, "Continue saved game", ""], [SaveGame.AUTO, "Continue from autosave", ""],
+			[SaveGame.PREVIOUS, "Continue previous autosave", "The autosave of the game before the last one you started"]]:
 		var desc := SaveGame.describe(spec[0])
 		if desc != "":
-			var cb := _button(v, "%s   (%s)" % [spec[1], desc], func(): world.load_game(spec[0]))
-			cb.custom_minimum_size.y = 36
-	# The backup shares a row with Settings, so the tallest challenge cards aren't pushed off screen.
+			var cb := _button(saves, "%s\n%s" % [spec[1], desc], func(): world.load_game(spec[0]))
+			cb.tooltip_text = spec[2]
+			cb.add_theme_font_size_override("font_size", 13)
+			cb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			cb.custom_minimum_size = Vector2(200, 36)
+			cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	saves.visible = saves.get_child_count() > 0
 	var last_row := HBoxContainer.new()
 	last_row.add_theme_constant_override("separation", 12)
 	v.add_child(last_row)
-	var prev := SaveGame.describe(SaveGame.PREVIOUS)
-	if prev != "":
-		var pb := _button(last_row, "Continue previous autosave   (%s)" % prev, func(): world.load_game(SaveGame.PREVIOUS))
-		pb.tooltip_text = "The autosave of the game before the last one you started"
-		pb.custom_minimum_size.y = 36
-		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var set_b := _button(last_row, "Settings  (music, interface style)", _settings_popup)
-	set_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	set_b.custom_minimum_size.y = 36
+	for spec in [["Settings", _settings_popup], ["Controls", _controls_popup]]:
+		var sb := _button(last_row, spec[0], spec[1])
+		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sb.custom_minimum_size.y = 36
 	if _dealt.is_empty():
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
@@ -2495,6 +2597,30 @@ func _start_screen(root: Control) -> void:
 	if OS.get_cmdline_user_args().has("--challenge-menu"):  # testing
 		_start_mode = "challenge"
 	_fill_start()
+
+
+## Shrink the start screen if it's taller than the window (long challenge cards at a large
+## interface size), so every button stays in reach.
+func _fit_start() -> void:
+	var panel := _start_center.get_child(0) as Control
+	var k := _fit_scale(panel)
+	panel.scale = Vector2(k, k)
+	panel.position = (get_viewport().get_visible_rect().size - panel.size * k) * 0.5
+
+
+## How much a window has to shrink to fit on screen (1: not at all).
+func _fit_scale(p: Control) -> float:
+	var area := get_viewport().get_visible_rect().size - Vector2(16, 16)
+	return minf(1.0, minf(area.x / maxf(p.size.x, 1.0), area.y / maxf(p.size.y, 1.0)))
+
+
+func _version_label(parent: Control) -> Label:
+	var l := Label.new()
+	l.text = "Version %s" % ProjectSettings.get_setting("application/config/version", "?")
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", C_MUTED)
+	parent.add_child(l)
+	return l
 
 
 ## The title art, full screen, until a click or key press shows the start menu.
@@ -2517,7 +2643,12 @@ func _title_art() -> void:
 	var hint := Label.new()
 	hint.text = "Click or press any key to start"
 	hint.add_theme_font_size_override("font_size", 18)
-	tag.add_child(hint)
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 0)
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(lines)
+	lines.add_child(hint)
+	_version_label(lines).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	art.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.pressed:
 			_end_title_art())
@@ -2695,7 +2826,7 @@ func _challenge_cards(box: Control) -> void:
 		rng.randomize()
 		_dealt = Challenges.deal(rng, Profile.beaten(), _dealt)
 		_fill_start())
-	var any := OptionButton.new()
+	var any := _dropdown()
 	any.add_item("Pick any challenge...")
 	any.set_item_metadata(0, "")
 	for cid in Challenges.LIST:
@@ -2786,7 +2917,7 @@ func _sale_row(text: String, key: String) -> void:
 	if Game.sale_pct(key) > 0:
 		l.add_theme_color_override("font_color", C_BAD)
 	row.add_child(l)
-	var pick := OptionButton.new()
+	var pick := _dropdown()
 	pick.focus_mode = Control.FOCUS_NONE
 	var opts := [0, 10, 25, 50]
 	for pct in opts:
@@ -3004,7 +3135,7 @@ func _tank_section(tank: Node) -> void:
 		_sel_box.add_child(sc)
 		_auto_stock_ui(tank)
 	if not tank.is_holding() and not tank.in_hall():
-		var th := OptionButton.new()
+		var th := _dropdown()
 		th.focus_mode = Control.FOCUS_NONE
 		var ids: Array = Data.TANK_THEMES.keys()
 		for id in ids:
@@ -3238,7 +3369,7 @@ func _send_to_pick(from: Node, box: Control = null, refresh: Callable = Callable
 	var l := Label.new()
 	l.text = "Send to:"
 	row.add_child(l)
-	var pick := OptionButton.new()
+	var pick := _dropdown()
 	pick.focus_mode = Control.FOCUS_NONE
 	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pick.clip_text = true
@@ -3310,7 +3441,7 @@ func _filtered_storage(box: Control, source: Array = []) -> Array:
 
 
 func _filter_pick(parent: Control, key: String, opts: Array) -> void:
-	var ob := OptionButton.new()
+	var ob := _dropdown()
 	ob.fit_to_longest_item = false
 	for o in opts:
 		ob.add_item(o[0])
@@ -3385,7 +3516,7 @@ func _move_to_tank(list: Array, tank: Node) -> int:
 func _keep_ui(tank: Node) -> void:
 	_heading(_sel_box, "Collects by itself", 16)
 	var jobs: Array = Data.KEEP_JOBS.keys()
-	var ob := OptionButton.new()
+	var ob := _dropdown()
 	ob.focus_mode = Control.FOCUS_NONE
 	for j in jobs:
 		ob.add_item(Data.KEEP_JOBS[j]["label"])
@@ -3402,7 +3533,7 @@ func _star_ui(tank: Node) -> void:
 	_small(_sel_box, "Put a ♂ and ♀ of one species in yourself, or pick a breed and the lowest star rating: the tank then fills itself with the best ♂ and ♀ you own that match (from storage and holding tanks). The button below also takes from every Keep Tank. Its fry go to the holding tank.")
 	var want: Dictionary = tank.star_want
 	var species: Array = Data.SPECIES.keys().filter(func(s): return FishData.VARIETIES.has(s))
-	var sp := OptionButton.new()
+	var sp := _dropdown()
 	sp.focus_mode = Control.FOCUS_NONE
 	sp.add_item("Choose a breed…")
 	for s in species:
@@ -3420,7 +3551,7 @@ func _star_ui(tank: Node) -> void:
 	row.add_theme_constant_override("separation", 6)
 	_sel_box.add_child(row)
 	var vids: Array = FishData.VARIETIES[want["species"]].keys().filter(func(v): return Genetics.is_unlocked(want["species"], v, Game.unlocked))
-	var vb := OptionButton.new()
+	var vb := _dropdown()
 	vb.focus_mode = Control.FOCUS_NONE
 	vb.add_item("Any variety")
 	for v in vids:
@@ -3432,7 +3563,7 @@ func _star_ui(tank: Node) -> void:
 		tank.star_fill(true)
 		_refresh_selection())
 	row.add_child(vb)
-	var stb := OptionButton.new()
+	var stb := _dropdown()
 	stb.focus_mode = Control.FOCUS_NONE
 	stb.add_item("Any stars")
 	for s in range(1, 6):
@@ -3454,7 +3585,7 @@ func _star_ui(tank: Node) -> void:
 		_refresh_selection())
 	# The keeper who tends it.
 	var keepers: Array = Game.staff.filter(func(s): return s["role"] == "keeper")
-	var kb := OptionButton.new()
+	var kb := _dropdown()
 	kb.focus_mode = Control.FOCUS_NONE
 	kb.fit_to_longest_item = false
 	kb.clip_text = true
@@ -3561,7 +3692,7 @@ func _bulk_fish_actions(list: Array, box: Control = null, from: Node = null, to:
 	if tanks.is_empty():
 		_small(row, "Every tank is full.")
 	else:
-		var pick := OptionButton.new()
+		var pick := _dropdown()
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pick.clip_text = true
 		pick.fit_to_longest_item = false
@@ -4018,7 +4149,7 @@ func _best_panel() -> void:
 	row.add_theme_constant_override("separation", 6)
 	_side_box.add_child(row)
 	var species: Array = Data.SPECIES.keys().filter(func(s): return FishData.VARIETIES.has(s))
-	var sp := OptionButton.new()
+	var sp := _dropdown()
 	sp.focus_mode = Control.FOCUS_NONE
 	sp.add_item("All breeds")
 	for s in species:
@@ -4047,7 +4178,7 @@ func _best_panel() -> void:
 	row2.add_theme_constant_override("separation", 6)
 	_side_box.add_child(row2)
 	var rank_keys: Array = [""] + Genetics.TRAITS.keys()
-	var rk := OptionButton.new()
+	var rk := _dropdown()
 	rk.focus_mode = Control.FOCUS_NONE
 	for k in rank_keys:
 		rk.add_item("Rank by quality" if k == "" else "Rank by %s" % Genetics.TRAITS[k])
@@ -4058,7 +4189,7 @@ func _best_panel() -> void:
 		_refresh_side())
 	row2.add_child(rk)
 	var sex_keys := ["", "m", "f"]
-	var sx := OptionButton.new()
+	var sx := _dropdown()
 	sx.focus_mode = Control.FOCUS_NONE
 	for i in 3:
 		sx.add_item(["♂ and ♀", "♂ only", "♀ only"][i])
@@ -4334,9 +4465,13 @@ func _place_popup(p: Control) -> void:
 	var left := 0.0
 	if _side.visible:
 		left = _side.position.x + _side.size.x + 12.0
-	var x := left + (area.x - left - p.size.x) * 0.5
-	x = clampf(x, 0.0, maxf(0.0, area.x - p.size.x))
-	p.position = Vector2(x, maxf(70.0, (area.y - p.size.y) * 0.5))
+	var k := _fit_scale(p)
+	p.scale = Vector2(k, k)
+	var x := left + (area.x - left - p.size.x * k) * 0.5
+	x = clampf(x, 0.0, maxf(0.0, area.x - p.size.x * k))
+	# Under the top bar if it fits there. One that's taller than the window shrinks to fit.
+	var y := (area.y - p.size.y * k) * 0.5
+	p.position = Vector2(x, maxf(y, minf(70.0, area.y - 8.0 - p.size.y * k)))
 	if _side.visible and x < left:
 		_side.move_to_front()
 
@@ -4667,7 +4802,7 @@ func _shelf_section(shelf: Node) -> void:
 	_small(_sel_box, "Each slot sells one product and holds %d. Changing a slot sends its stock back to the stockroom. Slots on Auto get whatever is needed: something in the stockroom that's on the fewest shelves." % shelf.capacity())
 	for i in shelf.slot_count():
 		_heading(_sel_box, "Slot %d" % (i + 1), 16)
-		var pick := OptionButton.new()
+		var pick := _dropdown()
 		pick.focus_mode = Control.FOCUS_NONE
 		pick.add_item("Auto (now: %s)" % Data.PRODUCTS[shelf.product(i)]["name"] if shelf.is_auto(i) and shelf.product(i) != "" else "Auto (whatever's needed)")
 		pick.set_item_metadata(0, "")
@@ -5180,6 +5315,8 @@ func _panel(parent: Control, preset: int) -> PanelContainer:
 
 
 func _restore_scroll(scroll: ScrollContainer, at: int) -> void:
+	if not is_inside_tree():
+		return  # a new game or a load: this shop has just gone
 	await get_tree().process_frame  # let the new list get its size first
 	if is_instance_valid(scroll):
 		scroll.scroll_vertical = at
@@ -5213,6 +5350,14 @@ func _button(parent: Control, text: String, cb: Callable) -> Button:
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
+
+
+## A drop-down list that opens when the button is let go. Opening on the press (Godot's
+## usual) shuts it again on a slow click when the list opens on top of its button.
+func _dropdown() -> OptionButton:
+	var ob := OptionButton.new()
+	ob.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	return ob
 
 
 func _heading(parent: Control, text: String, size: int = 20) -> void:
@@ -5301,80 +5446,189 @@ func _challenge_popup(won: bool) -> void:
 	_pop(_modal)
 
 
-## Music and interface style: in the Menu, and in Settings on the start screen.
-## `reopen` redraws the window after a style change.
+## A switch and a volume slider for `source` (Music or Sfx).
+func _volume_row(v: VBoxContainer, text: String, source: Node) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	var on_b := CheckButton.new()
+	on_b.text = text
+	on_b.focus_mode = Control.FOCUS_NONE
+	on_b.button_pressed = source.is_on()
+	on_b.custom_minimum_size.x = 190
+	row.add_child(on_b)
+	var s := HSlider.new()
+	s.min_value = 0.0
+	s.max_value = 1.0
+	s.step = 0.05
+	s.value = source.volume()
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.custom_minimum_size.x = 200
+	s.editable = source.is_on()
+	row.add_child(s)
+	var l := Label.new()
+	l.custom_minimum_size.x = 44
+	row.add_child(l)
+	var show_level := func(): l.text = "Off" if not source.is_on() or s.value <= 0.0 else "%d%%" % int(round(s.value * 100))
+	show_level.call()
+	s.value_changed.connect(func(x):
+		source.set_volume(x)
+		show_level.call())
+	s.drag_ended.connect(func(_c):
+		if source == Sfx:
+			Sfx.play("sale"))  # hear how loud that is
+	on_b.toggled.connect(func(on):
+		source.set_on(on)
+		s.editable = on
+		show_level.call())
+
+
+## A named drop-down in Settings. `options`: [[value, name], ...].
+func _choice_row(v: VBoxContainer, text: String, options: Array, current: Variant, pick: Callable) -> OptionButton:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	var l := Label.new()
+	l.text = text
+	l.custom_minimum_size.x = 190
+	row.add_child(l)
+	var ob := _dropdown()
+	ob.focus_mode = Control.FOCUS_NONE
+	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for o in options:
+		ob.add_item(o[1])
+		if o[0] == current:
+			ob.select(ob.item_count - 1)
+	ob.item_selected.connect(func(i): pick.call(options[i][0]))
+	row.add_child(ob)
+	return ob
+
+
+## Sound, window and interface settings. `reopen` redraws the window after a change that needs it.
 func _settings_rows(v: VBoxContainer, reopen: Callable) -> void:
-	var mrow := HBoxContainer.new()
-	mrow.add_theme_constant_override("separation", 10)
-	v.add_child(mrow)
-	var mon := CheckButton.new()
-	mon.text = "Music"
-	mon.focus_mode = Control.FOCUS_NONE
-	mon.button_pressed = Music.is_on()
-	mrow.add_child(mon)
-	var ms := HSlider.new()
-	ms.min_value = 0.0
-	ms.max_value = 1.0
-	ms.step = 0.05
-	ms.value = Music.volume()
-	ms.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ms.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ms.custom_minimum_size.x = 200
-	mrow.add_child(ms)
-	var mv := Label.new()
-	mv.text = "Off" if ms.value <= 0.0 else "%d%%" % int(round(ms.value * 100))
-	mv.custom_minimum_size.x = 44
-	mrow.add_child(mv)
-	ms.editable = Music.is_on()
-	ms.value_changed.connect(func(x):
-		Music.set_volume(x)
-		mv.text = "Off" if x <= 0.0 else "%d%%" % int(round(x * 100)))
-	mon.toggled.connect(func(on):
-		Music.set_on(on)
-		ms.editable = on
-		mv.text = "Off" if not on or ms.value <= 0.0 else "%d%%" % int(round(ms.value * 100)))
-	if not Music.is_on():
-		mv.text = "Off"
-	var srow := HBoxContainer.new()
-	srow.add_theme_constant_override("separation", 10)
-	v.add_child(srow)
-	var sl := Label.new()
-	sl.text = "Interface style"
-	srow.add_child(sl)
-	var style_pick := OptionButton.new()
-	style_pick.focus_mode = Control.FOCUS_NONE
-	style_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var ids: Array = UI_STYLES.keys()
-	for i in ids.size():
-		style_pick.add_item("%s · %s%s" % [ids[i], UI_STYLES[ids[i]]["name"], "  (default)" if ids[i] == "A" else ""])
-		if ids[i] == ui_style:
-			style_pick.select(i)
-	style_pick.item_selected.connect(func(i):
-		set_ui_style(ids[i])
-		reopen.call())
-	srow.add_child(style_pick)
+	_volume_row(v, "Music", Music)
+	_volume_row(v, "Sound effects", Sfx)
+	if Display.has_window():
+		_choice_row(v, "Window", Display.MODES, Display.mode(), func(id):
+			Display.set_mode(id)
+			reopen.call())
+		var size := Display.window_size()
+		var sizes: Array = Display.sizes()
+		if not sizes.has(size):
+			sizes.push_front(size)
+		var res := _choice_row(v, "Window size", sizes.map(func(s): return [s, "%d × %d" % [s.x, s.y]]), size, func(s):
+			Display.set_window_size(s))
+		if Display.mode() != "windowed":
+			res.disabled = true
+			res.tooltip_text = "Full screen and borderless use the whole screen"
+	_choice_row(v, "Interface size", Display.SCALES.map(func(s): return [s, "%d%%%s" % [int(round(s * 100)), "  (default)" if s == 1.0 else ""]]),
+		Display.ui_scale(), func(s):
+			Display.set_ui_scale(s)
+			reopen.call())
+	_choice_row(v, "Interface style", UI_STYLES.keys().map(func(id): return [id, "%s · %s%s" % [id, UI_STYLES[id]["name"], "  (default)" if id == "A" else ""]]),
+		ui_style, func(id):
+			set_ui_style(id)
+			reopen.call())
 
 
-## Settings before a game starts (the start screen has no Menu).
-func _settings_popup() -> void:
-	_clear(_modal)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	_modal.add_child(v)
-	_heading(v, "Settings", 22)
-	_settings_rows(v, _settings_popup)
-	var close := _button(v, "Done", func(): _modal.visible = false)
-	close.custom_minimum_size.y = 40
-	_pop(_modal)
-
-
-func _game_menu() -> void:
+## An empty pop-up from the Menu or the start screen, ready to fill.
+func _menu_popup() -> VBoxContainer:
 	_clear(_modal)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	v.name = "GameMenu"  # the game holds still while this is open
 	_modal.add_child(v)
-	_heading(v, "Menu  (paused)", 22)
+	return v
+
+
+## The last button in a pop-up opened from the Menu (or from the start screen, which has none).
+func _back_button(v: VBoxContainer) -> void:
+	var b: Button
+	if _start.visible:
+		b = _button(v, "Done", func(): _modal.visible = false)
+	else:
+		b = _button(v, "Back to the Menu", _game_menu)
+	b.custom_minimum_size.y = 40
+
+
+func _settings_popup() -> void:
+	var v := _menu_popup()
+	_heading(v, "Settings", 22)
+	_settings_rows(v, _settings_popup)
+	_back_button(v)
+	_pop(_modal)
+
+
+## Every shortcut, as handled in _unhandled_input here, build_tool.gd and camera_rig.gd.
+const CONTROLS := [
+	[["Camera", [["W A S D, arrow keys", "Move"], ["Right-drag", "Move"], ["Q / E", "Turn"], ["Middle-drag", "Turn and tilt"],
+		["Alt (Option) + left-drag", "Turn and tilt"], ["Mouse wheel, + / −", "Zoom"], ["V", "Walls down, or automatic"], ["L", "Labels on or off"]]],
+	["Time", [["Space", "Pause, or carry on"], ["1 / 2 / 3", "Speed 1x, 2x, 4x"]]],
+	["Game", [["F5", "Save"], ["F9", "Load your saved game"], ["F8", "Copy the game log"]]]],
+	[["Building", [["Left click", "Select, or place"], ["M", "Edit mode: pick things up and move them"], ["R", "Turn what you're placing"],
+		["Right click / Esc", "Stop placing"], ["Delete", "Sell what's selected"]]],
+	["Panels", [["B", "Build"], ["O", "Order"], ["F", "Fish"], ["H", "Staff"], ["G", "Goals"], ["N", "Notices"], ["T", "Customer heatmap"],
+		["Esc, or click the floor", "Close what's open"]]]],
+]
+
+
+func _controls_popup() -> void:
+	var v := _menu_popup()
+	_heading(v, "Controls", 22)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 28)
+	v.add_child(cols)
+	for part in CONTROLS:
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 4)
+		cols.add_child(col)
+		for group in part:
+			_heading(col, group[0], 16)
+			var grid := GridContainer.new()
+			grid.columns = 2
+			grid.add_theme_constant_override("h_separation", 14)
+			grid.add_theme_constant_override("v_separation", 3)
+			col.add_child(grid)
+			for line in group[1]:
+				for i in 2:
+					var l := Label.new()
+					l.text = line[i]
+					l.add_theme_font_size_override("font_size", 14)
+					l.custom_minimum_size.x = 175 if i == 0 else 180
+					if i == 1:
+						l.add_theme_color_override("font_color", C_MUTED)
+					grid.add_child(l)
+	_small(v, "In edit mode, R turns and Delete sells whatever is under the mouse.")
+	_back_button(v)
+	_pop(_modal)
+
+
+const FEEDBACK_PAGE := "https://figtreegames.itch.io/fins-and-fortune"
+
+
+## Menu > Send feedback: copy the game log and open the game's page. It sends nothing itself.
+func _send_feedback() -> void:
+	_copy_log("Game log copied")
+	OS.shell_open(FEEDBACK_PAGE)
+	var v := _menu_popup()
+	_heading(v, "Send feedback", 22)
+	_small(v, "Your game log has been copied, and the Fins and Fortune page is opening in your browser. Say what happened there, and paste the log in with Ctrl+V (Cmd+V on a Mac).")
+	_small(v, "Nothing has been sent: only what you post yourself is shared. The log lists what happened in your shop and the game's version.")
+	_small(v, "If the page didn't open: " + FEEDBACK_PAGE)
+	var again := _button(v, "Open the page again", func(): OS.shell_open(FEEDBACK_PAGE))
+	again.custom_minimum_size.y = 40
+	_back_button(v)
+	_pop(_modal)
+
+
+func _game_menu() -> void:
+	var v := _menu_popup()
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	_heading(head, "Menu  (paused)", 22)
+	(head.get_child(0) as Label).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_version_label(head)
 	var save := _button(v, "Save game  (F5)", func():
 		world.save_game()
 		_modal.visible = false)
@@ -5390,27 +5644,65 @@ func _game_menu() -> void:
 		pb.tooltip_text = "The autosave of the game before this one"
 		pb.custom_minimum_size.y = 40
 	_small(v, "The game autosaves at the end of every month.")
-	_settings_rows(v, _game_menu)
-	var ng := _button(v, "New game", _confirm_new_game)
-	ng.custom_minimum_size.y = 40
-	var q := _button(v, "Quit to desktop", func(): get_tree().quit())
-	q.custom_minimum_size.y = 40
-	var lg := _button(v, "Game log  (F8 copies it)", func():
-		_modal.visible = false
-		_open("log"))
-	lg.custom_minimum_size.y = 40
+	var rows := [
+		[["Settings", _settings_popup], ["Controls", _controls_popup]],
+		[["Send feedback", _send_feedback], ["Game log  (F8 copies it)", func():
+			_modal.visible = false
+			_open("log")]],
+		[["New game", _confirm_new_game]],
+	]
+	if Display.has_window():  # in a browser you just close the tab
+		rows[2].append(["Quit to desktop", _confirm_quit])
+	for specs in rows:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		for spec in specs:
+			var b := _button(row, spec[0], spec[1])
+			b.custom_minimum_size = Vector2(200, 40)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var close := _button(v, "Back to the shop", func(): _modal.visible = false)
 	close.custom_minimum_size.y = 40
 	_pop(_modal)
 
 
+## The window's X (or Alt+F4) asks like Menu > Quit to desktop while a shop is running. Before
+## that, or with the question already up, it closes straight away.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_CLOSE_REQUEST or get_tree().auto_accept_quit:
+		return
+	var menu := _modal.get_node_or_null("GameMenu")
+	if _start.visible or (_modal.visible and menu != null and menu.has_meta("quit")):
+		get_tree().quit()
+	else:
+		_confirm_quit()
+
+
+## Menu > Quit to desktop: ask first. If the save fails the game stays open and says so.
+func _confirm_quit(save_failed: bool = false) -> void:
+	var v := _menu_popup()
+	v.set_meta("quit", true)
+	_heading(v, "Quit to desktop?", 22)
+	if save_failed:
+		_small(v, "The game couldn't be saved, so it's still open. Try again, or quit without saving.").add_theme_color_override("font_color", C_BAD)
+	else:
+		_small(v, "If you quit without saving, anything since your last save will be lost.")
+	var old := SaveGame.describe(SaveGame.MANUAL)
+	if old != "":
+		_small(v, "Saving replaces your saved game (%s)." % old)
+	for spec in [["Save and quit", func():
+			if world.save_game():
+				get_tree().quit()
+			else:
+				_confirm_quit(true)],
+			["Quit without saving", func(): get_tree().quit()], ["Back to the Menu", _game_menu]]:
+		_button(v, spec[0], spec[1]).custom_minimum_size.y = 40
+	_pop(_modal)
+
+
 ## Menu > New game: ask first, since this shop goes back to its last save.
 func _confirm_new_game() -> void:
-	_clear(_modal)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	v.name = "GameMenu"  # the game holds still while this is open
-	_modal.add_child(v)
+	var v := _menu_popup()
 	_heading(v, "Start a new game?", 22)
 	_small(v, "Unsaved progress in this shop will be lost. To keep it, go back to the Menu and save first.")
 	var yes := _button(v, "Start a new game", world.new_game)
@@ -5458,13 +5750,13 @@ func _update_notices_btn() -> void:
 	_notices_btn.text = "Notices"
 
 
-## Menu > Game log: what's happened lately, and a button to copy it for Claude.
+## Menu > Game log: what's happened lately, and a button to copy it for feedback.
 func _log_panel() -> void:
 	_heading(_side_box, "Game log")
-	_small(_side_box, "Everything that happens is written here: notices, shoppers, sales, what you build and move. If something goes wrong, press Copy and paste it into your message to Claude along with what you saw.")
+	_small(_side_box, "Everything that happens is written here: notices, shoppers, sales, what you build and move. If something goes wrong, press Copy and paste it into your feedback along with what you saw.")
 	var row := HBoxContainer.new()
 	_side_box.add_child(row)
-	_button(row, "Copy log for Claude", _copy_log)
+	_button(row, "Copy game log", _copy_log)
 	_small(_side_box, "Newest first (%d lines kept):" % Game.game_log.size())
 	var n := Game.game_log.size()
 	for i in range(n - 1, maxi(-1, n - 151), -1):
@@ -5472,13 +5764,13 @@ func _log_panel() -> void:
 		l.add_theme_font_size_override("font_size", 11)
 
 
-func _copy_log() -> void:
+func _copy_log(said: String = "Game log copied: paste it into your feedback") -> void:
 	var text := Game.log_report()
 	DisplayServer.clipboard_set(text)
 	var f := FileAccess.open("user://game_log.txt", FileAccess.WRITE)
 	if f != null:
 		f.store_string(text)
-	toast("Game log copied: paste it into your message to Claude")
+	toast(said)
 
 
 # --- Branch shops ---------------------------------------------------------------------------

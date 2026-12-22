@@ -22,6 +22,7 @@ const Hud := preload("res://scripts/ui/hud.gd")
 const BuildUtil := preload("res://scripts/lib/build_util.gd")
 const Profile := preload("res://scripts/profile.gd")
 const SaveGame := preload("res://scripts/save_game.gd")
+const Display := preload("res://scripts/display.gd")
 
 ## Seconds (game time at 1x) between customers with no reputation or marketing. Scales with
 ## the day length (0.75 x Game.DAY_SECONDS), so the number of customers per day stays the same.
@@ -59,6 +60,7 @@ var _build_grid: MeshInstance3D
 
 
 func _ready() -> void:
+	Display.apply_saved()
 	_environment()
 	nav = NavigationRegion3D.new()
 	nav.name = "Navigation"
@@ -2469,9 +2471,11 @@ func set_decor(key: String, value: String) -> void:
 	Game.add_log("build", "Restyled: %s = %s" % [key, value if value != "" else "default"])
 
 
-func save_game(path: String = SaveGame.MANUAL) -> void:
-	if SaveGame.save(path, self):
+func save_game(path: String = SaveGame.MANUAL) -> bool:
+	var ok := SaveGame.save(path, self)
+	if ok:
 		Game.notify.emit("Game saved")
+	return ok
 
 
 func load_game(path: String = SaveGame.MANUAL) -> void:

@@ -465,6 +465,7 @@ func _pay() -> void:
 		", ".join(PackedStringArray(basket.map(func(b): return "%s $%d" % [b["name"], int(b["price"])])))])
 	world.left_till(self, true)
 	if total > 0:
+		Sfx.play("sale")
 		world.float_text(global_position + Vector3(0, 2.3, 0), "+$%d" % total, Color("#7dff8a"))
 	_leave()
 

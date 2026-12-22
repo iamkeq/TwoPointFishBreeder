@@ -38,9 +38,11 @@ static func save(path: String, world: Node) -> bool:
 	if f == null:
 		Game.notify.emit("Couldn't save: " + error_string(FileAccess.get_open_error()))
 		return false
-	f.store_string(JSON.stringify(data, "\t"))
+	var ok := f.store_string(JSON.stringify(data, "\t"))
 	f.close()
-	return true
+	if not ok:
+		Game.notify.emit("Couldn't save: is the disk full?")
+	return ok
 
 
 ## A new game is about to overwrite the autosave: keep the old one as PREVIOUS. A shop still on

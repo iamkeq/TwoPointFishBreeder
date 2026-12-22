@@ -217,6 +217,7 @@ func _confirm() -> void:
 		moving.set_rot(_rot)
 		moving.visible = true
 		var moved := moving
+		Sfx.play("place")
 		moving = null
 		_ghost.queue_free()
 		_ghost = null
@@ -230,6 +231,7 @@ func _confirm() -> void:
 	if not Game.spend(int(Data.ITEMS[id]["cost"]), "construction"):
 		return
 	var built: Node3D = world.place(id, _ghost.position, _rot)
+	Sfx.play("place")
 	Game.add_log("build", "Built %s for $%d in the %s at (%.1f, %.1f)" % [built.display_name(), int(Data.ITEMS[id]["cost"]), L.room_name(built.room()), _ghost.position.x, _ghost.position.z])
 	# Keep placing more of the same (shift not needed), like the sim games.
 	_update_ghost(get_viewport().get_mouse_position())
