@@ -139,6 +139,9 @@ var _start: Control
 ## Start screen: "free" or "challenge", and the three challenges dealt.
 var _start_mode := "free"
 var _start_body: VBoxContainer
+var _start_center: Control
+var _splash: Control  # the title art shown once when the game opens
+var _splash_done := false
 var _dealt: Array = []
 ## Perks picked on the free-play start screen (see Challenges.PERKS).
 var _perk_pick: Array = []
@@ -319,6 +322,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	if _start.visible:
+		if _splash != null:
+			_end_title_art()
 		get_viewport().set_input_as_handled()
 		return
 	match (event as InputEventKey).physical_keycode:
@@ -751,7 +756,7 @@ func _top_bar(root: Control) -> void:
 	get_viewport().size_changed.connect(_fit_top)
 	var title := Label.new()
 	_title = title
-	title.text = "Fig Point Fish Breeder"
+	title.text = "Fins and Fortune"
 	title.add_theme_color_override("font_color", C_ACCENT)
 	title.add_theme_font_size_override("font_size", 20)
 	h.add_child(title)
@@ -1035,7 +1040,7 @@ func _nav_sidebar() -> void:
 	v.add_theme_constant_override("separation", 2)
 	bar.add_child(v)
 	var name_l := Label.new()
-	name_l.text = "Fig Point Fish Breeder"
+	name_l.text = "Fins and Fortune"
 	name_l.add_theme_color_override("font_color", C_ACCENT)
 	name_l.add_theme_font_size_override("font_size", 15)
 	v.add_child(name_l)
@@ -2100,13 +2105,22 @@ func _start_screen(root: Control) -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_start.add_child(center)
+	_start_center = center
+	if not _splash_done:
+		_title_art()
 	var panel := PanelContainer.new()
 	center.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	panel.add_child(v)
-	_heading(v, "Fig Point Fish Breeder", 30)
+	var presents := Label.new()
+	presents.text = "Fig Tree Games presents"
+	presents.add_theme_font_size_override("font_size", 14)
+	presents.add_theme_color_override("font_color", C_MUTED)
+	v.add_child(presents)
+	_heading(v, "Fins and Fortune", 34)
 	var tabs := HBoxContainer.new()
+	tabs.name = "StartTabs"
 	tabs.add_theme_constant_override("separation", 8)
 	v.add_child(tabs)
 	for spec in [["free", "Free play"], ["challenge", "Challenge"]]:
@@ -2135,8 +2149,42 @@ func _start_screen(root: Control) -> void:
 	_fill_start()
 
 
+## The title art, full screen, until a click or key press shows the start menu.
+func _title_art() -> void:
+	_start_center.visible = false
+	var art := TextureRect.new()
+	art.texture = preload("res://assets/branding/keyart.png")
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	art.mouse_filter = Control.MOUSE_FILTER_STOP
+	_start.add_child(art)
+	_splash = art
+	var tag := _panel(art, Control.PRESET_BOTTOM_RIGHT)
+	tag.offset_right = -16
+	tag.offset_bottom = -16
+	tag.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	tag.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hint := Label.new()
+	hint.text = "Click or press any key to start"
+	hint.add_theme_font_size_override("font_size", 18)
+	tag.add_child(hint)
+	art.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed:
+			_end_title_art())
+
+
+func _end_title_art() -> void:
+	_splash_done = true
+	if _splash != null:
+		_splash.queue_free()
+		_splash = null
+	_start_center.visible = true
+
+
 func _fill_start() -> void:
-	for b in _start_body.get_parent().get_child(1).get_children():
+	for b in _start_body.get_parent().get_node("StartTabs").get_children():
 		b.set_pressed_no_signal(b.name == "Tab_" + _start_mode)
 	_clear(_start_body)
 	if _start_mode == "challenge":

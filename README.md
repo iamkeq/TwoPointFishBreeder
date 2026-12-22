@@ -1,4 +1,4 @@
-# Fig Point Fish Breeder
+# Fins and Fortune
 
 A management sim about running a fish shop, viewed from an angled overhead camera.
 Customers come into the showroom to look at tanks and buy fish or supplies; the back room
@@ -23,6 +23,10 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed (a day is 10 seconds at 1x) |
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
+
+## New in 0.19.20
+
+- **New name: Fins and Fortune**, a fish store simulation by Fig Tree Games. New title art greets you when the game opens (click or press any key), it shows while the web version loads, and a goldfish from it is the new game icon. Your saves carry over.
 
 ## New in 0.19.19
 

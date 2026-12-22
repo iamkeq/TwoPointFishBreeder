@@ -198,7 +198,7 @@ func next_shopper() -> int:
 ## The log as text to paste to Claude: a summary of the game, then the log, oldest first.
 func log_report(lines: int = 300) -> String:
 	var out: Array = [
-		"Fig Point Fish Breeder %s · game log" % ProjectSettings.get_setting("application/config/version", "?"),
+		"Fins and Fortune %s · game log" % ProjectSettings.get_setting("application/config/version", "?"),
 		"Now: %s · day %d · money $%d · reputation %d · staff %d · challenge %s" % [clock_text(), abs_day, money, int(reputation), staff.size(), challenge if challenge != "" else "none"],
 		"Sales: %s · auto-buy: %s" % [str(sales), str(auto_restock)],
 		"",
