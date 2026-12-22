@@ -11,15 +11,15 @@ config_version=5
 [application]
 
 config/name="Fins and Fortune"
-config/version="0.19.20"
+config/version="0.19.21"
 run/main_scene="res://scenes/main.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Fig Tree Fish Store"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://assets/branding/icon.png"
 config/windows_native_icon="res://assets/branding/icon.ico"
-boot_splash/bg_color=Color(0.05, 0.16, 0.2, 1)
-boot_splash/image="res://assets/branding/keyart.png"
+boot_splash/bg_color=Color(0.047, 0.243, 0.314, 1)
+boot_splash/show_image=false
 
 [autoload]
 

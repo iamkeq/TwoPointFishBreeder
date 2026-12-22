@@ -38,6 +38,8 @@ signal challenge_over(won: bool)
 ## A tank got a problem or had one fixed.
 signal issues_changed
 signal branches_changed
+## Fish were ordered from the market.
+signal orders_changed
 
 ## Real seconds per game day at 1x speed.
 const DAY_SECONDS := 20.0
@@ -1028,6 +1030,7 @@ func order_fish(species: String, variety: String, sex: String, stars: int) -> bo
 	pending_orders.append({"species": species, "variety": variety, "sex": sex, "stars": stars, "units": 1, "arrives": abs_day + 1})
 	var f := {"species": species, "variety": variety}
 	notify.emit("Ordered a %s %s, arriving tomorrow" % [FishData.full_name(f, Data.SPECIES[species]["name"]), "♂" if sex == "m" else "♀"])
+	orders_changed.emit()
 	return true
 
 
@@ -1363,6 +1366,10 @@ func show_reserved_id() -> int:
 	return int(f["id"]) if not f.is_empty() else -1
 
 
+## Each rival's luck on the day: up to this much above or below their strength.
+const RIVAL_LUCK := 15.0
+
+
 ## How good the rival breeders are at show `n` (before each one's luck, +/-15). They improve
 ## every show but top out where your best fish (5 stars, a rare variety) can still win a Grand
 ## Show: slowly at first (+1.5 a show for the first six), then +2.5.
@@ -1371,6 +1378,21 @@ func rival_strength(n: int = -1) -> float:
 		n = show_number
 	return minf(98.0, 60.0 + 1.5 * mini(n - 1, 5) + 2.5 * maxi(n - 6, 0)) + (6.0 if is_grand(n) else 0.0) \
 		+ float(rule("rival_bonus", 0))
+
+
+## The lowest and highest score a rival can get at show `n` (the next one by default), rounded
+## the way the judges do.
+func rival_range(n: int = -1) -> Array[int]:
+	var s := rival_strength(n)
+	return [int(roundf(s - RIVAL_LUCK)), int(roundf(s + RIVAL_LUCK))]
+
+
+## A show score in two whole parts that always add up to the score shown: [quality, rarity
+## bonus, score]. Quality matches the fish's details; any rounding goes in the bonus.
+func score_parts(f: Dictionary) -> Array[int]:
+	var total := int(roundf(show_score(f)))
+	var q := int(roundf(Genetics.quality(f)))
+	return [q, total - q, total]
 
 
 func show_score(f: Dictionary) -> float:
@@ -1433,7 +1455,7 @@ func _run_show() -> void:
 	var entries: Array = []
 	var rivals := ["Mabel's Guppies", "Aqua Bros", "Finley Farms", "The Koi Club", "Reef & Co"]
 	for r in rivals:
-		entries.append({"name": r, "score": roundf(strength + rng.randf_range(-15.0, 15.0)), "you": false})
+		entries.append({"name": r, "score": roundf(strength + rng.randf_range(-RIVAL_LUCK, RIVAL_LUCK)), "you": false})
 	# Your fish scores exactly what the show panel says; you win any tie.
 	var mine := show_entry
 	entries.append({"name": "You: " + fish_label(mine), "score": roundf(show_score(mine)), "you": true})
@@ -1581,13 +1603,18 @@ func stat_value(key: String) -> float:
 		"goal_stars":
 			return stars_earned
 		"best_month":
-			var best := -999999
+			var best := -999999  # no month finished yet: see has_best_month
 			for r in history.slice(_challenge_month0()):
 				best = maxi(best, int(r.get("operating_profit", 0)))
 			return best
 		"kinds_for_sale":
 			return float(kinds_probe.call()) if kinds_probe.is_valid() else 0.0
 	return float(totals.get(key, 0))
+
+
+## Whether a month has finished, so "best_month" is a real figure (never show it before then).
+func has_best_month() -> bool:
+	return not history.slice(_challenge_month0()).is_empty()
 
 
 ## Index into history of the first month report of this challenge (all of it in free play).

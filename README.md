@@ -24,6 +24,15 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.21
+
+- **Fig Tree Games intro:** when the game opens, our fig floats up through a sunlit tank before the title art. Click or press any key to skip ahead. The loading screen is now a matching deep teal.
+- **Starting a new game is safer.** Menu > New game asks before it replaces your shop, and the autosave from your last game is kept: look for **Continue previous autosave** on the start screen, or **Load previous autosave** in the Menu.
+- **Fish shows explain the score.** The Show panel splits each fish's score into quality and rarity, and tells you the range your rivals will score in.
+- The money figure in the top bar now reads **This month after bills**, with a **So far** figure beside it. The top bar also fits better on smaller screens, most of all in the Compact Pro style.
+- The empty tank alert tells you when fish are arriving tomorrow or waiting in the Keep Tank, and the alerts box comes back when you close a side panel.
+- Goals for your best month (as in the Fire Sale challenge) say "first month not finished" until there's a real figure to show.
+
 ## New in 0.19.20
 
 - **New name: Fins and Fortune**, a fish store simulation by Fig Tree Games. New title art greets you when the game opens (click or press any key), it shows while the web version loads, and a goldfish from it is the new game icon. Your saves carry over.

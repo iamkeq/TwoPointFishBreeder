@@ -89,6 +89,7 @@ var world: Node
 var _money: Label
 ## Under the money: this month's estimated result after the month-end bills.
 var _month_est: Label
+var _month_so_far: Label
 var _date: Label
 var _day_bar: ProgressBar
 var _rep: Label
@@ -142,6 +143,111 @@ var _start_body: VBoxContainer
 var _start_center: Control
 var _splash: Control  # the title art shown once when the game opens
 var _splash_done := false
+var _studio: StudioIntro  # the Fig Tree Games logo, shown once before the title art
+var _studio_done := false
+
+
+## Fig Tree Games intro, shown once before the title art, then the title art
+## fades in from black. The fig floats up through a sunlit tank with bubbles, and the
+## lettering fades in. The loading screen (boot_splash in project.godot) is the same teal.
+class StudioIntro extends Control:
+	const BG := Color8(251, 244, 232)  # the logo image's own background colour
+	const DISC := Color8(242, 226, 200)
+	const LEAF := Color8(143, 209, 106)
+	const LENGTH := 3.8
+	const FADE := 0.6  # the closing fade to black, at the end of LENGTH
+	signal finished_intro
+	var mark: Texture2D = preload("res://assets/branding/fig_mark.png")
+	var words: Texture2D = preload("res://assets/branding/fig_words_top.png")
+	var games: Texture2D = preload("res://assets/branding/fig_words_games.png")
+	var t := 0.0
+	var ending := false
+	var s := 1.0          # logo pixels to screen pixels
+	var o := Vector2.ZERO # where the logo's square sits on screen
+
+	func _process(delta: float) -> void:
+		t += delta
+		if t >= LENGTH and not ending:
+			ending = true
+			finished_intro.emit()
+			queue_free()
+			return
+		queue_redraw()
+
+	## Jump to the closing fade (any key or click).
+	func skip() -> void:
+		t = maxf(t, LENGTH - FADE)
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed:
+			skip()
+			accept_event()
+
+	func _draw() -> void:
+		var side := minf(size.x, size.y)
+		s = side / 1024.0
+		o = (size - Vector2(side, side)) / 2.0
+		_water()
+		var fade := (t - LENGTH + FADE) / FADE
+		if fade > 0.0:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, _k(fade)))
+
+	func L(p: Vector2) -> Vector2:
+		return o + p * s
+
+	## The fig, turned about the bottom of the fig.
+	func _mark(off: Vector2, rot: float, a: float) -> void:
+		draw_set_transform(L(Vector2(512, 692)) + off, rot, Vector2(s, s))
+		draw_texture(mark, Vector2(-192, -625), Color(1, 1, 1, a))
+		draw_set_transform(Vector2.ZERO)
+
+	func _line(tex: Texture2D, at: Vector2, col: Color, off := Vector2.ZERO) -> void:
+		draw_set_transform(o + off, 0.0, Vector2(s, s))
+		draw_texture(tex, at, col)
+		draw_set_transform(Vector2.ZERO)
+
+	static func _k(x: float) -> float:
+		return clampf(x, 0.0, 1.0)
+
+	static func _out_cubic(x: float) -> float:
+		return 1.0 - pow(1.0 - _k(x), 3.0)
+
+	func _water() -> void:
+		var w := size.x
+		var h := size.y
+		var top := Color8(18, 96, 122)
+		var deep := Color8(6, 28, 38)
+		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, h), Vector2(0, h)]),
+			PackedColorArray([top, top, deep, deep]))
+		# Sun rays swaying down from the surface.
+		for i in 5:
+			var x := w * (0.12 + 0.19 * i) + sin(t * 0.7 + i * 1.3) * 40.0
+			var ray := Color(1, 1, 0.9, 0.07)
+			draw_polygon(PackedVector2Array([Vector2(x - 30, 0), Vector2(x + 30, 0), Vector2(x + 190, h), Vector2(x + 60, h)]),
+				PackedColorArray([ray, ray, Color(ray, 0.0), Color(ray, 0.0)]))
+		# A soft glow where the logo's circle would be.
+		var glow := _out_cubic(t / 1.4)
+		draw_circle(L(Vector2(512, 430)), 330.0 * s, Color(DISC, 0.07 * glow), true, -1.0, true)
+		draw_circle(L(Vector2(512, 430)), 250.0 * s, Color(DISC, 0.08 * glow), true, -1.0, true)
+		# Bubbles rising.
+		for i in 30:
+			var spd := 70.0 + float((i * 37) % 60)
+			var r := (3.0 + float((i * 13) % 8)) * s * 1.6
+			var bx := fposmod(i * 0.618034, 1.0) * w + sin(t * 2.0 + i) * 8.0
+			var by := h + 30.0 - fposmod(t * spd + i * 97.0, h + 60.0)
+			draw_arc(Vector2(bx, by), r, 0.0, TAU, 20, Color(1, 1, 1, 0.35), 1.5, true)
+			draw_circle(Vector2(bx - r * 0.35, by - r * 0.35), r * 0.25, Color(1, 1, 1, 0.5), true, -1.0, true)
+		# The fig floats up and bobs.
+		var rise := (1.0 - _out_cubic(t / 1.4)) * 520.0 * s
+		var bob := sin(t * 2.3) * 7.0 * s
+		_mark(Vector2(0, rise + bob), sin(t * 1.7) * 0.04, _k(t / 0.5))
+		var a := _k((t - 1.1) / 0.5)
+		var slide := Vector2(0, (1.0 - _out_cubic((t - 1.1) / 0.5)) * 24.0 * s)
+		_line(words, Vector2(237, 752), Color(BG, a), slide)
+		var a2 := _k((t - 1.4) / 0.5)
+		_line(games, Vector2(347, 870), Color(LEAF, a2), Vector2(0, (1.0 - _out_cubic((t - 1.4) / 0.5)) * 24.0 * s))
+
+
 var _dealt: Array = []
 ## Perks picked on the free-play start screen (see Challenges.PERKS).
 var _perk_pick: Array = []
@@ -299,7 +405,8 @@ func _process(delta: float) -> void:
 	_refresh_t -= delta
 	if _refresh_t <= 0.0:
 		_refresh_t = 0.5
-		_rep.text = "Reputation %d%%" % int(Game.reputation)
+		_rep.set_meta("full", "Reputation %d%%" % int(Game.reputation))
+		_rep.set_meta("short", "Rep %d%%" % int(Game.reputation))
 		_update_month_est()
 		_update_show_btn()
 		_update_challenge_btn()
@@ -322,7 +429,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	if _start.visible:
-		if _splash != null:
+		if is_instance_valid(_studio):
+			_studio.skip()
+		elif _splash != null:
 			_end_title_art()
 		get_viewport().set_input_as_handled()
 		return
@@ -368,6 +477,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif not world.tool.is_busy():
 				_side.visible = false
 				_side_mode = ""
+				_update_alerts()
 
 
 # --- Top bar and toolbar -----------------------------------------------------------------
@@ -390,6 +500,8 @@ func close_windows() -> bool:
 	_report.visible = false
 	_side.visible = false
 	_side_mode = ""
+	if any:
+		_update_alerts()
 	return any
 
 
@@ -435,6 +547,7 @@ func _alerts_panel(root: Control) -> void:
 	Game.day_passed.connect(_update_alerts)
 	Game.day_passed.connect(_on_goals_changed)
 	Game.fish_changed.connect(_update_alerts)
+	Game.orders_changed.connect(_update_alerts)
 	Game.issues_changed.connect(_update_alerts)
 	Game.branches_changed.connect(_on_branches_changed)
 	_update_alerts.call_deferred()
@@ -449,6 +562,15 @@ func _update_alerts() -> void:
 	if not empty.is_empty():
 		any = true
 		var l := _alert_line("⚠ %d showroom tank%s with nothing for sale" % [empty.size(), "" if empty.size() == 1 else "s"], C_BAD)
+		var coming := Game.fish_on_order()
+		if coming > 0:
+			_alert_line("%d fish arriving tomorrow" % coming, C_GOOD)
+		var kept := 0
+		for t in world.order_tanks():
+			kept += t.fish.filter(func(f): return FishData.is_adult(f) and Data.for_sale(f)).size()
+		if kept > 0:
+			_alert_line("%d fish waiting in the Keep Tank: move %s to a showroom tank to sell %s" % [kept,
+				"it" if kept == 1 else "them", "it" if kept == 1 else "them"], C_ACCENT)
 		var h := HBoxContainer.new()
 		_alerts_box.add_child(h)
 		_button(h, "Fill all", func():
@@ -768,7 +890,12 @@ func _top_bar(root: Control) -> void:
 	_month_est = Label.new()
 	_month_est.add_theme_font_size_override("font_size", 12)
 	_month_est.mouse_filter = Control.MOUSE_FILTER_PASS
-	moneybox.add_child(_month_est)
+	_month_so_far = _month_est.duplicate() as Label
+	var estrow := HBoxContainer.new()
+	estrow.add_theme_constant_override("separation", 10)
+	estrow.add_child(_month_est)
+	estrow.add_child(_month_so_far)
+	moneybox.add_child(estrow)
 	h.add_child(moneybox)
 	var datebox := VBoxContainer.new()
 	datebox.add_theme_constant_override("separation", 0)
@@ -1098,13 +1225,27 @@ func _update_show_btn() -> void:
 
 
 ## Fit the top bar to the window: full wording if there's room, else short wording for the
-## challenge and show buttons, then no title, so the speed buttons never fall off the edge.
+## challenge and show buttons, then smaller gaps, then no title, then short wording for this
+## month's figures and reputation, so the speed buttons never fall off the edge.
 func _fit_top() -> void:
 	if _top_h == null or _show_btn == null or _challenge_btn == null:
 		return
 	var room: float = get_viewport().get_visible_rect().size.x - 24.0 - 24.0 - (200.0 if _st["nav"] == "sidebar" else 0.0)
-	for step in 3:
-		_title.visible = step < 2
+	# Trying a wording below can stretch the row: lay it out again at the size it ends up with.
+	_top_panel.queue_sort()
+	_top_h.queue_sort()
+	for step in 7:
+		_title.visible = step < 3
+		var gap := 18 if step < 2 else (12 if step < 5 else 10)
+		if _top_h.get_theme_constant("separation") != gap:
+			_top_h.add_theme_constant_override("separation", gap)
+		if _rep.has_meta("full"):
+			_rep.text = _rep.get_meta("short" if step >= 5 else "full")
+		_day_bar.custom_minimum_size.x = 180 if step < 6 else 110
+		for b in _speed_buttons:
+			b.custom_minimum_size.x = 52 if step < 6 else 44
+		if _month_est.has_meta("full"):
+			_month_est.text = _month_est.get_meta("short" if step >= 4 else "full")
 		for b in [_show_btn, _challenge_btn]:
 			if b.has_meta("full"):
 				b.text = b.get_meta("short" if step >= 1 else "full")
@@ -1115,7 +1256,7 @@ func _fit_top() -> void:
 			if c is Control and c.visible:
 				need += (c as Control).get_combined_minimum_size().x
 				n += 1
-		need += 18.0 * maxi(n - 1, 0)
+		need += float(gap) * maxi(n - 1, 0)
 		if need <= room:
 			return
 
@@ -1138,7 +1279,8 @@ func _update_challenge_btn() -> void:
 			var prog := ""
 			if not ch["goals"].is_empty():
 				var g: Array = ch["goals"][0]
-				prog = "%s/%s" % [_commas(int(minf(Game.stat_value(g[0]), float(g[1])))), _commas(int(g[1]))]
+				var have := "–" if _no_month_yet(g) else _commas(int(minf(Game.stat_value(g[0]), float(g[1]))))
+				prog = "%s/%s" % [have, _commas(int(g[1]))]
 			_challenge_btn.set_meta("full", "♛ %s%s · %d days left" % [ch["name"], "  " + prog if prog != "" else "", Game.challenge_days_left()])
 			_challenge_btn.set_meta("short", "♛ %s%dd left" % [prog + " · " if prog != "" else "", Game.challenge_days_left()])
 	_fit_top()
@@ -1162,10 +1304,16 @@ func _update_month_est() -> void:
 			bills += tax
 			lines.append("  tax (so far) $%s" % _commas(tax))
 	var est := so_far - bills
-	_month_est.text = "This month: %s$%s" % ["+" if est >= 0 else "-", _commas(absi(est))]
+	var est_text := "%s$%s" % ["+" if est >= 0 else "-", _commas(absi(est))]
+	_month_est.set_meta("full", "This month after bills: " + est_text)
+	_month_est.set_meta("short", "After bills: " + est_text)
 	_month_est.add_theme_color_override("font_color", Color(C_GOOD if est >= 0 else C_BAD, 0.85))
+	_month_so_far.text = "So far: %s$%s" % ["+" if so_far >= 0 else "-", _commas(absi(so_far))]
+	_month_so_far.add_theme_color_override("font_color", Color(C_GOOD if so_far >= 0 else C_BAD, 0.85))
 	_month_est.tooltip_text = "Estimated result for this month.\nSo far: %s$%s (sales and rewards minus what you've spent).\nStill to pay at month end:\n%s\nTax comes off any profit." % [
 		"+" if so_far >= 0 else "-", _commas(absi(so_far)), "\n".join(lines) if not lines.is_empty() else "  nothing"]
+	_month_so_far.tooltip_text = _month_est.tooltip_text
+	_fit_top()
 
 
 func _toggle_labels() -> void:
@@ -2138,7 +2286,18 @@ func _start_screen(root: Control) -> void:
 		if desc != "":
 			var cb := _button(v, "%s   (%s)" % [spec[1], desc], func(): world.load_game(spec[0]))
 			cb.custom_minimum_size.y = 36
-	var set_b := _button(v, "Settings  (music, interface style)", _settings_popup)
+	# The backup shares a row with Settings, so the tallest challenge cards aren't pushed off screen.
+	var last_row := HBoxContainer.new()
+	last_row.add_theme_constant_override("separation", 12)
+	v.add_child(last_row)
+	var prev := SaveGame.describe(SaveGame.PREVIOUS)
+	if prev != "":
+		var pb := _button(last_row, "Continue previous autosave   (%s)" % prev, func(): world.load_game(SaveGame.PREVIOUS))
+		pb.tooltip_text = "The autosave of the game before the last one you started"
+		pb.custom_minimum_size.y = 36
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var set_b := _button(last_row, "Settings  (music, interface style)", _settings_popup)
+	set_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	set_b.custom_minimum_size.y = 36
 	if _dealt.is_empty():
 		var rng := RandomNumberGenerator.new()
@@ -2173,10 +2332,31 @@ func _title_art() -> void:
 	art.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.pressed:
 			_end_title_art())
+	if not _studio_done:
+		_studio = StudioIntro.new()
+		_studio.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_studio.mouse_filter = Control.MOUSE_FILTER_STOP
+		_start.add_child(_studio)
+		_studio.finished_intro.connect(func():
+			_studio_done = true
+			_studio = null
+			# The title art fades in from black.
+			var black := ColorRect.new()
+			black.color = Color.BLACK
+			black.set_anchors_preset(Control.PRESET_FULL_RECT)
+			black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			art.add_child(black)
+			var tw := black.create_tween()
+			tw.tween_property(black, "color:a", 0.0, 0.5)
+			tw.tween_callback(black.queue_free))
 
 
 func _end_title_art() -> void:
 	_splash_done = true
+	_studio_done = true
+	if is_instance_valid(_studio):
+		_studio.queue_free()
+	_studio = null
 	if _splash != null:
 		_splash.queue_free()
 		_splash = null
@@ -3980,6 +4160,7 @@ func _show_panel() -> void:
 	var cls: String = Game.show_class()
 	_heading(_side_box, "%s  (day %d, in %d days)" % [Game.show_title(), Game.next_show_day(), maxi(0, Game.next_show_day() - Game.abs_day)], 16)
 	_small(_side_box, "Entry: " + Game.SHOW_CLASSES[cls]["desc"] + ". Judges score stars first, then how rare the variety is.")
+	_small(_side_box, _rivals_text())
 	var auto := CheckButton.new()
 	auto.text = "Auto-enter my best stored fish if I haven't entered one"
 	auto.button_pressed = Game.auto_enter_shows
@@ -3995,7 +4176,7 @@ func _show_panel() -> void:
 		r.add_child(FishIcon.make(Game.show_entry))
 		var l := Label.new()
 		var back_to := int(Game.show_entry.get("show_home", 0))
-		l.text = "Your entry:\n%s\njudges' score %d%s" % [Data.fish_label(Game.show_entry), int(roundf(Game.show_score(Game.show_entry))),
+		l.text = "Your entry:\n%s\n%s%s" % [Data.fish_label(Game.show_entry), _score_text(Game.show_entry),
 			("\ngoes back to tank #%d after" % back_to) if back_to > 0 else ""]
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r.add_child(l)
@@ -4027,7 +4208,7 @@ func _show_panel() -> void:
 		var r := _card(_side_box)
 		r.add_child(FishIcon.make(f))
 		var l := Label.new()
-		l.text = "%s\njudges' score %d · %s" % [Data.fish_label(f), int(roundf(Game.show_score(f))), "in storage" if t == null else "in " + t.display_name()]
+		l.text = "%s\n%s · %s" % [Data.fish_label(f), _score_text(f), "in storage" if t == null else "in " + t.display_name()]
 		if underdog and not _show_common:
 			l.text += "  · common ✓" if FishData.commons(f["species"]).has(f["variety"]) else "  · not common"
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4038,6 +4219,18 @@ func _show_panel() -> void:
 		_small(_side_box, "None yet.")
 	if not Game.last_show.is_empty():
 		_button(_side_box, "Last show's results", func(): _show_show_result(Game.last_show))
+
+
+## What the rivals will probably score at the next show.
+func _rivals_text() -> String:
+	var rr := Game.rival_range()
+	return "Rivals will each score between %d and %d. You win a tie." % [rr[0], rr[1]]
+
+
+## How the judges get a fish's score: "quality 62 + rarity 9 = 71".
+func _score_text(f: Dictionary) -> String:
+	var p := Game.score_parts(f)
+	return "quality %d + rarity %d = %d" % [p[0], p[1], p[2]]
 
 
 ## [fish, tank or null for storage] for every fish that can enter the next show, from
@@ -4127,9 +4320,10 @@ func _next_show_popup() -> void:
 	_small(v, "In %d days (day %d). %s. Prizes $%d / $%d / $%d%s." % [left, Game.next_show_day(), cls["desc"],
 		Game.SHOW_PRIZES[0] * (3 if Game.is_grand() else 1), Game.SHOW_PRIZES[1] * (3 if Game.is_grand() else 1),
 		Game.SHOW_PRIZES[2] * (3 if Game.is_grand() else 1), "; a win unlocks a new variety" if Game.is_grand() else ""])
+	_small(v, _rivals_text())
 	var ok := _show_candidates()
 	if not Game.show_entry.is_empty():
-		_small(v, "Entered now: " + Data.fish_label(Game.show_entry))
+		_small(v, "Entered now: %s, %s" % [Data.fish_label(Game.show_entry), _score_text(Game.show_entry)])
 	if ok.is_empty():
 		_small(v, "None of your fish can enter this class yet.")
 	else:
@@ -4140,7 +4334,7 @@ func _next_show_popup() -> void:
 			var r := _card(v)
 			r.add_child(_fish_pic(f))
 			var l := Label.new()
-			l.text = "%s\nscore %d · %s" % [Data.fish_label(f), int(roundf(Game.show_score(f))), "in storage" if t == null else "in " + t.display_name()]
+			l.text = "%s\n%s · %s" % [Data.fish_label(f), _score_text(f), "in storage" if t == null else "in " + t.display_name()]
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			r.add_child(l)
 			_button(r, "Enter", func():
@@ -4240,6 +4434,11 @@ func _goals_panel() -> void:
 		_side_box.add_child(l)
 
 
+## A best-month goal before any month has finished: there's no figure to show yet.
+func _no_month_yet(g: Array) -> bool:
+	return g[0] == "best_month" and not Game.has_best_month()
+
+
 ## A goal line with a progress bar: [stat, target, text].
 func _goal_bar(g: Array, box: Control = null) -> void:
 	if box == null:
@@ -4250,6 +4449,8 @@ func _goal_bar(g: Array, box: Control = null) -> void:
 	box.add_child(row)
 	var l := Label.new()
 	l.text = "%s  %s / %s" % [Challenges.goal_label(g), _commas(int(minf(have, g[1]))), _commas(int(g[1]))]
+	if _no_month_yet(g):
+		l.text = "%s: first month not finished" % Challenges.goal_label(g)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 200
 	l.add_theme_font_size_override("font_size", 13)
@@ -4876,7 +5077,8 @@ func _challenge_popup(won: bool) -> void:
 		if Game.challenge_fail != "":
 			_small(v, Challenges.fail_text(Game.challenge_fail, Game.challenge_def()) + ".")
 		for g in ch["goals"]:
-			_small(v, "%s: %s of %s" % [Challenges.goal_label(g), _commas(int(Game.stat_value(g[0]))), _commas(int(g[1]))])
+			_small(v, "%s: %s" % [Challenges.goal_label(g), "first month not finished" if _no_month_yet(g) else
+				"%s of %s" % [_commas(int(Game.stat_value(g[0]))), _commas(int(g[1]))]])
 	_small(v, "What now?")
 	var keep := _button(v, "Keep playing this shop in free play", func():
 		Game.leave_challenge()
@@ -4989,9 +5191,14 @@ func _game_menu() -> void:
 		var b := _button(v, "%s%s" % [spec[1], "   (" + desc + ")" if desc != "" else ""], func(): world.load_game(spec[0]))
 		b.disabled = desc == ""
 		b.custom_minimum_size.y = 40
+	var prev := SaveGame.describe(SaveGame.PREVIOUS)
+	if prev != "":
+		var pb := _button(v, "Load previous autosave   (%s)" % prev, func(): world.load_game(SaveGame.PREVIOUS))
+		pb.tooltip_text = "The autosave of the game before this one"
+		pb.custom_minimum_size.y = 40
 	_small(v, "The game autosaves at the end of every month.")
 	_settings_rows(v, _game_menu)
-	var ng := _button(v, "New game", world.new_game)
+	var ng := _button(v, "New game", _confirm_new_game)
 	ng.custom_minimum_size.y = 40
 	var q := _button(v, "Quit to desktop", func(): get_tree().quit())
 	q.custom_minimum_size.y = 40
@@ -5001,6 +5208,22 @@ func _game_menu() -> void:
 	lg.custom_minimum_size.y = 40
 	var close := _button(v, "Back to the shop", func(): _modal.visible = false)
 	close.custom_minimum_size.y = 40
+	_pop(_modal)
+
+
+## Menu > New game: ask first, since this shop goes back to its last save.
+func _confirm_new_game() -> void:
+	_clear(_modal)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.name = "GameMenu"  # the game holds still while this is open
+	_modal.add_child(v)
+	_heading(v, "Start a new game?", 22)
+	_small(v, "Unsaved progress in this shop will be lost. To keep it, go back to the Menu and save first.")
+	var yes := _button(v, "Start a new game", world.new_game)
+	yes.custom_minimum_size.y = 40
+	var back := _button(v, "Back to the Menu", _game_menu)
+	back.custom_minimum_size.y = 40
 	_pop(_modal)
 
 

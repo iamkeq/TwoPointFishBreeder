@@ -8,6 +8,8 @@ extends RefCounted
 
 const MANUAL := "user://save.json"
 const AUTO := "user://autosave.json"
+## The last game's autosave, kept when a new game takes over AUTO.
+const PREVIOUS := "user://autosave_previous.json"
 const VERSION := 1
 
 
@@ -39,6 +41,23 @@ static func save(path: String, world: Node) -> bool:
 	f.store_string(JSON.stringify(data, "\t"))
 	f.close()
 	return true
+
+
+## A new game is about to overwrite the autosave: keep the old one as PREVIOUS. A shop still on
+## its first day never replaces a backup that's already there.
+static func keep_previous_autosave() -> void:
+	var d := read(AUTO)
+	if d.is_empty() or not d.get("game") is Dictionary:
+		return
+	if int(d["game"].get("abs_day", 1)) <= 1 and exists(PREVIOUS):
+		return
+	var bytes := FileAccess.get_file_as_bytes(AUTO)
+	var f := FileAccess.open(PREVIOUS, FileAccess.WRITE)
+	if f == null:
+		Game.notify.emit("Couldn't keep the previous autosave: " + error_string(FileAccess.get_open_error()))
+		return
+	f.store_buffer(bytes)
+	f.close()
 
 
 static func read(path: String) -> Dictionary:

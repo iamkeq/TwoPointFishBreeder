@@ -131,8 +131,11 @@ func _ready() -> void:
 	# Test runs (--screenshot) never touch your autosave.
 	if not Array(OS.get_cmdline_user_args()).any(func(x): return String(x).begins_with("--screenshot")):
 		Game.autosave_wanted.connect(func(): SaveGame.save(SaveGame.AUTO, self))
-		# A new game is autosaved straight away, so "Load autosave" is always this game.
-		Game.started.connect(func(): Game.autosave_wanted.emit.call_deferred())
+		# A new game is autosaved straight away, so "Load autosave" is always this game. The last
+		# game's autosave is kept first, as "previous autosave".
+		Game.started.connect(func():
+			SaveGame.keep_previous_autosave()
+			Game.autosave_wanted.emit.call_deferred())
 	Game.staff_changed.connect(_sync_staff)
 	_sync_staff()
 	Game.month_ended.connect(func(_r): _count_showcases())
