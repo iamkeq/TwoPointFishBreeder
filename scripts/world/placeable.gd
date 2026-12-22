@@ -23,6 +23,9 @@ var ghost := false
 ## The main scene (for appeal, the counter and so on); set by the world.
 var world: Node
 var model: Node3D
+## Shoppers who looked at this and things they bought from it: [visits, sold] this month, then
+## last month (shown with the heatmap).
+var traffic: Array = [0, 0, 0, 0]
 
 var _select_mark: MeshInstance3D
 var _arrow: MeshInstance3D

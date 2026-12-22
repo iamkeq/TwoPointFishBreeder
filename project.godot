@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Fins and Fortune"
-config/version="0.19.21"
+config/version="0.19.22"
 run/main_scene="res://scenes/main.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Fig Tree Fish Store"

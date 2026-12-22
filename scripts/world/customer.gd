@@ -8,6 +8,7 @@ const LOOK_TIME := Vector2(2.0, 4.5)
 const PAY_TIME := 1.6
 ## Game seconds they'll wait in the till queue before giving up.
 const PATIENCE := 35.0
+const Heatmap := preload("res://scripts/world/heatmap.gd")
 const PEOPLE := [
 	"Characters/Characters/SM_Chr_Shopper_Female_01", "Characters/Characters/SM_Chr_Shopper_Male_01",
 	"Characters/Characters/SM_Chr_Gym_Female_01", "Characters/Characters/SM_Chr_Gym_Male_01",
@@ -24,7 +25,7 @@ var _saw_favourite := false
 ## Saw a fish of their favourite species that they'd actually buy (right stars / fancy).
 var _saw_match := false
 var wants_supplies := false
-## [{"kind": "fish"/"item", "name", "price", "fish": {...} or "product": id}]
+## [{"kind": "fish"/"item", "name", "price", "from": the tank or shelf, "fish": {...} or "product": id}]
 var basket: Array = []
 ## Asking you about a 4★+ fish: {fish, name, price} and the tank it's in.
 var _ask: Dictionary = {}
@@ -277,9 +278,11 @@ func _physics_process(delta: float) -> void:
 	delta *= ts
 	match state:
 		"walk", "queue", "leave":
+			world.heatmap.add(Heatmap.WALK, global_position, delta)
 			if _step(delta):
 				_arrived()
 		"look":
+			world.heatmap.add(Heatmap.BROWSE, global_position, delta)
 			_timer -= delta
 			if _target_obj != null and is_instance_valid(_target_obj):
 				_face(_target_obj.global_position)
@@ -295,6 +298,7 @@ func _physics_process(delta: float) -> void:
 			if _timer <= 0.0:
 				answer_ask(false, true)
 		"waiting":
+			world.heatmap.add(Heatmap.WAIT, global_position, delta)
 			var counter: Node3D = world.counter()
 			if counter != null:
 				_face(counter.global_position)
@@ -304,6 +308,7 @@ func _physics_process(delta: float) -> void:
 			if _patience <= 0.0:
 				_give_up()
 		"pay":
+			world.heatmap.add(Heatmap.WAIT, global_position, delta)
 			_timer -= delta
 			if _timer <= 0.0:
 				_pay()
@@ -325,6 +330,7 @@ func _arrived() -> void:
 func _decide() -> void:
 	if _target_obj == null or not is_instance_valid(_target_obj):
 		return
+	_target_obj.traffic[0] += 1
 	var kind: String = _target_obj.def["kind"]
 	if _target_obj.room() == "hall" or kind == "trophies" or kind == "bowls" or kind == "pedestal" \
 			or (kind == "tank" and _target_obj.is_showfish()):
@@ -350,6 +356,7 @@ func _decide() -> void:
 			Game.sale_asked.emit({"customer": self, "tank": _target_obj, "fish": got["fish"], "price": int(got["price"]), "name": got["name"]})
 			return
 		if not got.is_empty():
+			got["from"] = _target_obj
 			basket.append(got)
 			_say("♥", Color("#ff8fb0"))
 			world.auto_stock(_target_obj)
@@ -359,7 +366,7 @@ func _decide() -> void:
 			var got1: Array = _target_obj.take_any(_rng, 1)
 			if int(got1[1]) > 0:
 				var p1: Dictionary = Data.PRODUCTS[got1[0]]
-				basket.append({"kind": "item", "name": p1["name"], "price": sale_price(got1[0]), "product": got1[0]})
+				basket.append({"kind": "item", "name": p1["name"], "price": sale_price(got1[0]), "product": got1[0], "from": _target_obj})
 				_say("✓", Color("#9dffa8"))
 	elif kind == "shelf" and wants_supplies:
 		_saw_shelf = true
@@ -372,7 +379,7 @@ func _decide() -> void:
 			var id: String = got[0]
 			var p: Dictionary = Data.PRODUCTS[id]
 			for i in n:
-				basket.append({"kind": "item", "name": p["name"], "price": sale_price(id), "product": id})
+				basket.append({"kind": "item", "name": p["name"], "price": sale_price(id), "product": id, "from": _target_obj})
 			_say("✓", Color("#9dffa8"))
 
 
@@ -388,7 +395,7 @@ func answer_ask(yes: bool, timed_out: bool = false) -> void:
 		t.asked_ids.erase(int(f["id"]))
 	if yes and ok:
 		t.remove_fish(int(f["id"]))
-		basket.append({"kind": "fish", "fish": f, "name": _ask["name"], "price": int(_ask["price"])})
+		basket.append({"kind": "fish", "fish": f, "name": _ask["name"], "price": int(_ask["price"]), "from": t})
 		_say("♥", Color("#ff8fb0"))
 		Game.add_log("shopper", "You let shopper #%d buy %s" % [shopper_no, _ask["name"]])
 		world.auto_stock(t)
@@ -434,6 +441,8 @@ func _pay() -> void:
 	var total := 0
 	for b in basket:
 		total += int(b["price"])
+		if is_instance_valid(b["from"]):
+			b["from"].traffic[1] += 1
 		if b["kind"] == "fish":
 			Game.earn(int(b["price"]), "fish_sales")
 			Game.add_stat("fish_income", int(b["price"]))

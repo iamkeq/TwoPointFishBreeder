@@ -23,6 +23,12 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | Space, 1, 2, 3 | Pause, 1x, 2x, 4x speed (a day is 10 seconds at 1x) |
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
+| T | Customer heatmap: where shoppers spend their time |
+
+## New in 0.19.22
+
+- **Customer heatmap:** press **T** or click **Heatmap** beside Reports to colour the shop floor by where customers spend their time. Look at all their time, or just browsing, walking or the till queue, for this month or last month.
+- While it's on, tanks and shelves show how many customers looked and how many things they bought there, so you can spot the displays that need better fish or nearby decor.
 
 ## New in 0.19.21
 

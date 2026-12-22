@@ -19,6 +19,7 @@ const SaveGame := preload("res://scripts/save_game.gd")
 const Challenges := preload("res://scripts/challenges.gd")
 const Profile := preload("res://scripts/profile.gd")
 const Branches := preload("res://scripts/branches.gd")
+const Heatmap := preload("res://scripts/world/heatmap.gd")
 
 ## Interface styles (Menu > Interface style). "A" is the default. Each sets the colours,
 ## corner rounding and how the main menu buttons are laid out:
@@ -53,7 +54,7 @@ const NAV := [
 	["Build", [["edit", "Edit", "M"], ["build", "Build", "B"], ["expand", "Expand", ""]]],
 	["Shop", [["order", "Order", "O"], ["fish", "Fish", "F"], ["show", "Show", ""]]],
 	["People", [["staff", "Staff", "H"], ["marketing", "Marketing", ""], ["branches", "Branches", ""]]],
-	["Money", [["bank", "Bank", ""], ["reports", "Reports", ""], ["goals", "Goals", "G"]]],
+	["Money", [["bank", "Bank", ""], ["reports", "Reports", ""], ["heat", "Heatmap", "T"], ["goals", "Goals", "G"]]],
 ]
 ## Line icons (24x24 SVG paths) for the menu buttons.
 const NAV_ICONS := {
@@ -62,7 +63,8 @@ const NAV_ICONS := {
 	"fish": "M3 12c4-6 11-6 15 0-4 6-11 6-15 0z M18 12l3-3v6z", "show": "M8 4h8v5a4 4 0 0 1-8 0z M12 13v4 M8 20h8",
 	"staff": "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21c1-4 4-6 8-6s7 2 8 6", "marketing": "M3 10v4h4l8 4V6l-8 4z M18 9a4 4 0 0 1 0 6",
 	"branches": "M4 10h16v10H4z M3 10l2-6h14l2 6", "bank": "M3 10l9-6 9 6 M5 10v8 M10 10v8 M14 10v8 M19 10v8 M3 20h18",
-	"reports": "M4 20V4 M4 20h16 M8 16v-5 M12 16V8 M16 16v-3", "goals": "M5 21V4 M5 4h12l-2 4 2 4H5",
+	"reports": "M4 20V4 M4 20h16 M8 16v-5 M12 16V8 M16 16v-3", "heat": "M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 2-5 1-9z",
+	"goals": "M5 21V4 M5 4h12l-2 4 2 4H5",
 }
 var ui_style := "A"
 var _st: Dictionary = UI_STYLES["A"]
@@ -99,6 +101,12 @@ var _show_btn: Button  # top bar: countdown to the next fish show
 var _speed_buttons: Array[Button] = []
 var _walls_btn: Button
 var _labels_btn: Button
+## Heatmap: the menu button, the panel that picks what it shows, and the counts over displays.
+var _heat_btn: Button
+var _heat_panel: PanelContainer
+var _heat_box: VBoxContainer
+var _heat_count: Label
+var _heat_tags: Control
 ## Whether a tank's auto-stock variety list is unfolded (it's long, so it starts folded).
 var _auto_open := false
 var _side: PanelContainer  # the left-hand panel (build, order, fish, marketing, reports)
@@ -288,6 +296,10 @@ func _ready() -> void:
 	_load_style()
 	root.theme = _theme()
 	add_child(root)
+	_heat_tags = Control.new()  # first, so every panel covers them
+	_heat_tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_heat_tags.visible = false
+	root.add_child(_heat_tags)
 	_top_bar(root)
 	_build_nav()
 	_side = _panel(root, Control.PRESET_LEFT_WIDE)
@@ -304,6 +316,7 @@ func _ready() -> void:
 	_sel_panel.offset_left = -372
 	_sel_box = _scroll_box(_sel_panel)
 	_sel_panel.visible = false
+	_heat_ui(root)
 	_status = Label.new()
 	_status.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_status.offset_top = -112
@@ -394,6 +407,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _heat_tags.visible:
+		_place_heat_tags()
 	Game.hold = _start.visible or (_modal.visible and _modal.has_node("GameMenu"))
 	_paused_sign.visible = Game.speed == 0 and not _start.visible and not Game.autoplay
 	_day_bar.value = Game.day_fraction() * 100.0
@@ -411,6 +426,8 @@ func _process(delta: float) -> void:
 		_update_show_btn()
 		_update_challenge_btn()
 		_update_steps()
+		if _heat_panel.visible:
+			_update_heat()
 		if not _popup_queue.is_empty() and not _modal.visible and not _report.visible:
 			(_popup_queue.pop_front() as Callable).call()
 		if _side_mode == "staff" and _side.visible:
@@ -460,6 +477,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_walls()
 		KEY_L:
 			_toggle_labels()
+		KEY_T:
+			toggle_heat()
 		KEY_F8:
 			_copy_log()
 		KEY_N:
@@ -484,6 +503,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_tool_mode() -> void:
 	_status.text = world.tool.status_text()
+	_place_toasts()
 	if _edit_btn != null:
 		_edit_btn.set_pressed_no_signal(world.tool.edit_mode)
 	if world.tool.edit_mode:
@@ -983,6 +1003,7 @@ func set_ui_style(id: String) -> void:
 	_update_steps()
 	_refresh_side()
 	_refresh_selection()
+	_fill_heat_panel()
 
 
 ## Make room for the menu buttons: panels start beside a left-hand rail or sidebar, and
@@ -1004,6 +1025,7 @@ func _layout_style() -> void:
 	_side.offset_left = left
 	_side.offset_bottom = -bottom
 	_sel_panel.offset_bottom = -bottom
+	_heat_panel.offset_bottom = -bottom
 	_alerts.offset_left = left
 	_alerts.offset_bottom = -(bottom + 8.0)
 	_steps.offset_left = left
@@ -1016,6 +1038,7 @@ func _build_nav() -> void:
 	if _nav != null:
 		_nav.queue_free()
 	_edit_btn = null
+	_heat_btn = null
 	match String(_st["nav"]):
 		"rail":
 			_nav_rail()
@@ -1027,6 +1050,8 @@ func _build_nav() -> void:
 			_nav_dock()
 	if _edit_btn != null and world != null:
 		_edit_btn.set_pressed_no_signal(world.tool.edit_mode)
+	if _heat_btn != null and world != null:
+		_heat_btn.set_pressed_no_signal(world.heatmap.visible)
 
 
 ## A white line icon for a menu button (the button's theme colours tint it).
@@ -1045,13 +1070,22 @@ func _nav_icon(id: String, px: int = 18) -> Texture2D:
 
 func _nav_button(parent: Control, spec: Array, with_text: bool) -> Button:
 	var id: String = spec[0]
-	var b := _button(parent, spec[1] if with_text else "", (func(): world.tool.toggle_edit()) if id == "edit" else _open.bind(id))
+	var act := _open.bind(id)
+	if id == "edit":
+		act = func(): world.tool.toggle_edit()
+	elif id == "heat":
+		act = toggle_heat
+	var b := _button(parent, spec[1] if with_text else "", act)
 	b.icon = _nav_icon(id)
 	b.tooltip_text = String(spec[1]) + (" [%s]" % spec[2] if spec[2] != "" else "")
 	if id == "edit":
 		b.toggle_mode = true
 		b.tooltip_text = "Edit mode: click things to pick them up and move them [M]"
 		_edit_btn = b
+	elif id == "heat":
+		b.toggle_mode = true
+		b.tooltip_text = "Heatmap: see where customers spend their time [T]"
+		_heat_btn = b
 	return b
 
 
@@ -1324,6 +1358,161 @@ func _toggle_labels() -> void:
 func _toggle_walls() -> void:
 	world.walls_down = not world.walls_down
 	_walls_btn.text = "Walls: down" if world.walls_down else "Walls: auto"
+
+
+# --- Heatmap ------------------------------------------------------------------------------
+
+## What the heatmap can show: [view, button, hint].
+const HEAT_VIEWS := [
+	[Heatmap.ALL, "All time spent", "Bright floor is where customers spend the most time."],
+	[Heatmap.BROWSE, "Browsing", "Where they stop to look. A dim display gets few visits."],
+	[Heatmap.WALK, "Walking", "The routes they take. Bright lanes are your main aisles."],
+	[Heatmap.WAIT, "Till queue", "Where they wait to pay. A long streak means a slow till."],
+]
+
+
+func _heat_ui(root: Control) -> void:
+	_heat_panel = _panel(root, Control.PRESET_BOTTOM_RIGHT)
+	_heat_panel.custom_minimum_size.x = 292
+	_heat_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_heat_panel.offset_right = -12
+	_heat_panel.offset_left = -304
+	_heat_panel.visible = false
+	_heat_box = VBoxContainer.new()
+	_heat_box.add_theme_constant_override("separation", 8)
+	_heat_panel.add_child(_heat_box)
+	_fill_heat_panel()
+
+
+func toggle_heat() -> void:
+	var on: bool = not world.heatmap.visible
+	world.heatmap.set_shown(on)
+	_heat_panel.visible = on
+	if _heat_btn != null:
+		_heat_btn.set_pressed_no_signal(on)
+	_update_heat()
+
+
+func set_heat(view: int, last_month: bool) -> void:
+	world.heatmap.show_view(view, last_month)
+	_fill_heat_panel()
+	_update_heat()
+
+
+func _fill_heat_panel() -> void:
+	_clear(_heat_box)
+	var map: Heatmap = world.heatmap
+	var head := HBoxContainer.new()
+	_heat_box.add_child(head)
+	_heading(head, "Customer heatmap", 16)
+	(head.get_child(0) as Label).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_heat_count = Label.new()
+	_heat_count.add_theme_font_size_override("font_size", 13)
+	_heat_count.add_theme_color_override("font_color", C_MUTED)
+	head.add_child(_heat_count)
+	var months := GridContainer.new()
+	months.columns = 2
+	_heat_box.add_child(months)
+	for last in [false, true]:
+		_heat_choice(months, "Last month" if last else "This month", map.last_month == last, set_heat.bind(map.view, last))
+	var views := GridContainer.new()
+	views.columns = 2
+	_heat_box.add_child(views)
+	for v in HEAT_VIEWS:
+		_heat_choice(views, v[1], map.view == v[0], set_heat.bind(v[0], map.last_month))
+	var key := HBoxContainer.new()
+	key.add_theme_constant_override("separation", 8)
+	_heat_box.add_child(key)
+	var quiet := Label.new()
+	quiet.text = "Quiet"
+	key.add_child(quiet)
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray(Heatmap.RAMP)
+	ramp.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+	var tex := GradientTexture2D.new()
+	tex.gradient = ramp
+	tex.height = 1
+	var bar := TextureRect.new()
+	bar.texture = tex
+	bar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bar.custom_minimum_size.y = 12
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	key.add_child(bar)
+	var busy := Label.new()
+	busy.text = "Busy"
+	key.add_child(busy)
+	for v in HEAT_VIEWS:
+		if v[0] == map.view:
+			_small(_heat_box, v[2])
+	_update_heat()
+
+
+func _heat_choice(parent: Control, text: String, on: bool, pick: Callable) -> void:
+	var b := _button(parent, text, pick)
+	b.toggle_mode = true
+	b.set_pressed_no_signal(on)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 14)
+
+
+## The customer count, and visits and sales over each display people can look at.
+func _update_heat() -> void:
+	var map: Heatmap = world.heatmap
+	_heat_count.text = "%d customers" % int((Game.last_report if map.last_month else Game.stats).get("customers", 0))
+	_heat_tags.visible = map.visible and not _start.visible and (map.view == Heatmap.ALL or map.view == Heatmap.BROWSE)
+	if not _heat_tags.visible:
+		return
+	var shown: Array = world.objects().filter(func(o): return o.has_front() and o.def["kind"] != "counter" and o.room() in ["show", "hall"])
+	while _heat_tags.get_child_count() < shown.size():
+		_heat_tags.add_child(_heat_tag())
+	for i in _heat_tags.get_child_count():
+		var tag := _heat_tags.get_child(i) as PanelContainer
+		tag.visible = i < shown.size()
+		if not tag.visible:
+			continue
+		var o: Node3D = shown[i]
+		tag.set_meta("at", o)
+		var visits := int(o.traffic[2 if map.last_month else 0])
+		var text := "%d visit%s" % [visits, "" if visits == 1 else "s"]
+		if o is Shelf or (o.def["kind"] == "tank" and not o.is_showfish() and not o.in_hall()):
+			text += " · %d sold" % int(o.traffic[3 if map.last_month else 1])
+		(tag.get_child(0) as Label).text = text
+	_place_heat_tags()
+
+
+func _heat_tag() -> PanelContainer:
+	var tag := PanelContainer.new()
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = Color(0.06, 0.08, 0.12, 0.88)
+	pill.set_corner_radius_all(12)
+	pill.content_margin_left = 9
+	pill.content_margin_right = 9
+	pill.content_margin_top = 2
+	pill.content_margin_bottom = 2
+	tag.add_theme_stylebox_override("panel", pill)
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", Color.WHITE)
+	tag.add_child(l)
+	return tag
+
+
+## Keep the counts over their displays as the camera moves.
+func _place_heat_tags() -> void:
+	var cam: Camera3D = world.rig.camera
+	for tag: PanelContainer in _heat_tags.get_children():
+		var o: Variant = tag.get_meta("at")
+		if not is_instance_valid(o) or not o.visible:
+			tag.visible = false
+			continue
+		if not tag.visible:
+			continue
+		var top: Vector3 = o.global_position + Vector3.UP * (float(o.def.get("height", 1.5)) + 0.15)
+		tag.reset_size()
+		tag.modulate.a = 0.0 if cam.is_position_behind(top) else 1.0
+		tag.position = cam.unproject_position(top) - Vector2(tag.size.x * 0.5, tag.size.y)
 
 
 # --- Left panel -------------------------------------------------------------------------
@@ -4865,6 +5054,10 @@ func _place_toasts() -> void:
 	var shift := 372.0 if _sel_panel.visible else 0.0
 	_toasts.offset_right = -12.0 - shift
 	_toasts.offset_left = -372.0 - shift
+	_heat_panel.offset_right = -12.0 - shift
+	_heat_panel.offset_left = _heat_panel.offset_right - _heat_panel.custom_minimum_size.x
+	# Moved over, it would cover the end of the edit-mode hint: sit above that.
+	_heat_panel.offset_bottom = _sel_panel.offset_bottom - (36.0 if _sel_panel.visible and _status.text != "" else 0.0)
 
 
 func _show_toast(text: String) -> void:

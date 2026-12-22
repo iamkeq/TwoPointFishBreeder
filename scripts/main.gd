@@ -17,6 +17,7 @@ const BowlShelf := preload("res://scripts/world/bowl_shelf.gd")
 const StoragePool := preload("res://scripts/world/storage_pool.gd")
 const Customer := preload("res://scripts/world/customer.gd")
 const Staff := preload("res://scripts/world/staff.gd")
+const Heatmap := preload("res://scripts/world/heatmap.gd")
 const Hud := preload("res://scripts/ui/hud.gd")
 const BuildUtil := preload("res://scripts/lib/build_util.gd")
 const Profile := preload("res://scripts/profile.gd")
@@ -43,6 +44,7 @@ var rig: Node3D
 var tool: Node
 var hud: CanvasLayer
 var walls_down := false
+var heatmap: Heatmap
 ## Name labels over tanks, staff and shoppers (the top bar's Labels button; kept between games).
 var labels_on := true
 
@@ -100,6 +102,9 @@ func _ready() -> void:
 	_build_grid.visible = false
 	add_child(_build_grid)
 	_fit_build_grid()
+	heatmap = Heatmap.new()
+	heatmap.name = "Heatmap"
+	add_child(heatmap)
 	objects_root = Node3D.new()
 	objects_root.name = "Objects"
 	nav.add_child(objects_root)
@@ -139,6 +144,7 @@ func _ready() -> void:
 	Game.staff_changed.connect(_sync_staff)
 	_sync_staff()
 	Game.month_ended.connect(func(_r): _count_showcases())
+	Game.month_ended.connect(func(_r): _roll_traffic())
 	Game.awards_changed.connect(_refresh_trophies)
 	Game.awards_changed.connect(func(): building.refresh_awards())
 	Game.fish_delivered.connect(_on_fish_delivered)
@@ -1391,6 +1397,11 @@ func _shoot(path: String) -> void:
 			for k in 30:
 				fish_list.append(Game.new_fish(["guppy", "goldfish", "betta"][k % 3], 1 + k % 3))
 			Game.branch_receive(bi, fish_list)
+		elif arg.begins_with("--heat="):
+			# Test only: --heat=all|browse|walk|wait[,last] turns the heatmap on.
+			var hv := arg.substr(7).split(",")
+			hud.toggle_heat()
+			hud.set_heat({"walk": Heatmap.WALK, "browse": Heatmap.BROWSE, "wait": Heatmap.WAIT}.get(hv[0], Heatmap.ALL), hv.size() > 1)
 		elif arg.begins_with("--place="):
 			_side_demo_place.call_deferred(arg.substr(8))
 		elif arg.begins_with("--open="):
@@ -2305,6 +2316,8 @@ func _on_plots_changed() -> void:
 		for n in movers:
 			if old_hall.has_point(Vector2(n.position.x, n.position.z)):
 				n.position.x += shift
+		heatmap.move_area(old_hall, shift)
+	heatmap.fit()
 	building.rebuild()
 	_fit_nav_area()
 	_fit_build_grid()
@@ -2355,6 +2368,13 @@ func _fit_build_grid() -> void:
 
 # --- Saving -----------------------------------------------------------------------------
 
+## A month has ended: the heatmap and the visit counts start again, keeping the last month.
+func _roll_traffic() -> void:
+	heatmap.roll()
+	for o in objects():
+		o.traffic = [0, 0, o.traffic[0], o.traffic[1]]
+
+
 ## The world part of a save: everything built (with tank fish and shelf stock) and the camera.
 func to_save() -> Dictionary:
 	var objs: Array = []
@@ -2382,8 +2402,10 @@ func to_save() -> Dictionary:
 			e["slots"] = o.to_save()
 		elif o is BowlShelf:
 			e["retired"] = o.retired.duplicate(true)
+		if o.traffic.any(func(n): return n > 0):
+			e["traffic"] = o.traffic.duplicate()
 		objs.append(e)
-	return {"objects": objs, "camera": [rig.position.x, rig.position.z, rig.distance, rig.yaw]}
+	return {"objects": objs, "heatmap": heatmap.to_save(), "camera": [rig.position.x, rig.position.z, rig.distance, rig.yaw]}
 
 
 func _restore(w: Dictionary) -> void:
@@ -2398,6 +2420,9 @@ func _restore(w: Dictionary) -> void:
 		if not Data.ITEMS.has(e["id"]):
 			continue
 		var o := place(e["id"], Vector3(float(e["x"]), 0, float(e["z"])), int(e["rot"]))
+		var traffic: Array = e.get("traffic", [])
+		if traffic.size() == 4:
+			o.traffic = traffic
 		if o is Tank:
 			for f in e.get("fish", []).filter(func(x): return Data.SPECIES.has(x.get("species", ""))):
 				o.add_fish(f)
@@ -2426,6 +2451,7 @@ func _restore(w: Dictionary) -> void:
 		elif o is BowlShelf:
 			for f in e.get("retired", []).filter(func(x): return Data.SPECIES.has(x.get("species", ""))):
 				o.add_retired(f)
+	heatmap.restore(w.get("heatmap", {}))
 	var cam: Array = w.get("camera", [])
 	if cam.size() == 4:
 		rig.look_at_point(Vector3(float(cam[0]), 0, float(cam[1])), float(cam[2]), float(cam[3]))
