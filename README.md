@@ -24,6 +24,10 @@ Version **0.16.7** (Godot 4.7.2, Forward+). This is the base system.
 | B / O / F / H / G | Build, Order, Fish, Staff and Goals panels |
 | V | Walls down (or back to auto cut-away) |
 
+## New in 0.19.19
+
+- The start screen has a **Settings** button for music and the interface style, so you can set them before starting a game.
+
 ## New in 0.19.18
 
 - Four interface styles to pick from in **Menu > Interface style**: A · Clean Dock (the new default, light with a thinner grouped bottom bar), B · Aquarium Glass (dark teal with an icon rail down the left), C · Shopkeeper's Ledger (warm paper with tabbed bottom buttons) and D · Compact Pro (dark with a full menu sidebar and shortcut keys). Your pick is remembered.

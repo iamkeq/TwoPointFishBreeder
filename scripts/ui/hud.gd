@@ -842,6 +842,9 @@ func set_ui_style(id: String) -> void:
 	_title.add_theme_color_override("font_color", C_ACCENT)
 	(_paused_sign.get_child(0) as Label).add_theme_color_override("font_color", C_ACCENT)
 	_steps.set_meta("key", "")
+	if _start.visible:  # redraw the start screen in the new colours
+		_start.queue_free()
+		_start_screen(_root)
 	_update_top()
 	_update_show_btn()
 	_update_alerts()
@@ -2121,9 +2124,12 @@ func _start_screen(root: Control) -> void:
 		if desc != "":
 			var cb := _button(v, "%s   (%s)" % [spec[1], desc], func(): world.load_game(spec[0]))
 			cb.custom_minimum_size.y = 36
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	_dealt = Challenges.deal(rng, Profile.beaten())
+	var set_b := _button(v, "Settings  (music, interface style)", _settings_popup)
+	set_b.custom_minimum_size.y = 36
+	if _dealt.is_empty():
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		_dealt = Challenges.deal(rng, Profile.beaten())
 	if OS.get_cmdline_user_args().has("--challenge-menu"):  # testing
 		_start_mode = "challenge"
 	_fill_start()
@@ -4852,23 +4858,9 @@ func _challenge_popup(won: bool) -> void:
 	_pop(_modal)
 
 
-func _game_menu() -> void:
-	_clear(_modal)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	v.name = "GameMenu"  # the game holds still while this is open
-	_modal.add_child(v)
-	_heading(v, "Menu  (paused)", 22)
-	var save := _button(v, "Save game  (F5)", func():
-		world.save_game()
-		_modal.visible = false)
-	save.custom_minimum_size.y = 40
-	for spec in [[SaveGame.MANUAL, "Load saved game  (F9)"], [SaveGame.AUTO, "Load autosave"]]:
-		var desc := SaveGame.describe(spec[0])
-		var b := _button(v, "%s%s" % [spec[1], "   (" + desc + ")" if desc != "" else ""], func(): world.load_game(spec[0]))
-		b.disabled = desc == ""
-		b.custom_minimum_size.y = 40
-	_small(v, "The game autosaves at the end of every month.")
+## Music and interface style: in the Menu, and in Settings on the start screen.
+## `reopen` redraws the window after a style change.
+func _settings_rows(v: VBoxContainer, reopen: Callable) -> void:
 	var mrow := HBoxContainer.new()
 	mrow.add_theme_constant_override("separation", 10)
 	v.add_child(mrow)
@@ -4916,8 +4908,41 @@ func _game_menu() -> void:
 			style_pick.select(i)
 	style_pick.item_selected.connect(func(i):
 		set_ui_style(ids[i])
-		_game_menu())
+		reopen.call())
 	srow.add_child(style_pick)
+
+
+## Settings before a game starts (the start screen has no Menu).
+func _settings_popup() -> void:
+	_clear(_modal)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	_modal.add_child(v)
+	_heading(v, "Settings", 22)
+	_settings_rows(v, _settings_popup)
+	var close := _button(v, "Done", func(): _modal.visible = false)
+	close.custom_minimum_size.y = 40
+	_pop(_modal)
+
+
+func _game_menu() -> void:
+	_clear(_modal)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.name = "GameMenu"  # the game holds still while this is open
+	_modal.add_child(v)
+	_heading(v, "Menu  (paused)", 22)
+	var save := _button(v, "Save game  (F5)", func():
+		world.save_game()
+		_modal.visible = false)
+	save.custom_minimum_size.y = 40
+	for spec in [[SaveGame.MANUAL, "Load saved game  (F9)"], [SaveGame.AUTO, "Load autosave"]]:
+		var desc := SaveGame.describe(spec[0])
+		var b := _button(v, "%s%s" % [spec[1], "   (" + desc + ")" if desc != "" else ""], func(): world.load_game(spec[0]))
+		b.disabled = desc == ""
+		b.custom_minimum_size.y = 40
+	_small(v, "The game autosaves at the end of every month.")
+	_settings_rows(v, _game_menu)
 	var ng := _button(v, "New game", world.new_game)
 	ng.custom_minimum_size.y = 40
 	var q := _button(v, "Quit to desktop", func(): get_tree().quit())
