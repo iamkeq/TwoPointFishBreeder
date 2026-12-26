@@ -9,11 +9,13 @@ const PAY_TIME := 1.6
 ## Game seconds they'll wait in the till queue before giving up.
 const PATIENCE := 35.0
 const Heatmap := preload("res://scripts/world/heatmap.gd")
+## Our own Blender-made shoppers.
 const PEOPLE := [
-	"Characters/Characters/SM_Chr_Shopper_Female_01", "Characters/Characters/SM_Chr_Shopper_Male_01",
-	"Characters/Characters/SM_Chr_Gym_Female_01", "Characters/Characters/SM_Chr_Gym_Male_01",
-	"Characters/Characters/SM_Chr_Musician_Female_01", "Characters/Characters/SM_Chr_Musician_Male_01",
-	"Characters/Characters/SM_Chr_Hunter_Male_01", "Characters/Characters/SM_Chr_Shopper_Female_01",
+	"res://assets/custom/Customer_angler.glb", "res://assets/custom/Customer_dad.glb",
+	"res://assets/custom/Customer_denim.glb", "res://assets/custom/Customer_grandma.glb",
+	"res://assets/custom/Customer_grandpa.glb", "res://assets/custom/Customer_hoodie.glb",
+	"res://assets/custom/Customer_office.glb", "res://assets/custom/Customer_runner.glb",
+	"res://assets/custom/Customer_student.glb", "res://assets/custom/Customer_sundress.glb",
 ]
 
 var wants_fish := false

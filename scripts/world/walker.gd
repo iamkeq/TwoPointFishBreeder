@@ -1,6 +1,7 @@
 extends Node3D
-## A person who walks around the shop on the navigation mesh: a Synty Polygon Shops
-## character animated with Synty's walk and idle clips. Customers and staff build on this.
+## A person who walks around the shop on the navigation mesh: one of our own Blender-made
+## people, or a Synty character with Synty's walk and idle clips.
+## Customers and staff build on this.
 ## Everything runs on game time, so people freeze when the game is paused.
 
 const Synty := preload("res://scripts/lib/synty.gd")

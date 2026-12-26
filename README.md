@@ -5,7 +5,7 @@ Customers come into the showroom to look at tanks and buy fish or supplies; the 
 is where you breed new fish (rated 1 to 5 stars). Time passes in days and months, and
 every month ends with a report.
 
-Version **0.19.23** (Godot 4.7.2, Forward+).
+Version **0.19.24** (Godot 4.7.2, Forward+).
 
 ## Controls
 
@@ -29,6 +29,11 @@ Version **0.19.23** (Godot 4.7.2, Forward+).
 | F8 | Copy the game log |
 
 The same list is in the game: **Controls**, on the start screen and in the Menu.
+
+## New in 0.19.24
+
+- **New staff:** all 12 workers are remade in an angular low-poly style that suits the shop better.
+- **New customers:** 10 new shoppers in the same style (angler, dad, denim jacket, grandma, grandpa, hoodie, office worker, runner, student and sun hat) replace the old seven.
 
 ## New in 0.19.23
 
