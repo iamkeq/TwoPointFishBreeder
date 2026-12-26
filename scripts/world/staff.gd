@@ -346,14 +346,24 @@ func _break_spot() -> Vector3:
 	return base + Vector3(_rng.randf_range(-1.5, 1.5), 0, _rng.randf_range(-0.8, 0.8))
 
 
+## With a box in hand, use the clips that hold on to it.
+func _play(clip: String) -> void:
+	if _box != null:
+		var carry := "carry_walk" if clip == "walk" else "carry_idle"
+		if _anim != null and _anim.has_animation(carry):
+			clip = carry
+	super(clip)
+
+
 func _hold_box(on: bool) -> void:
 	if on and _box == null:
 		_box = Synty.make("Props/SM_Prop_Cardboard_Box_01")
 		var b := Synty.bounds(_box)
 		if b.size.y > 0.0:
 			_box.scale = Vector3.ONE * (0.38 / maxf(b.size.x, maxf(b.size.y, b.size.z)))
-		_box.position = Vector3(0, 0.95, 0.35)
+		_box.position = Vector3(0, 1.0, 0.35)  # where the carry clips put the hands
 		_model.add_child(_box)
 	elif not on and _box != null:
 		_box.queue_free()
 		_box = null
+		_play("idle")

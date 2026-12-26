@@ -80,7 +80,9 @@ func _make_custom_body(path: String) -> void:
 	_anim = person.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _anim != null:
 		var lib := _anim.get_animation_library("")
-		for pair in [["Walk", "walk"], ["Idle", "idle"]]:
+		# "inspect" (working at something) has no clip of its own, so they stand still for it.
+		for pair in [["Walk", "walk"], ["Idle", "idle"], ["Idle", "inspect"],
+				["CarryWalk", "carry_walk"], ["CarryIdle", "carry_idle"]]:
 			if lib.has_animation(pair[0]):
 				var clip := lib.get_animation(pair[0])
 				clip.loop_mode = Animation.LOOP_LINEAR
